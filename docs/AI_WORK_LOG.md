@@ -18,6 +18,16 @@ merged, deployed, or changed production.
 
 ## Entries
 
+[AI: codex] [DATE: 2026-11-28] [AREA: platform] [STATUS: in-progress]
+Started the Agentic OS UX foundation on `codex/agent-os-ux-foundation` from current
+`origin/main` `084939c`. Added the product UX foundation and a bounded Claude Code
+handoff covering inspiration mapping, customer-facing information architecture,
+first-value onboarding, Figma structure and safety/acceptance boundaries. Figma is
+installed but OAuth is still awaiting the user's approval, so no Figma file or app
+UI was changed in this entry. A separate Claude Opus background worktree was started
+for the calendar/dispatch usability slice; no merge, deploy, provider, schema,
+shared-data, billing, production-guard or environment change was made.
+
 [AI: claude-code] [DATE: 2026-11-20] [AREA: platform] [STATUS: done]
 PR E, Call Copilot extraction and approval-first CRM proposals (`claude/call-copilot-proposals`, based on `origin/main` `afe4f5f` = merged PR D + selected-playbook lifecycle; PR opened non-draft, not merged).
 Backend only: migration `20261120140000_call_copilot_proposals.sql` adds append-only, tenant-bound transcript segments (stored only after the PR D capture gate passes for the segment's EXACT captured time and the whole span lies inside one consented interval; card data redacted first and refused by the database; NO role can read them directly),
