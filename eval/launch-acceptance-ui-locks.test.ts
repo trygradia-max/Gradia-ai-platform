@@ -23,9 +23,15 @@ describe("signed-in acceptance: presentation locks", () => {
   })
 
   it("calendar: today's date uses the AA-safe accent text token, never raw primary on the dark canvas", () => {
+    // Two today markers: the phone day list (calendar-week) and the desktop
+    // time-grid header (calendar-time-grid, split out on 2026-11-28).
     const week = read("src/components/gradia/calendar-week.tsx")
-    expect(week).not.toContain('"text-primary"')
-    expect(week.match(/isToday \? "text-accent-text" : "text-foreground"/g)).toHaveLength(2)
+    const grid = read("src/components/gradia/calendar-time-grid.tsx")
+    const marker = /isToday \? "text-accent-text" : "text-foreground"/g
+    for (const source of [week, grid]) {
+      expect(source).not.toContain('"text-primary"')
+      expect(source.match(marker)).toHaveLength(1)
+    }
   })
 
   it("billing: the page has a level-1 heading", () => {

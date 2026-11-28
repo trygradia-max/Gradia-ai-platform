@@ -1,10 +1,13 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
+  AlertTriangle,
   Camera,
   Car,
+  Hourglass,
   Loader2,
   MapPin,
   Phone,
@@ -18,6 +21,7 @@ import {
   updateJobLogistics,
   uploadJobPhoto,
 } from "@/app/actions/jobs"
+import { JOB_STATUS_LABEL as STATUS_LABEL, JobStatusLabel } from "@/components/gradia/job-status"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -35,9 +39,18 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet"
-import { JOB_STATUSES, nextActionsFor } from "@/lib/jobs"
+import {
+  localDayKey,
+  localInstant,
+  localMinutesOfDay,
+  parseDayKey,
+  parseTimeInput,
+  timeInputValue,
+} from "@/lib/calendar-view"
+import { nextActionsFor } from "@/lib/jobs"
 import { formatPriceUsd } from "@/lib/service-pricing"
-import type { CalendarJob } from "@/lib/data/calendar"
+import { STRINGS } from "@/lib/strings"
+import type { CalendarJob, CalendarPendingItem } from "@/lib/data/calendar"
 import type { JobHoldReason, JobPaymentStatus, JobStatus } from "@/lib/types/database"
 import { cn } from "@/lib/utils"
 
@@ -47,14 +60,16 @@ import { cn } from "@/lib/utils"
  * bay / key tag. checked_in prompts walk-around photos; completed prompts
  * after-photos. Customer-facing follow-ups ride the C5 catalog — nothing
  * sends from here.
+ *
+ * Schedule slice (2026-11-28): open approvals about the job are listed with
+ * links into Approvals, and Move is the keyboard and touch alternative to
+ * dragging (WCAG 2.5.7). Move names the customer consequence before the
+ * owner acts; the move itself runs through the calendar's existing
+ * rescheduleJob flow, conflict warning included.
  */
 
-const STATUS_LABEL = Object.fromEntries(JOB_STATUSES.map((s) => [s.key, s.label])) as Record<
-  JobStatus,
-  string
->
-
-const NEXT_ACTION_COPY: Partial<Record<JobStatus, string>> = {
+/** Verb labels for the one-tap transitions ("Check in", not "Checked in"). */
+export const NEXT_ACTION_COPY: Partial<Record<JobStatus, string>> = {
   confirmed: "Confirm",
   checked_in: "Check in",
   in_progress: "Start work",
@@ -71,35 +86,37 @@ const HOLD_REASONS: { key: JobHoldReason; label: string }[] = [
   { key: "payment", label: "Waiting on payment" },
 ]
 
-export function JobCardSheet({
-  job,
-  onClose,
-  onChanged,
-}: {
-  job: CalendarJob | null
+type JobCardProps = {
+  /** Open approvals about this job; null when they couldn't be checked. */
+  pending: CalendarPendingItem[] | null
   onClose: () => void
   onChanged: (id: string, status: JobStatus) => void
-}) {
+  /** Moves the job through the calendar's reschedule flow. */
+  onMove?: (id: string, start: Date) => void
+}
+
+export function JobCardSheet({
+  job,
+  ...props
+}: JobCardProps & { job: CalendarJob | null }) {
   if (!job) {
     return (
-      <Sheet open={false} onOpenChange={() => onClose()}>
+      <Sheet open={false} onOpenChange={() => props.onClose()}>
         <SheetContent side="right" />
       </Sheet>
     )
   }
   // key={job.id} remounts the body per job — all local state resets cleanly.
-  return <JobCardBody key={job.id} job={job} onClose={onClose} onChanged={onChanged} />
+  return <JobCardBody key={job.id} job={job} {...props} />
 }
 
 function JobCardBody({
   job,
+  pending,
   onClose,
   onChanged,
-}: {
-  job: CalendarJob
-  onClose: () => void
-  onChanged: (id: string, status: JobStatus) => void
-}) {
+  onMove,
+}: JobCardProps & { job: CalendarJob }) {
   const router = useRouter()
   const [busy, setBusy] = React.useState(false)
   const [holdOpen, setHoldOpen] = React.useState(false)
@@ -211,10 +228,12 @@ function JobCardBody({
               ) : null}
             </div>
 
+            <WaitingOnYou pending={pending} />
+
             {/* Status — where the job is, and the one-tap next steps. */}
             <div className="space-y-2">
               <p className="label-eyebrow text-muted-foreground/70">Status</p>
-              <p className="text-sm font-medium text-foreground">{STATUS_LABEL[current]}</p>
+              <JobStatusLabel status={current} className="text-sm font-medium text-foreground" />
               <div className="flex flex-wrap gap-2">
                 {nextActionsFor(current).map((next) =>
                   next === "on_hold" ? (
@@ -268,6 +287,8 @@ function JobCardBody({
               ) : null}
             </div>
 
+            {onMove ? <MoveJob job={job} onMove={onMove} /> : null}
+
             {/* Payment — manual toggle only (P9), links to Stripe elsewhere. */}
             <div className="space-y-2">
               <p className="label-eyebrow text-muted-foreground/70">Payment</p>
@@ -299,7 +320,7 @@ function JobCardBody({
                     href={mapsHref}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-sm text-primary transition-colors hover:text-primary/80"
+                    className="inline-flex items-center gap-1.5 text-sm text-accent-text underline-offset-4 hover:underline"
                   >
                     <MapPin className="size-4" aria-hidden />
                     Open in Maps
@@ -365,6 +386,186 @@ function JobCardBody({
   )
 }
 
+/** Open approvals about this job. Each one links to its card in Approvals;
+ *  nothing here approves, edits, or sends. */
+function WaitingOnYou({ pending }: { pending: CalendarPendingItem[] | null }) {
+  const s = STRINGS.pages.calendar
+  if (pending === null) {
+    return (
+      <p className="flex items-start gap-2 text-sm text-status-warning-fg">
+        <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+        <span>
+          {s.jobWaitingUnavailable}{" "}
+          <Link href="/approvals" className="text-accent-text underline-offset-4 hover:underline">
+            {s.openApprovals}
+          </Link>
+        </span>
+      </p>
+    )
+  }
+  if (pending.length === 0) return null
+  return (
+    <section aria-labelledby="job-waiting-heading" className="space-y-2">
+      <p id="job-waiting-heading" className="label-eyebrow flex items-center gap-1.5 text-status-warning-fg">
+        <Hourglass className="size-3" aria-hidden />
+        {s.approvalsHeading}
+      </p>
+      <ul className="space-y-1.5">
+        {pending.map((item) => {
+          const what =
+            item.kind === "text"
+              ? s.pendingKind.text(item.customerName)
+              : item.kind === "email"
+                ? s.pendingKind.email(item.customerName)
+                : s.pendingKind[item.kind]
+          return (
+            <li key={item.id} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-sm">
+              <span className="text-foreground">
+                {what}
+                {item.purpose ? (
+                  <span className="text-muted-foreground"> · {s.messagePurpose[item.purpose]}</span>
+                ) : null}
+              </span>
+              <Link
+                href={`/approvals/${item.id}`}
+                className="text-accent-text underline-offset-4 hover:underline"
+              >
+                {s.reviewInApprovals}
+                <span className="sr-only">: {what}</span>
+              </Link>
+            </li>
+          )
+        })}
+      </ul>
+      <p className="text-xs text-muted-foreground">{s.jobWaitingNote}</p>
+    </section>
+  )
+}
+
+/**
+ * Move without dragging. The consequence line mirrors rescheduleJob: a
+ * heads-up text is staged (never sent) only when the customer has a phone
+ * number on file and the new time is still ahead.
+ */
+function MoveJob({
+  job,
+  onMove,
+}: {
+  job: CalendarJob
+  onMove: (id: string, start: Date) => void
+}) {
+  const s = STRINGS.pages.calendar
+  const start = new Date(job.scheduledAt)
+  const [open, setOpen] = React.useState(false)
+  const [date, setDate] = React.useState(() => localDayKey(start))
+  const [time, setTime] = React.useState(() => timeInputValue(localMinutesOfDay(start)))
+  const [error, setError] = React.useState<string | null>(null)
+  const dateRef = React.useRef<HTMLInputElement | null>(null)
+
+  React.useEffect(() => {
+    if (open) dateRef.current?.focus()
+  }, [open])
+
+  const day = parseDayKey(date)
+  const minutes = parseTimeInput(time)
+  const target = day !== null && minutes !== null ? localInstant(day, minutes) : null
+  const consequence =
+    target === null
+      ? null
+      : !job.customerPhone
+        ? s.moveNoPhone
+        : target.getTime() <= new Date().getTime()
+          ? s.moveInPast
+          : s.moveHeadsUp(job.customerName ?? "the customer")
+  const consequenceId = `move-consequence-${job.id}`
+
+  if (!open) {
+    return (
+      <div className="space-y-2">
+        <p className="label-eyebrow text-muted-foreground/70">{s.move}</p>
+        <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
+          {s.moveHeading}
+        </Button>
+      </div>
+    )
+  }
+
+  return (
+    <form
+      aria-label={s.moveHeading}
+      className="space-y-3"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (target === null) {
+          setError(s.moveInvalid)
+          return
+        }
+        if (target.getTime() === start.getTime()) {
+          setError(s.moveUnchanged)
+          return
+        }
+        onMove(job.id, target)
+      }}
+    >
+      <p className="label-eyebrow text-muted-foreground/70">{s.moveHeading}</p>
+      <div className="flex flex-wrap gap-3">
+        <div className="space-y-1">
+          <Label htmlFor={`move-date-${job.id}`} className="text-xs">
+            {s.moveDate}
+          </Label>
+          <Input
+            ref={dateRef}
+            id={`move-date-${job.id}`}
+            type="date"
+            required
+            value={date}
+            onChange={(e) => {
+              setDate(e.target.value)
+              setError(null)
+            }}
+            className="h-9 w-40"
+          />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor={`move-time-${job.id}`} className="text-xs">
+            {s.moveTime}
+          </Label>
+          <Input
+            id={`move-time-${job.id}`}
+            type="time"
+            required
+            step={900}
+            value={time}
+            onChange={(e) => {
+              setTime(e.target.value)
+              setError(null)
+            }}
+            className="h-9 w-32"
+          />
+        </div>
+      </div>
+      {consequence ? (
+        <p id={consequenceId} className="text-sm text-muted-foreground">
+          {consequence}
+        </p>
+      ) : null}
+      {error ? (
+        <p role="alert" className="text-sm text-status-danger-fg">
+          {error}
+        </p>
+      ) : null}
+      <div className="flex gap-2">
+        <Button type="submit" size="sm" aria-describedby={consequence ? consequenceId : undefined}>
+          {s.moveSubmit}
+        </Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => setOpen(false)}>
+          {s.moveCancel}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
 function PhotoColumn({
   title,
   urls,
@@ -380,7 +581,7 @@ function PhotoColumn({
     <div
       className={cn(
         "space-y-2 rounded-xl border p-2.5",
-        highlight ? "border-primary/40 bg-primary/5" : "border-border/50"
+        highlight ? "border-border-strong bg-muted/40" : "border-border/50"
       )}
     >
       <p className="text-xs font-medium text-foreground">{title}</p>

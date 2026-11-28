@@ -175,6 +175,107 @@ export const STRINGS = {
        *  it is not drawing — the count is real, the rows are one search away. */
       pipelineOlder: (n: number) => `${n} older — search in Customers`,
     },
+    /** Calendar (CRM C4b + 2026-11-28 schedule slice). Customer-facing
+     *  consequences are named before and after the owner acts, and they
+     *  always wait in Approvals. */
+    calendar: {
+      eyebrow: "Calendar",
+      title: "Jobs on the books",
+      subhead:
+        "Open a job to update its status or move it. Moving a job never texts the customer by itself. A heads-up waits in Approvals for your yes.",
+      datesNav: "Change dates",
+      today: "Today",
+      previous: { day: "Previous day", week: "Previous week" },
+      next: { day: "Next day", week: "Next week" },
+      viewNav: "Calendar view",
+      views: { day: "Day", week: "Week" },
+      blockTime: "Block time",
+      statusToggle: "Statuses",
+      statusHidden: (n: number) => `${n} hidden`,
+      statusLegend: "Show these statuses. This changes only what this screen shows.",
+      statusCount: (n: number) => (n === 1 ? "1 job" : `${n} jobs`),
+      showingJobs: (shown: number, total: number) =>
+        `Showing ${shown} of ${total} ${total === 1 ? "job" : "jobs"}.`,
+      showAll: "Show all",
+      openDayHint: "open in day view",
+      hoursBooked: (booked: string, open: string) => `${booked} of ${open}`,
+      overHours: (over: string) => `Over by ${over}`,
+      closedDay: "Closed",
+      bookedWhileClosed: "Booked on a closed day",
+      nothingBooked: "Nothing booked.",
+      emptyTitle: { day: "Nothing on the books this day.", week: "Nothing on the books this week." },
+      emptyBody:
+        "Approved bookings land here on their own. Block time to hold space for lunch, errands, or a buffer.",
+      filteredEmptyTitle: "No jobs match the statuses shown.",
+      filteredEmptyBody: "Hidden statuses are still on the books.",
+      jobsTruncated:
+        "Showing the first 400 jobs in this range. Switch to the day view to see every job.",
+      blockedTime: "Blocked time",
+      untitledJob: "Job",
+      timeRange: (start: string, end: string) => `${start} to ${end}`,
+      maps: "Maps",
+      weatherRisk: "Weather risk",
+      bay: (bay: string) => `Bay ${bay}`,
+      waitingCount: (n: number) => (n === 1 ? "1 waiting on you" : `${n} waiting on you`),
+      approvalsHeading: "Waiting on you",
+      jobsWaiting: (n: number) =>
+        n === 1
+          ? "1 job on these days has something waiting on you in Approvals."
+          : `${n} jobs on these days have something waiting on you in Approvals.`,
+      proposedBookings: (n: number) =>
+        n === 1
+          ? "1 proposed booking falls on these days. It is not on the calendar until you approve it."
+          : `${n} proposed bookings fall on these days. They are not on the calendar until you approve them.`,
+      approvalsUnavailable:
+        "Approvals couldn't be checked for these days, so this screen doesn't say what is waiting.",
+      approvalsPartial: "Not every open approval was checked here.",
+      openApprovals: "Open Approvals",
+      reviewInApprovals: "Review in Approvals",
+      pendingKind: {
+        text: (name: string | null) => (name ? `Text to ${name}` : "Text to the customer"),
+        email: (name: string | null) => (name ? `Email to ${name}` : "Email to the customer"),
+        reschedule: "Reschedule request",
+        cancel: "Cancellation request",
+        booking: "Proposed booking",
+      },
+      messagePurpose: {
+        heads_up: "Heads-up about a new time",
+        reminder: "Reminder",
+        confirmation: "Confirmation request",
+        booking_confirmation: "Booking confirmation",
+      },
+      jobWaitingNote:
+        "Nothing goes to the customer and nothing changes on the calendar until you approve it in Approvals.",
+      jobWaitingUnavailable:
+        "Approvals couldn't be checked for this job. Open Approvals to see what's waiting.",
+      move: "Move",
+      moveHeading: "Move this job",
+      moveDate: "Date",
+      moveTime: "Start time",
+      moveSubmit: "Move job",
+      moveCancel: "Cancel",
+      moveInvalid: "Pick a date and a start time.",
+      moveUnchanged: "That's already this job's time.",
+      moveHeadsUp: (name: string) =>
+        `Gradia will stage a heads-up text to ${name} in Approvals. Nothing is sent until you approve it.`,
+      moveNoPhone: "No heads-up text: there's no phone number on file for this customer.",
+      moveInPast: "No heads-up text for a time that has already passed.",
+      dragHint: "On a wide screen you can also drag a job to a new time.",
+      moved: "Moved.",
+      movedOverride: "Moved, and the override is recorded.",
+      headsUpStaged: "A heads-up text is waiting in Approvals.",
+      headsUpNone: "No heads-up text was prepared, so nothing was sent.",
+      conflictBody: "This time overlaps with what's already on the books.",
+      blockTitle: "Block time",
+      blockBody: "Hold space on the calendar for lunch, errands, or a buffer between jobs.",
+      blockStart: "Start",
+      blockHours: "Hours",
+      blockLabel: "Label (optional)",
+      blockLabelPlaceholder: "Lunch",
+      blockSubmit: "Block it",
+      blocked: "Time blocked.",
+      blockedOverride: "Time blocked, and the override is recorded.",
+    },
     approvals: {
       eyebrow: "Approvals",
       titleAllClear: "Nothing needs your review",

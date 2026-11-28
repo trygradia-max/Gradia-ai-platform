@@ -1,35 +1,30 @@
 import { CalendarWeekView } from "@/components/gradia/calendar-week"
-import { loadCalendarWeek } from "@/lib/data/calendar"
+import { SectionHeader } from "@/components/gradia/section-header"
+import type { CalendarSearchParams } from "@/lib/calendar-view"
+import { loadCalendar } from "@/lib/data/calendar"
+import { STRINGS } from "@/lib/strings"
 
 export const dynamic = "force-dynamic"
 
 /**
- * Calendar (CRM C4b) — the 5th nav destination per the approved IA. Week
- * grid on desktop, drive-order day list on mobile: a solo mobile detailer's
- * whole day, phone-only.
+ * Calendar (CRM C4b) — the 5th nav destination per the approved IA. A week
+ * or day time grid on desktop, the same range as a drive-order list on a
+ * phone. `?view=day|week&date=YYYY-MM-DD`; legacy `?week=` links still work.
  */
 export default async function CalendarPage({
   searchParams,
 }: {
-  searchParams: Promise<{ week?: string }>
+  searchParams: Promise<CalendarSearchParams>
 }) {
-  const params = await searchParams
-  const week = await loadCalendarWeek(params.week)
+  const range = await loadCalendar(await searchParams)
+  const s = STRINGS.pages.calendar
 
   return (
-    <div className="mx-auto max-w-6xl space-y-8">
-      <header className="space-y-2">
-        <p className="label-eyebrow text-muted-foreground/70">Calendar</p>
-        <h1 className="font-display text-2xl text-foreground">
-          The week, at a <span className="italic">glance</span>.
-        </h1>
-        <p className="max-w-prose text-sm text-muted-foreground">
-          Every job as a block — tap for the card, drag to move it. Customers
-          get a heads-up only after you approve it.
-        </p>
-      </header>
-
-      <CalendarWeekView initial={week} />
+    // w-full: the shell lays pages out as flex items, where mx-auto alone
+    // shrink-wraps to content and the one-column day view would collapse.
+    <div className="mx-auto w-full max-w-6xl space-y-6">
+      <SectionHeader level={1} eyebrow={s.eyebrow} title={s.title} subhead={s.subhead} />
+      <CalendarWeekView initial={range} />
     </div>
   )
 }
