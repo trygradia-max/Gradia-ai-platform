@@ -18,15 +18,27 @@ merged, deployed, or changed production.
 
 ## Entries
 
-[AI: codex] [DATE: 2026-11-28] [AREA: platform] [STATUS: in-progress]
-Started the Agentic OS UX foundation on `codex/agent-os-ux-foundation` from current
-`origin/main` `084939c`. Added the product UX foundation and a bounded Claude Code
-handoff covering inspiration mapping, customer-facing information architecture,
-first-value onboarding, Figma structure and safety/acceptance boundaries. Figma is
-installed but OAuth is still awaiting the user's approval, so no Figma file or app
-UI was changed in this entry. A separate Claude Opus background worktree was started
-for the calendar/dispatch usability slice; no merge, deploy, provider, schema,
-shared-data, billing, production-guard or environment change was made.
+[AI: claude-code] [DATE: 2026-11-28] [AREA: platform] [STATUS: done]
+Built the Gradia Agentic OS product UX foundation in the authenticated Figma file
+`xIAMApQSqZlNzOsBItGEy4` (https://www.figma.com/design/xIAMApQSqZlNzOsBItGEy4).
+The file now contains 37 light-mode variables, eight text styles, ten reusable component
+families, a design-system foundation and four 1440px desktop product frames: Operating
+Home, Setup Readiness, Gradia Agent and Calendar & Dispatch. A second Figma pass repaired
+sidebar clipping, calendar hierarchy, truncated copy, status icons, dividers and counts;
+the final bounds and auto-layout sibling-overlap checks returned zero issues. The earlier
+blank duplicate file `cDWkhmSOotKdKm2U93DzTe` is obsolete and must not be used. No app
+code, provider, schema, shared data, PR, merge, deploy or production environment changed.
+
+[AI: codex] [DATE: 2026-11-28] [AREA: platform] [STATUS: done]
+Defined and completed the Agentic OS UX foundation on `codex/agent-os-ux-foundation`
+from `origin/main` `084939c`. Added the governing UX foundation and bounded Claude handoff,
+then directed and validated the authenticated Figma build in file `xIAMApQSqZlNzOsBItGEy4`.
+The approved product direction now has a reusable visual foundation plus Operating Home,
+Setup Readiness, Gradia Agent and Calendar & Dispatch reference screens, with explicit
+inspiration annotations and honest approval/test/live language. The production UI is not
+implemented from these frames yet. A separate calendar/dispatch code slice exists on
+`worktree-claude-calendar-ux` at `72fc15c` and remains unreviewed/unmerged. No merge,
+deploy, provider, schema, shared-data, billing, production-guard or environment change.
 
 [AI: claude-code] [DATE: 2026-11-20] [AREA: platform] [STATUS: done]
 PR E, Call Copilot extraction and approval-first CRM proposals (`claude/call-copilot-proposals`, based on `origin/main` `afe4f5f` = merged PR D + selected-playbook lifecycle; PR opened non-draft, not merged).
