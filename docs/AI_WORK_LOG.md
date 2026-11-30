@@ -18,6 +18,24 @@ merged, deployed, or changed production.
 
 ## Entries
 
+[AI: codex] [DATE: 2026-11-30] [AREA: platform] [STATUS: done]
+Independently reviewed and verified the first Agentic OS UX slice on `codex/agent-os-home-setup`: the calmer shared shell, Operating Home, and owner-only Setup Readiness. Confirmed tenant-scoped read paths, fail-closed unavailable states, shop-local day/week boundaries, approval-record routing, and the separation of configured, test-ready, and live claims; no provider, execution, or mutation path was added. Focused verification passed 62/62, touched-tree ESLint passed, `git diff --check` passed, and the identical clean-install snapshot compiled with Next 16.4.6 and passed TypeScript plus the production build. The worktree's shared `node_modules` link lacks `jsdom`, Testing Library, and Sentry config packages, so an independent full-suite/typecheck rerun there stopped on dependency-resolution errors after 215 files / 3,473 tests passed; the clean-install implementation run completed 3,549 tests with four existing skips and only the expected repo-hygiene failure in its non-git verification copy. No migration, provider call, authority change, shared or production data, deploy, or merge.
+
+[AI: claude-code] [DATE: 2026-11-30] [AREA: platform] [STATUS: done]
+First Agentic OS UX slice (`codex/agent-os-home-setup`, base `084939c`; uncommitted, no PR): Operating Home and Setup Readiness from the approved Figma
+file (nodes 1:302 and 1:488). Shell: 232px words-only rail (icons only when collapsed), shop name, Setup in the pinned group, `aria-current`, the phone sheet
+closes on navigation, `/setup` signed-in gate and topbar title; the header pill now counts channels, links to `/setup` and no longer says "All channels live".
+`/dashboard` is rebuilt: the existing authorized operations queue first (unconfirmed outcomes and recorded conflicts ahead of approvals; rows link to the record,
+inline approve moved to `/approvals`), today's jobs, recent activity, agent permission and call switch, money from recorded jobs and exactly linked quotes, channel checks.
+Days and weeks use the shop's time zone. `/setup` derives nine steps (Figma's eight plus Starting point) and keeps configured, test-ready and live apart.
+Every failed read is written as unavailable or not checked, never zero, empty or ready. New: `src/lib/{shop-day,operating-home,setup-readiness}.ts`, `src/lib/data/{operating-home,setup-readiness}.ts`,
+`src/components/gradia/{operating-panel,setup-readiness-view}.tsx`, `src/components/gradia/home/`. Removed what Home no longer uses: dashboard-hero, kpi-row, kpi-spark, data/kpis, eyebrow and
+`eval/dashboard-copy-ui.test.ts`; the B-03 and 2026-10-09 Home locks were replaced on purpose. `readActivityFeed` adds an `incomplete` flag; `listActivityFeed` is unchanged for its callers.
+Copy differs from Figma where the backend cannot prove it: "Answering calls", "sample customers", "Availability can be read", "Calls handled". A test call stores only that it was placed.
+Kept on purpose: the shipped dark tokens (Figma is light; `.light` was compared locally and stays unshipped) and the documented "Gradia Agents" label.
+Not done: a person-handoff row (no queue source), per-channel live switches other than calls, writing `quoted_amount_cents` (nothing writes it, so money relies on linked quotes).
+No migration, provider call, authority change, shared or production data, deploy or merge. Evidence: see the session report; visual checks used fictional data on the disposable local stack, removed afterwards.
+
 [AI: claude-code] [DATE: 2026-11-20] [AREA: platform] [STATUS: done]
 PR E, Call Copilot extraction and approval-first CRM proposals (`claude/call-copilot-proposals`, based on `origin/main` `afe4f5f` = merged PR D + selected-playbook lifecycle; PR opened non-draft, not merged).
 Backend only: migration `20261120140000_call_copilot_proposals.sql` adds append-only, tenant-bound transcript segments (stored only after the PR D capture gate passes for the segment's EXACT captured time and the whole span lies inside one consented interval; card data redacted first and refused by the database; NO role can read them directly),

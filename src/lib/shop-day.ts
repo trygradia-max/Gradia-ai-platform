@@ -1,0 +1,104 @@
+/**
+ * Day and week windows in the SHOP's time zone, as UTC instants. The server runs
+ * in UTC, so "today" by server clock is the wrong day for a west-coast shop
+ * every evening. Pure, no I/O.
+ */
+
+
+/** A usable IANA zone, or UTC with `fallback: true` so the UI can say so. */
+export function resolveTimeZone(value: string | null | undefined): { zone: string; fallback: boolean } {
+  const zone = value?.trim()
+  if (!zone) return { zone: "UTC", fallback: true }
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: zone }).format()
+    return { zone, fallback: false }
+  } catch {
+    return { zone: "UTC", fallback: true }
+  }
+}
+
+function parts(at: Date, zone: string) {
+  const out: Record<string, number> = {}
+  for (const p of new Intl.DateTimeFormat("en-US", {
+    timeZone: zone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "numeric",
+    minute: "numeric",
+    second: "numeric",
+  }).formatToParts(at)) {
+    if (p.type !== "literal") out[p.type] = Number(p.value)
+  }
+  return out as { year: number; month: number; day: number; hour: number; minute: number; second: number }
+}
+
+function offsetMs(at: Date, zone: string): number {
+  const p = parts(at, zone)
+  const whole = Math.floor(at.getTime() / 1000) * 1000
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - whole
+}
+
+/** Local midnight of a calendar date as a UTC instant (day may overflow). */
+function zonedMidnight(year: number, month: number, day: number, zone: string): Date {
+  const wall = Date.UTC(year, month - 1, day)
+  const first = new Date(wall - offsetMs(new Date(wall), zone))
+  // Second pass settles dates where the offset changes near midnight.
+  return new Date(wall - offsetMs(first, zone))
+}
+
+export type Window = { start: Date; end: Date }
+
+/** Half-open [local midnight, next local midnight). 23 or 25 hours on DST days. */
+export function shopDay(now: Date, zone: string): Window {
+  const p = parts(now, zone)
+  return {
+    start: zonedMidnight(p.year, p.month, p.day, zone),
+    end: zonedMidnight(p.year, p.month, p.day + 1, zone),
+  }
+}
+
+/** Half-open Monday-to-Monday week, matching the Calendar page. */
+export function shopWeek(now: Date, zone: string): Window {
+  const p = parts(now, zone)
+  const weekday = new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCDay()
+  const back = weekday === 0 ? 6 : weekday - 1
+  return {
+    start: zonedMidnight(p.year, p.month, p.day - back, zone),
+    end: zonedMidnight(p.year, p.month, p.day - back + 7, zone),
+  }
+}
+
+/** The shop's calendar date as YYYY-MM-DD, for comparing with date columns. */
+export function shopDate(now: Date, zone: string): string {
+  const p = parts(now, zone)
+  return new Date(Date.UTC(p.year, p.month - 1, p.day)).toISOString().slice(0, 10)
+}
+
+export function inWindow(iso: string, w: Window): boolean {
+  const t = Date.parse(iso)
+  return Number.isFinite(t) && t >= w.start.getTime() && t < w.end.getTime()
+}
+
+export function formatDay(now: Date, zone: string): string {
+  return new Intl.DateTimeFormat("en-US", { timeZone: zone, weekday: "long", month: "long", day: "numeric" }).format(now)
+}
+
+export function formatTime(iso: string | Date, zone: string): string {
+  return new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", minute: "2-digit" }).format(new Date(iso))
+}
+
+export function formatShortDate(iso: string | Date, zone: string): string {
+  return new Intl.DateTimeFormat("en-US", { timeZone: zone, month: "short", day: "numeric" }).format(new Date(iso))
+}
+
+/** "8:30–11:00 AM", or the start alone when the duration was never recorded. */
+export function formatTimeRange(startIso: string, minutes: number | null, zone: string): string {
+  const start = formatTime(startIso, zone)
+  if (!minutes || minutes <= 0) return start
+  const end = formatTime(new Date(Date.parse(startIso) + minutes * 60_000), zone)
+  const suffix = / ([AP]M)$/
+  return start.match(suffix)?.[1] === end.match(suffix)?.[1] ? `${start.replace(suffix, "")}–${end}` : `${start}–${end}`
+}
+

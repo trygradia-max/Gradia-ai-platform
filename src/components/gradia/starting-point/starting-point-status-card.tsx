@@ -19,10 +19,13 @@ export function StartingPointStatusCard({
   dto,
   className,
   headingLevel = 3,
+  quiet = false,
 }: {
   dto: StartingPointDto
   className?: string
   headingLevel?: 2 | 3
+  /** On a screen that already has its one accent action (Home). */
+  quiet?: boolean
 }) {
   if (dto.status === "forbidden") return null
   const Heading = headingLevel === 2 ? "h2" : "h3"
@@ -71,7 +74,7 @@ export function StartingPointStatusCard({
       </div>
       <Link
         href={STARTING_POINT_HREF}
-        className={cn(buttonVariants({ variant: dto.status === "ready" ? "outline" : "default" }), "min-h-11")}
+        className={cn(buttonVariants({ variant: quiet || dto.status === "ready" ? "outline" : "default" }), "min-h-11")}
       >
         {cta}
       </Link>

@@ -7,6 +7,7 @@ import { toast } from "sonner"
 import { createLead, type CreateLeadResult } from "@/app/actions/leads"
 import type { LeadStatus } from "@/lib/types/database"
 import { FormField } from "@/components/gradia/form-field"
+import { panelButton } from "@/components/gradia/operating-panel"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -34,7 +35,7 @@ const statusOptions: { value: LeadStatus; label: string }[] = [
   { value: "booked", label: "Booked" },
 ]
 
-export function AddLeadDialog() {
+export function AddLeadDialog({ variant = "default" }: { variant?: "default" | "outline" } = {}) {
   const [open, setOpen] = React.useState(false)
   const [pending, setPending] = React.useState(false)
   const [status, setStatus] = React.useState<LeadStatus>("new")
@@ -71,7 +72,7 @@ export function AddLeadDialog() {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger
         render={
-          <Button className="min-h-11 gap-2" />
+          <Button variant={variant} className={variant === "outline" ? panelButton("outline", "gap-2") : "min-h-11 gap-2"} />
         }
       >
         <Plus className="size-4" aria-hidden />
