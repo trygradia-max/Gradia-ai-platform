@@ -118,13 +118,14 @@ describe("PERF-001 §1 — Home loader query shapes", () => {
     expect(calls.find((c) => c.table === "leads")?.limit).toBe(500)
   })
 
-  it("B-03: Chief of Staff (Home) is one hero, one KPI row, one needs-you queue, one activity stream — the legacy stacked tail is gone", () => {
+  it("Operating Home (supersedes B-03's layout): one loader, one view, decisions first; the legacy stacked tail is still gone", () => {
     const page = read("src/app/(dashboard)/dashboard/page.tsx")
-    // The four kept surfaces.
-    expect(page).toContain("DashboardHero")
-    expect(page).toContain("KpiRow")
-    expect(page).toContain("ApprovalsList")
-    expect(page).toContain("ActivityFeed")
+    expect(page).toContain("loadOperatingHome()")
+    expect(page).toContain("OperatingHomeView")
+    const view = read("src/components/gradia/home/operating-home-view.tsx")
+    expect(view.indexOf("<AttentionPanel")).toBeGreaterThan(-1)
+    expect(view.indexOf("<AttentionPanel")).toBeLessThan(view.indexOf("<TodayPanel"))
+    expect(view.indexOf("<TodayPanel")).toBeLessThan(view.indexOf("<RecentPanel"))
     // The duplicate money/feed surfaces named in U-01 are gone from Home —
     // deleted outright, not just unmounted (git rm, not a dead import).
     for (const rel of [

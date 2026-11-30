@@ -207,7 +207,11 @@ describe("approving", () => {
     render(<ProposalList callId={CALL_ID} proposals={[vehicle(2)]} viewerCanApprove snippetsWithheld={false} />)
     await userEvent.click(screen.getByRole("button", { name: "Approve" }))
     await waitFor(() => expect(screen.getByText(/its result is not known/i)).toBeTruthy())
-    expect((screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(false)
+    // The warning and React's transition-pending flag can settle in adjacent
+    // renders under a loaded worker. Wait for both pieces of the recovery UI.
+    await waitFor(() =>
+      expect((screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(false)
+    )
   })
 
   it("approve-selected sends references only, in the order the server will enforce, and refuses a selection that skips a prerequisite", async () => {

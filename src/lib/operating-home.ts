@@ -1,0 +1,287 @@
+import { readAutonomy } from "@/lib/autonomy"
+import type { ChannelReadiness } from "@/lib/channel-readiness"
+import { hasPackage2 } from "@/lib/entitlements"
+import type { OperationsQueueItem } from "@/lib/operations-queue"
+import type { OperationsQueuePage } from "@/lib/operations-queue-reader"
+import { formatShortDate, formatTime, inWindow, type Window } from "@/lib/shop-day"
+import { STRINGS } from "@/lib/strings"
+import type { AppointmentRow, JobStatus, PendingActionRow, ShopRow } from "@/lib/types/database"
+
+/**
+ * Operating Home read model. Pure projections over rows already read for one
+ * authorized shop: no I/O, no authority, no execution. A failed source becomes
+ * `null`/"unavailable" and never a zero, an empty list or an all-clear.
+ */
+
+const T = STRINGS.pages.home
+
+// ---------- Needs your attention ----------
+
+export type AttentionKind = "unconfirmed" | "conflict" | "unchecked" | "edit" | "approval" | "identity"
+
+export type AttentionItem = {
+  key: string
+  kind: AttentionKind
+  title: string
+  detail: string
+  action: string
+  href: string
+  /** Another source record for the same work (an intake behind an approval). */
+  also: { label: string; href: string } | null
+  observedAt: string
+}
+
+/** Only the columns the attention list needs; the payload stays server-side. */
+export type AttentionAction = Pick<PendingActionRow, "id" | "action_type" | "status" | "payload">
+
+const RANK: Record<AttentionKind, number> = { unconfirmed: 0, conflict: 1, unchecked: 2, edit: 3, approval: 4, identity: 5 }
+
+function text(value: unknown, max = 60): string | null {
+  if (typeof value !== "string") return null
+  const t = value.replace(/\s+/g, " ").trim()
+  if (!t) return null
+  return t.length <= max ? t : `${t.slice(0, max).trimEnd()}…`
+}
+
+type StagedAvailability = { conflicts?: unknown; error?: unknown; failure?: unknown; calendar?: unknown }
+
+function stagedAvailability(action: AttentionAction): "conflict" | "unchecked" | null {
+  if (action.action_type !== "book_appointment" && action.action_type !== "reschedule_appointment") return null
+  const a = action.payload?.availability as StagedAvailability | null | undefined
+  if (!a || typeof a !== "object") return null
+  if (a.error === true || a.failure) return "unchecked"
+  if (Array.isArray(a.conflicts) && a.conflicts.length > 0) return "conflict"
+  return a.calendar === "unchecked" ? "unchecked" : null
+}
+
+function actionDetail(action: AttentionAction, zone: string): string {
+  const p = action.payload ?? {}
+  const when = text(p.iso_start_time) ?? text(p.new_iso_start_time)
+  const at = when && Number.isFinite(Date.parse(when)) ? `${formatShortDate(when, zone)}, ${formatTime(when, zone)}` : null
+  return (
+    [
+      text(p.customer_name, 40),
+      text(p.car_info, 40),
+      text(p.service, 40),
+      at,
+      action.action_type === "send_email" ? text(p.subject, 48) : null,
+    ]
+      .filter(Boolean)
+      .join(" · ") || T.attention.noDetail
+  )
+}
+
+function toAttention(item: OperationsQueueItem, actions: Map<string, AttentionAction> | null, zone: string): AttentionItem {
+  const source = item.sources.find((s) => s.kind === "pending_action") ?? item.sources[0]
+  const intake = item.sources.find((s) => s.kind === "intake_workflow")
+  const base = { key: item.workKey, observedAt: item.observedAt, href: source.href }
+  const also =
+    intake && intake !== source ? { label: T.attention.alsoIntake, href: intake.href } : null
+
+  if (source.kind === "intake_workflow") {
+    return { ...base, also, kind: "identity", title: T.attention.identityTitle, detail: T.attention.identityDetail, action: T.attention.open }
+  }
+  const action = actions?.get(source.id) ?? null
+  const detail = action ? actionDetail(action, zone) : T.attention.noDetail
+  if (item.state === "outcome_unconfirmed") {
+    return { ...base, also, kind: "unconfirmed", title: T.attention.unconfirmedTitle[source.actionType], detail, action: T.attention.check }
+  }
+  const availability = action ? stagedAvailability(action) : null
+  if (availability === "conflict") {
+    return { ...base, also, kind: "conflict", title: T.attention.conflictTitle, detail, action: T.attention.resolve }
+  }
+  if (availability === "unchecked") {
+    return { ...base, also, kind: "unchecked", title: T.attention.uncheckedTitle, detail, action: T.attention.review }
+  }
+  const draft = source.actionType === "send_sms" || source.actionType === "send_email"
+  return {
+    ...base,
+    also,
+    kind: action?.status === "edit_requested" ? "edit" : "approval",
+    title: T.attention.approvalTitle[source.actionType],
+    detail,
+    action: draft ? T.attention.reviewDraft : T.attention.review,
+  }
+}
+
+export type AttentionView =
+  | { status: "unavailable" }
+  | {
+      status: "ready"
+      items: AttentionItem[]
+      /** More authorized work exists beyond this loaded window. */
+      hasMore: boolean
+      conflicts: number
+      unconfirmed: number
+      approvals: number
+      identity: number
+    }
+
+export function buildAttention(
+  queue: OperationsQueuePage,
+  actions: Map<string, AttentionAction> | null,
+  zone: string
+): AttentionView {
+  if (queue.status === "unavailable") return { status: "unavailable" }
+  const items = queue.items
+    .map((item) => toAttention(item, actions, zone))
+    .sort((a, b) => RANK[a.kind] - RANK[b.kind] || b.observedAt.localeCompare(a.observedAt) || a.key.localeCompare(b.key))
+  const count = (...kinds: AttentionKind[]) => items.filter((i) => kinds.includes(i.kind)).length
+  return {
+    status: "ready",
+    items,
+    hasMore: queue.hasMore,
+    conflicts: count("conflict"),
+    unconfirmed: count("unconfirmed"),
+    approvals: count("conflict", "unchecked", "edit", "approval"),
+    identity: count("identity"),
+  }
+}
+
+/** "4", or "20+" when the loaded window is not all of the work. */
+export function attentionCount(view: AttentionView): string | null {
+  return view.status === "ready" ? `${view.items.length}${view.hasMore ? "+" : ""}` : null
+}
+
+// ---------- Today ----------
+
+export type JobRow = Pick<
+  AppointmentRow,
+  "id" | "scheduled_at" | "duration_minutes" | "service_name" | "confirmed_at" | "status" | "quote_id" | "pending_action_id" | "quoted_amount_cents" | "internal_note" | "vehicle_id"
+> & { customer: { name: string | null } | null }
+
+const DONE: ReadonlySet<JobStatus> = new Set(["completed", "paid", "closed"])
+export const BLOCK_TIME_NOTE = "[block-time]"
+
+export type TodayJob = {
+  id: string
+  scheduledAt: string
+  durationMinutes: number | null
+  status: JobStatus
+  customerName: string | null
+  vehicle: string | null
+  serviceName: string | null
+  assignee: string | null
+}
+
+export function jobStatus(row: Pick<JobRow, "status" | "confirmed_at">): JobStatus {
+  const s = row.status ?? "booked"
+  return s === "booked" && row.confirmed_at ? "confirmed" : s
+}
+
+export function buildToday(
+  rows: JobRow[],
+  day: Window,
+  labels: { vehicles: Map<string, string>; assignees: Map<string, string> }
+): { total: number; open: TodayJob[] } {
+  const jobs = rows.filter((r) => r.internal_note !== BLOCK_TIME_NOTE && inWindow(r.scheduled_at, day))
+  return {
+    total: jobs.length,
+    open: jobs
+      .map((r) => ({
+        id: r.id,
+        scheduledAt: r.scheduled_at,
+        durationMinutes: r.duration_minutes,
+        status: jobStatus(r),
+        customerName: r.customer?.name?.trim() || null,
+        vehicle: (r.vehicle_id && labels.vehicles.get(r.vehicle_id)) || null,
+        serviceName: r.service_name?.trim() || null,
+        assignee: labels.assignees.get(r.id) ?? null,
+      }))
+      .filter((j) => !DONE.has(j.status))
+      .sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt)),
+  }
+}
+
+// ---------- Financial impact ----------
+
+/** `cents: null` means no amount was ever recorded. It is not zero dollars. */
+export type Amount = { cents: number | null; count: number; priced: number }
+
+export type LinkedQuote = { id: string; total_cents: number; is_range: boolean }
+export type OpenQuoteRow = LinkedQuote & { valid_until: string | null }
+
+function amount(values: (number | null)[]): Amount {
+  const priced = values.filter((v): v is number => v !== null)
+  return {
+    count: values.length,
+    priced: priced.length,
+    cents: values.length === 0 ? 0 : priced.length === 0 ? null : priced.reduce((s, v) => s + v, 0),
+  }
+}
+
+/**
+ * Scheduled value of the week's jobs: the amount recorded on the job, otherwise
+ * the total of the exact quote linked to it. A range quote has no single value,
+ * so it counts as unpriced. Nothing is estimated from the service menu.
+ */
+export function buildBooked(
+  rows: JobRow[],
+  week: Window,
+  quotes: Map<string, LinkedQuote>,
+  callActionIds: Set<string> | null
+): { all: Amount; fromCalls: Amount | null } {
+  const jobs = rows.filter((r) => r.internal_note !== BLOCK_TIME_NOTE && inWindow(r.scheduled_at, week))
+  const value = (r: JobRow): number | null => {
+    if (typeof r.quoted_amount_cents === "number") return r.quoted_amount_cents
+    const q = r.quote_id ? quotes.get(r.quote_id) : undefined
+    return q && !q.is_range ? q.total_cents : null
+  }
+  return {
+    all: amount(jobs.map(value)),
+    fromCalls: callActionIds
+      ? amount(jobs.filter((r) => r.pending_action_id && callActionIds.has(r.pending_action_id)).map(value))
+      : null,
+  }
+}
+
+/** Quotes marked sent or viewed and still inside their own validity date. */
+export function buildOpenQuotes(rows: OpenQuoteRow[], today: string): Amount {
+  return amount(
+    rows
+      .filter((q) => !q.valid_until || q.valid_until >= today)
+      .map((q) => (q.is_range ? null : q.total_cents))
+  )
+}
+
+export function formatCents(cents: number): string {
+  const whole = cents % 100 === 0
+  return (cents / 100).toLocaleString("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: whole ? 0 : 2,
+    maximumFractionDigits: 2,
+  })
+}
+
+// ---------- Agent ----------
+
+export type HomeShop = Pick<ShopRow, "timezone" | "settings" | "plan" | "voice_addon" | "voice_live" | "simulation_mode">
+
+/**
+ * What Gradia may do without asking, from the settings the executor reads.
+ * `autopilot` is null when the automation switches could not be read: the
+ * widest claim we can make then is that permission could not be checked.
+ */
+export type PermissionView = "approval_required" | "some_automatic" | "unknown"
+
+export function customerActionPermission(shop: HomeShop, autopilot: number | null): PermissionView {
+  const cfg = readAutonomy(shop)
+  const widened =
+    hasPackage2(shop) &&
+    (cfg.default === "autonomous" || Object.values(cfg.overrides).includes("autonomous"))
+  if (widened || (autopilot ?? 0) > 0) return "some_automatic"
+  return autopilot === null ? "unknown" : "approval_required"
+}
+
+/**
+ * The calls switch, never proof that a call connects. "on" needs both the
+ * owner's switch and every readiness check this code can make.
+ */
+export type CallSwitchView = "on" | "on_incomplete" | "off" | "unknown"
+
+export function callSwitch(shop: Pick<HomeShop, "voice_live">, calls: ChannelReadiness | null): CallSwitchView {
+  if (!shop.voice_live) return "off"
+  if (!calls) return "unknown"
+  return calls.state === "ready" ? "on" : "on_incomplete"
+}

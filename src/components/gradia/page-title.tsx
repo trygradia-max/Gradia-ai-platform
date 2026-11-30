@@ -19,6 +19,7 @@ const TITLES: [prefix: string, title: string][] = [
   ["/agents", "Gradia Agents"],
   ["/calendar", "Calendar"],
   ["/settings", "Settings"],
+  ["/setup", "Setup"],
   ["/starting-point", "Starting point"],
 ]
 

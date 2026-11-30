@@ -12,6 +12,7 @@ import {
   LayoutDashboard,
   MessagesSquare,
   Settings,
+  ListChecks,
   Users,
   Sparkles,
 } from "lucide-react"
@@ -19,15 +20,13 @@ import {
 import {
   Sidebar,
   SidebarContent,
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarFooter,
   SidebarRail,
+  useSidebar,
 } from "@/components/ui/sidebar"
 import { ShopSwitcher } from "@/components/gradia/shop-switcher"
 import type { ShopContext } from "@/lib/shop"
@@ -40,6 +39,8 @@ type NavItem = {
 }
 
 // The final IA — exactly these seven, in this order, plus the pinned controls.
+// Calm rail (Agentic OS): words only. Icons appear when the rail is collapsed,
+// where they carry the destination and the tooltip carries the name.
 // Old routes (/agent, /chat,
 // /leads, /recovery, /schedule) live on as redirects, never as nav items.
 // The ⌘K / Whisper command bar stays the primary composer — a verb, not a
@@ -55,10 +56,15 @@ const nav: NavItem[] = [
 ]
 
 const pinnedNav: NavItem[] = [
+  { href: "/setup", label: "Setup", icon: ListChecks },
   { href: "/team", label: "Team & assigned work", icon: Users },
   { href: "/billing", label: "Numbers & Billing", icon: CreditCard },
   { href: "/settings", label: "Settings", icon: Settings },
 ]
+
+function isActivePath(pathname: string, href: string): boolean {
+  return pathname === href || (href !== "/dashboard" && pathname.startsWith(`${href}/`))
+}
 
 export function AppSidebar({
   shops = [],
@@ -70,71 +76,59 @@ export function AppSidebar({
   approvalsCount?: number
 } = {}) {
   const pathname = usePathname()
+  const activeShop = shops.find((shop) => shop.id === activeShopId)
 
   return (
     <Sidebar
       collapsible="icon"
-      className="border-r border-sidebar-border/80 transition-[width] duration-200 ease-out"
+      className="border-r border-sidebar-border transition-[width] duration-200 ease-out"
     >
-      <SidebarHeader className="space-y-3 border-b border-sidebar-border/60 p-4">
-        {/* Entrance animation removed 2026-07-13 — dashboard chrome renders
-            in place (BUILD_REFERENCE §1: dashboards stay calm). */}
-        <div className="flex items-center gap-2.5">
-          <div className="flex size-9 items-center justify-center rounded-lg bg-primary/12 text-primary ring-1 ring-primary/25 transition-colors duration-(--duration-fast)">
-            <Sparkles className="size-4" aria-hidden />
-          </div>
-          <div className="grid flex-1 text-left leading-tight group-data-[collapsible=icon]:hidden">
-            <span className="font-display text-base tracking-tight text-sidebar-foreground">
-              Gradia
+      <SidebarHeader className="gap-3 px-4 pt-6 pb-4 group-data-[collapsible=icon]:px-2">
+        <div className="px-3 group-data-[collapsible=icon]:hidden">
+          <span className="block text-lg leading-6 font-semibold text-sidebar-foreground">
+            Gradia
+          </span>
+          {activeShop ? (
+            <span className="block truncate text-xs text-muted-foreground" title={activeShop.name}>
+              {activeShop.name}
             </span>
-            <span className="text-[11px] text-muted-foreground">
-              Approve what goes out
-            </span>
-          </div>
+          ) : null}
         </div>
+        <span className="hidden size-8 items-center justify-center text-accent-text group-data-[collapsible=icon]:flex">
+          <Sparkles className="size-4" aria-hidden />
+        </span>
         {shops.length > 1 && activeShopId ? (
           <ShopSwitcher shops={shops} activeShopId={activeShopId} />
         ) : null}
       </SidebarHeader>
 
-      <SidebarContent className="px-2 py-4">
-        <SidebarGroup>
-          <SidebarGroupLabel className="label-eyebrow text-muted-foreground group-data-[collapsible=icon]:opacity-0 transition-opacity duration-(--duration-fast)">
-            Workspace
-          </SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {nav.map((item) => {
-                const isActive =
-                  item.href === "/dashboard"
-                    ? pathname === "/dashboard"
-                    : pathname.startsWith(item.href)
-
-                return (
-                  <NavRow
-                    key={item.href}
-                    item={item}
-                    isActive={isActive}
-                    badge={item.href === "/approvals" ? approvalsCount : 0}
-                  />
-                )
-              })}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+      <SidebarContent className="px-4 group-data-[collapsible=icon]:px-2">
+        <nav aria-label="Workspace">
+          <SidebarMenu className="gap-1">
+            {nav.map((item) => (
+              <NavRow
+                key={item.href}
+                item={item}
+                isActive={isActivePath(pathname, item.href)}
+                badge={item.href === "/approvals" ? approvalsCount : 0}
+              />
+            ))}
+          </SidebarMenu>
+        </nav>
       </SidebarContent>
 
-      {/* Pinned bottom (spec §8-A4): Numbers & Billing · Settings. */}
-      <SidebarFooter className="border-t border-sidebar-border/60 px-2 py-3">
-        <SidebarMenu>
-          {pinnedNav.map((item) => (
-            <NavRow
-              key={item.href}
-              item={item}
-              isActive={pathname.startsWith(item.href)}
-            />
-          ))}
-        </SidebarMenu>
+      {/* Pinned bottom (spec §8-A4): Setup · Team · Numbers & Billing · Settings. */}
+      <SidebarFooter className="px-4 pt-2 pb-6 group-data-[collapsible=icon]:px-2">
+        <nav aria-label="Shop controls">
+          <SidebarMenu className="gap-1">
+            {pinnedNav
+              // Setup belongs to an owned shop; a teammate without one has no setup to read.
+              .filter((item) => item.href !== "/setup" || Boolean(activeShopId))
+              .map((item) => (
+                <NavRow key={item.href} item={item} isActive={isActivePath(pathname, item.href)} />
+              ))}
+          </SidebarMenu>
+        </nav>
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>
@@ -151,58 +145,38 @@ function NavRow({
   badge?: number
 }) {
   const Icon = item.icon
+  const { setOpenMobile } = useSidebar()
   return (
     <SidebarMenuItem>
-      {/* Static current-page rail. The previous motion morph mismatched
-          server/client markup. */}
-      <div className="relative">
-        {isActive ? (
+      <SidebarMenuButton
+        isActive={isActive}
+        tooltip={item.label}
+        className={cn(
+          "h-11 rounded-sm px-3 text-base font-medium transition-colors duration-(--duration-fast) md:h-9",
+          isActive
+            ? "bg-(--accent-subtle)! text-accent-text!"
+            : "text-muted-foreground hover:text-sidebar-accent-foreground"
+        )}
+        render={
+          <Link
+            href={item.href}
+            aria-current={isActive ? "page" : undefined}
+            // The shell outlives the navigation, so the phone sheet must close itself.
+            onClick={() => setOpenMobile(false)}
+          />
+        }
+      >
+        <Icon className="hidden group-data-[collapsible=icon]:block" aria-hidden />
+        <span className="group-data-[collapsible=icon]:sr-only">{item.label}</span>
+        {badge > 0 ? (
           <span
-            className="pointer-events-none absolute left-0 top-1/2 z-20 h-5 w-[2px] -translate-y-1/2 rounded-full bg-ring"
-            aria-hidden
-          />
+            className="font-data ml-auto text-xs font-normal text-muted-foreground group-data-[collapsible=icon]:hidden"
+            aria-label={`${badge} awaiting approval`}
+          >
+            {badge > 99 ? "99+" : badge}
+          </span>
         ) : null}
-        {isActive ? (
-          <span
-            className="pointer-events-none absolute inset-0 rounded-md bg-sidebar-accent/90"
-            aria-hidden
-          />
-        ) : null}
-
-        <SidebarMenuButton
-          isActive={isActive}
-          tooltip={item.label}
-          className={cn(
-            // Suppress the built-in flat active background — the
-            // static rail/fill above already provides it.
-            "relative bg-transparent! data-active:bg-transparent!",
-            "transition-colors duration-(--duration-fast)",
-            isActive
-              ? "text-sidebar-accent-foreground"
-              : "text-sidebar-foreground/80 hover:text-sidebar-accent-foreground"
-          )}
-          render={<Link href={item.href} />}
-        >
-          <Icon
-            className={cn(
-              "transition-colors duration-(--duration-fast)",
-              isActive
-                ? "text-primary"
-                : "text-sidebar-foreground/70 group-hover/menu-item:text-sidebar-accent-foreground"
-            )}
-            aria-hidden
-          />
-          <span className="font-medium">{item.label}</span>
-          {badge > 0 ? (
-            <span
-              className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-primary/15 px-1.5 text-xs font-semibold tabular-nums text-accent-text group-data-[collapsible=icon]:hidden"
-              aria-label={`${badge} awaiting approval`}
-            >
-              {badge > 99 ? "99+" : badge}
-            </span>
-          ) : null}
-        </SidebarMenuButton>
-      </div>
+      </SidebarMenuButton>
     </SidebarMenuItem>
   )
 }

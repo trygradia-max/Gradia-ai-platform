@@ -124,8 +124,18 @@ function actionDetail(payload: Record<string, unknown>): string | null {
 }
 
 export async function listActivityFeed(limit = 40): Promise<ActivityFeedItem[]> {
+  return (await readActivityFeed(limit)).items
+}
+
+/**
+ * The same feed with its read state. `incomplete` is true when any source table
+ * could not be read, so a caller never presents a failed read as a quiet day.
+ */
+export async function readActivityFeed(
+  limit = 40
+): Promise<{ items: ActivityFeedItem[]; incomplete: boolean }> {
   const shop = await getOptionalShop()
-  if (!shop) return []
+  if (!shop) return { items: [], incomplete: false }
   const supabase = await createClient()
 
   const [actionsRes, callsRes, runsRes] = await Promise.all([
@@ -302,5 +312,8 @@ export async function listActivityFeed(limit = 40): Promise<ActivityFeedItem[]> 
   }
 
   items.sort((x, y) => new Date(y.at).getTime() - new Date(x.at).getTime())
-  return items.slice(0, limit)
+  return {
+    items: items.slice(0, limit),
+    incomplete: Boolean(actionsRes.error || callsRes.error || runsRes.error),
+  }
 }

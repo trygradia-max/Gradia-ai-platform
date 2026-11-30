@@ -62,7 +62,11 @@ export async function AppShell({
   }
 
   return (
-    <SidebarProvider className={flush ? "lg:h-svh lg:overflow-hidden" : undefined}>
+    <SidebarProvider
+      className={flush ? "lg:h-svh lg:overflow-hidden" : undefined}
+      // 232px, the approved Agentic OS rail. The mobile sheet keeps its own width.
+      style={{ "--sidebar-width": "14.5rem" } as React.CSSProperties}
+    >
       {/* First focusable on every shell page. Keyboard users otherwise tab
           through ten nav links and the top bar before reaching content
           (2026-10-09 signed-in keyboard pass). */}
@@ -119,7 +123,7 @@ export async function AppShell({
             "outline-none",
             flush
               ? "flex min-h-0 flex-1 flex-col overflow-x-hidden pb-28 lg:overflow-hidden lg:pb-0"
-              : "flex flex-1 flex-col gap-8 p-6 pb-28 sm:pb-6"
+              : "flex flex-1 flex-col gap-8 p-4 pb-28 sm:p-6 sm:pb-6 lg:p-8"
           )}
         >
           {children}

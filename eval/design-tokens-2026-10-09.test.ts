@@ -25,18 +25,17 @@ describe("2026-10-09 token and first-slice locks", () => {
   })
 
   it("Home does not claim agents are watching when channels are off", () => {
-    const hero = read("src/components/gradia/dashboard-hero.tsx")
+    const home = read("src/components/gradia/home/side-panels.tsx")
     const copy = read("src/lib/strings.ts")
-    expect(hero).not.toContain("agents watching")
-    expect(hero).not.toContain("All ${channels.length} channels connected")
-    expect(copy).toContain("channels connected")
-    expect(hero).toContain("StatusPill")
+    expect(home + copy).not.toContain("agents watching")
+    expect(copy).toContain("Setup checks, not delivery confirmation.")
+    expect(home).toContain("StatusPill")
   })
 
   it("KPI row does not draw decorative sparklines", () => {
-    const kpis = read("src/components/gradia/kpi-row.tsx")
-    expect(kpis).not.toContain("kpi-spark")
-    expect(kpis).not.toContain("dynamic(")
+    const kpis = read("src/components/gradia/home/operating-home-view.tsx")
+    expect(kpis).toContain("MetricCard")
+    expect(kpis).not.toMatch(/spark|recharts|dynamic\(/i)
   })
 
   it("opaque token pairs meet WCAG text and UI contrast floors", () => {
