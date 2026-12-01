@@ -22,18 +22,12 @@ Design, rules and limitations: `docs/architecture/COMMERCIAL_SANDBOX_ACCEPTANCE.
 - Added proof: replay of an owner-created settlement past the deadline (the old test title claimed this without testing it); two shops with the SAME window cannot cross-settle.
 - Verification numbers and what did not run cleanly: the 2026-12-01 work-log entry.
 
-## Still open
+## Environment contract
 
-- `.env.example`: edits are denied by the session's permission settings. Add this after `GRADIA_COMMERCIAL_BILLING_WORKER=`, and add `"GRADIA_COMMERCIAL_PERIOD_CLOSE"` to the list in `eval/commercial-env-template.test.ts`:
-
-```
-# Automatic commercial period close — TEST mode only, default OFF. Leave blank:
-# blank, missing or anything but exactly `enabled` settles nothing. Setting it
-# is the founder's decision that the system actor may settle closed periods. It
-# does nothing without GRADIA_COMMERCIAL_BILLING_WORKER=enabled and a TEST key;
-# never set it in production or with a live key.
-GRADIA_COMMERCIAL_PERIOD_CLOSE=
-```
+`.env.example` now documents `GRADIA_COMMERCIAL_PERIOD_CLOSE` immediately after
+the worker switch, and `eval/commercial-env-template.test.ts` locks the setting
+into the fail-closed commercial inventory. It is blank/default-off, TEST-only,
+requires the worker plus a test key, and must never be set in production.
 
 - The billing suites need pg-meta: run them on `gradia-isolated-tests` (apply this migration there first), not on the acceptance stack.
 

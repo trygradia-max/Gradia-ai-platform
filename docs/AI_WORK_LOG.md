@@ -3363,3 +3363,10 @@ in the others the one billing failure was an auth sign-in error before any asser
 statement timeouts (57014) on a saturated Docker host; pristine main was not run for comparison, so `ci-integration` is the authority. `release:acceptance -- --local` was also intermittent: on commit `30d7832` it failed 7 of 15 runs, always a failed session/shop lookup or Auth call at a moving stage, with host load mostly 11 to 17;
 5 of 5 at load about 6 passed, and so did 5 of 5 at load 11 to 14 on the amended commit, so load alone does not explain it and the root cause is not proven (a direct probe saw Auth return `504` once in 50). A billing run on the acceptance stack was invalid (no pg-meta) and discarded. The shared test stack was restored to ledger `20261130180000`.
 NOT done: `.env.example` (edits are denied by the session's permission settings; exact text in `docs/handoffs/COMMERCIAL_PERIOD_CLOSE_RESUME.md`), any Stripe request, hosted step, provider, shared or production data, enabling the flag.
+
+[AI: codex] [DATE: 2026-12-01] [AREA: platform] [STATUS: done]
+Commercial period-close environment contract completion (`claude/billing-acceleration`, after `d231926`): added
+`GRADIA_COMMERCIAL_PERIOD_CLOSE` to `.env.example` and the commercial environment-template lock. The setting is
+blank/default-off, explicitly TEST-only, requires the separately enabled commercial worker and test Stripe key, and
+is forbidden in production. Updated the resume handoff without rewriting the earlier Claude evidence. No flag was
+enabled and no Stripe, provider, deploy, shared database, production secret, charge or production-data action occurred.
