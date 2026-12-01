@@ -3310,3 +3310,20 @@ TypeScript; ESLint 0 errors (3 pre-existing navigation warnings); existing gover
 integration 45/45; new real-Postgres playbook acceptance 1/1, including exact binding, staged pending action,
 durable run evidence and same-window replay. Disposable local stack only; no deploy, shared database, provider,
 secret or production-data change.
+
+[AI: codex] [DATE: 2026-11-30] [AREA: platform] [STATUS: done]
+Distinct governed draft-quote authorization (`codex/agent-quote-create`, base `b8a79fc`): added
+`quote.create` to the Agent OS operation vocabulary as a CRM capability with a hard human-approval
+floor, separate from quote send, discount and booking. Builder copy says that it creates a draft and
+does not send it; definition compilation and pre-effect checks resolve the new grant consistently.
+Migration `20261130180000_quote_create_operation.sql` extends the validated database vocabulary and
+maps `create_quote` to the explicit create grant. Definitions saved before the grant existed retain
+their exact historical strictest-of-send-and-discount behavior until republished; no definition or
+history rows are rewritten. The existing approval executor and server-side quote price recalculation
+remain authoritative. Updated the governing quote capability and build-order documents, and removed
+one obsolete Call Copilot source-lock assumption that its migration would remain newest forever.
+Verification: TypeScript; ESLint 0 errors (3 pre-existing internal-navigation warnings); 221 unit
+files / 3,561 passed / 4 intentional skips; Next 16.4.6 production build; focused unit 131/131; and
+real-Postgres quote, builder and execution integration 28/28 after a from-zero disposable reset.
+No general quote-generating playbook, autonomous money action, repair-order product, provider send,
+deploy, shared database, production secret or production-data change.

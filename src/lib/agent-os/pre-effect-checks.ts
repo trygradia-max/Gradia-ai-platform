@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 import { loadChannelReadiness } from "@/lib/data/channel-readiness"
 import { assessCommercialExecution } from "@/lib/commercial-execution-gate"
 import { ACTIONS, evaluatePolicy, modes, type Mode, type Operation } from "@/lib/control-center/policy"
-import { policyDraftSchema, type PolicyDraft } from "@/lib/control-center/drafts"
+import { actionGrantFor, policyDraftSchema, type PolicyDraft } from "@/lib/control-center/drafts"
 import { evaluateCustomerSendPolicy, type SendCategory } from "@/lib/send-policy"
 import type { PreEffectCheck } from "@/lib/agent-os/run-lifecycle"
 import type { ShopRow } from "@/lib/types/database"
@@ -178,7 +178,7 @@ export function serviceEffectChecks(service: SupabaseClient, env: Record<string,
           shopId: i.shopId, locationId: ctx.locationId, operation: i.operation, connector: definition.connector, version: ctx.revision,
           available: true, enabled: draft.enabled, workspaceDefault: draft.workspaceDefault, workspaceCeiling: draft.workspaceCeiling,
           connectorCeiling: draft.connectorCeilings[definition.connector] ?? "autonomous",
-          actionGrant: draft.actionGrants[i.operation] ?? null, locationCeiling: draft.locationCeiling,
+          actionGrant: actionGrantFor(draft, i.operation), locationCeiling: draft.locationCeiling,
           roleCeiling: draft.roleCeilings.owner ?? null, riskCeiling: strictest(Object.values(draft.riskCeilings)),
           exceptionCeiling: strictest(Object.values(draft.exceptionCeilings)),
         },
