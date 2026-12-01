@@ -150,9 +150,10 @@ describe("/agents (home)", () => {
     expect(unavailable).not.toContain("No Gradia agents yet")
   })
 
-  it("states the runtime limitation", async () => {
+  it("states the bounded runtime limitation", async () => {
     actions.getAgentsHome.mockResolvedValue(ok(home()))
-    expect(await render(AgentsPage())).toMatch(/not bound to a revision yet/)
+    expect(await render(AgentsPage())).toMatch(/bind every run to the exact tested revision/)
+    expect(await render(AgentsPage())).toMatch(/approval drafts only and never sends/)
   })
 })
 

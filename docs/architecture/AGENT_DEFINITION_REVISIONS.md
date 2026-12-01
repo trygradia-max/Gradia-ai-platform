@@ -374,8 +374,9 @@ to a bound run and any retro-fit onto a legacy run; the browser owner's insert p
 
 1. The evaluator checks **governance and rules**, not output quality. No model is called. A model-quality
    suite is a separate, later suite under its own `suite_version`.
-2. The governed executor is off. Governed runs are bound and recorded as skipped. Running the compiled
-   definition (tools, retrieval, drafting) is the next slice.
+2. Broad/free-form governed execution is off. The optional `job.playbook` field can select the single reviewed
+   `missed-lead-follow-up-v1` program; it runs only behind a server flag and only stages deterministic approval
+   drafts. Every other definition remains bound and recorded without interpreting job prose as code.
 3. Binding is verified at claim, at `assert`, and recorded at finish. Between an `assert` and the
    effect that follows it a pause can still commit; effects remain approval-first and the policy engine
    is evaluated per command, so a late pause cannot turn a staged action into a send.

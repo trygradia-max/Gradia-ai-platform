@@ -66,9 +66,9 @@ Depends on the lifecycle/unknown-outcome behavior required by this call path.
 
 ### PR G — builder completion and pilot integration
 
-- `/agents`: Job → Knowledge → Tools → Limits → Schedule → Test → Activate.
-- Attach the chosen pilot playbook and optional Call Copilot capability to an exact
-  active definition revision.
+- `/agents`: Job → Knowledge → Tools → Limits → Schedule → Test → Activate. **Built.**
+- Attach the chosen pilot playbook to an exact active definition revision. **First approval-only missed-lead
+  playbook built behind a server flag; hosted acceptance and optional Call Copilot attachment remain.**
 - Expose `quote.create` as a distinct approval-required tool using the existing
   quote engine; keep create, send, discount and booking as separate grants.
 - End-to-end synthetic, mocked-provider and explicitly authorized test-account walk.

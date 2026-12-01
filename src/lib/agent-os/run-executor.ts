@@ -56,6 +56,8 @@ export type EffectOutcome =
   | { kind: "unknown"; providerStatus?: string; cancel?: ProviderCancelState }
 
 export type EffectContext = {
+  /** Stable Gradia command id. Internal adapters may use it as the id of the row they stage. */
+  commandId: string
   /** Hand to the provider on every attempt of this command so provider-side de-duplication applies. */
   idempotencyKey: string
   attemptId: string
@@ -260,7 +262,7 @@ async function executeCommand(
   let observed: AttemptResult
   let pendingActionId: string | undefined
   try {
-    const outcome = await effect({ idempotencyKey: admitted.idempotencyKey, attemptId: admitted.attemptId, attemptNumber: admitted.attemptNumber, signal: controller.signal })
+    const outcome = await effect({ commandId: registered.commandId, idempotencyKey: admitted.idempotencyKey, attemptId: admitted.attemptId, attemptNumber: admitted.attemptNumber, signal: controller.signal })
     if (outcome.kind === "accepted") {
       // A provider that says "accepted" without a reference cannot be confirmed: that is unknown, not success.
       observed = outcome.providerRef && outcome.providerRef.length <= 200

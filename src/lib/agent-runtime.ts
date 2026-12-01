@@ -19,6 +19,9 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 import { looksOptedOut, resolveFreeformAudience } from "@/lib/agent-audience"
 import { parseAgentConfig } from "@/lib/agent-config-schema"
 import { claimResumableRun, recoverStaleRuns } from "@/lib/agent-os/run-lifecycle"
+import { serviceEffectChecks } from "@/lib/agent-os/pre-effect-checks"
+import { resolveGovernedPlaybook } from "@/lib/agent-os/playbooks/registry"
+import { runPlaybook, type RunOutcome } from "@/lib/agent-os/run-executor"
 import {
   assertGovernedRunCurrent,
   claimScheduledAgentRun,
@@ -1933,13 +1936,14 @@ async function loadShop(
 
 // ---------- governed (versioned definition) runs ----------
 
-/**
- * The governed executor (running a compiled definition) is NOT proven yet. A governed agent's
- * scheduled window is therefore claimed and BOUND (exact revision, hash, policy revision, memory
- * pins, evaluation) and then finished as skipped with a stated reason; nothing is staged, sent or
- * metered. Flipping this is a separate, reviewed change that must come with its own proof.
- */
+/** Broad/free-form execution remains off. The feature gate below enables only the finite,
+ * reviewed missed-lead playbook; every other bound definition is finished without execution. */
+/** @deprecated Test-visible proof that broad governed execution is still off. */
 export const GOVERNED_EXECUTOR_ENABLED = false as const
+
+export function governedExecutorEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return env.GRADIA_GOVERNED_MISSED_LEAD_V1 === "true"
+}
 
 /** Stable identity of one interval window for a governed definition. The database unique index turns
  * it into the cross-instance dedupe key. */
@@ -2022,13 +2026,27 @@ export async function runGovernedScheduledAgent(
   // Re-verify immediately before any effect would happen.
   const check = await assertGovernedRunCurrent(supabase, ctx)
   if (!check.current) return finish(`governed binding no longer current: ${check.reasons.join(", ")}`, "binding_not_current")
-  if (!GOVERNED_EXECUTOR_ENABLED) {
+  if (!governedExecutorEnabled()) {
     return finish(
       `bound to revision ${claim.governed.definitionRevision}; governed execution is not enabled yet, nothing was run`,
       "governed_executor_disabled"
     )
   }
-  return finish("governed execution is not implemented", "governed_executor_disabled")
+  const resolved = await resolveGovernedPlaybook({ db: supabase, shopId: claim.shopId, agentId: agent.id, definitionSnapshot: claim.definitionSnapshot })
+  if (!resolved.ok) return finish(`No governed playbook ran: ${resolved.code}.`, resolved.code)
+  const result = await runPlaybook({ db: supabase, checks: serviceEffectChecks(supabase) }, {
+    lease: { runId: claim.runId, workerId, attempt: claim.attempt },
+    shopId: claim.shopId,
+    agentId: agent.id,
+    definitionSnapshot: resolved.definition,
+    policyRevision: claim.policyRevision,
+  }, resolved.playbook)
+  return governedOutcome(agent, result)
+}
+
+function governedOutcome(agent: CustomAgentRow, result: RunOutcome): AgentRunOutcome {
+  if (result.state === "succeeded") return { agentId: agent.id, agentName: agent.name, fired: true }
+  return { agentId: agent.id, agentName: agent.name, fired: false, reason: result.state === "failed" || result.state === "unknown" || result.state === "lease_lost" ? result.reason : `run ${result.state}` }
 }
 
 /**
@@ -2045,6 +2063,19 @@ export async function drainResumableGovernedRuns(supabase: SupabaseClient, max =
     const claim = await claimResumableRun(supabase, { workerId })
     if (claim.outcome === "none") break
     handled += 1
+    if (governedExecutorEnabled()) {
+      const resolved = await resolveGovernedPlaybook({ db: supabase, shopId: claim.shopId, agentId: claim.agentId, definitionSnapshot: claim.definitionSnapshot })
+      if (resolved.ok) {
+        await runPlaybook({ db: supabase, checks: serviceEffectChecks(supabase) }, {
+          lease: claim.lease,
+          shopId: claim.shopId,
+          agentId: claim.agentId,
+          definitionSnapshot: resolved.definition,
+          policyRevision: claim.policyRevision,
+        }, resolved.playbook)
+        continue
+      }
+    }
     const commands = await supabase
       .from("agent_run_commands")
       .select("id", { count: "exact", head: true })
@@ -2052,8 +2083,8 @@ export async function drainResumableGovernedRuns(supabase: SupabaseClient, max =
       .eq("shop_id", claim.shopId)
     const hasCommands = commands.error ? true : (commands.count ?? 0) > 0
     const state = hasCommands ? "failed" : "skipped"
-    const reason = GOVERNED_EXECUTOR_ENABLED
-      ? "governed execution is not implemented"
+    const reason = governedExecutorEnabled()
+      ? "this run has no supported governed playbook"
       : "governed execution is not enabled yet, nothing further was run"
     const done = await finishScheduledAgentRun(supabase, {
       runId: claim.lease.runId, workerId, attempt: claim.lease.attempt, state, fired: false, reason, errorCode: "governed_executor_disabled",

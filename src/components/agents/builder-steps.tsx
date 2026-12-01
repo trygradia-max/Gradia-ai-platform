@@ -149,9 +149,47 @@ function ListEditor({
 
 export function JobStep({ form, setForm, errors, disabled }: StepProps) {
   const set = (patch: Partial<FormState["job"]>) => setForm((f) => ({ ...f, job: { ...f.job, ...patch } }))
+  const selectPlaybook = (value: string) => setForm((f) => {
+    if (value !== "missed-lead-follow-up-v1") return { ...f, playbook: null }
+    const tools = f.tools.some((tool) => tool.operation === "sms.followup")
+      ? f.tools.map((tool) => tool.operation === "sms.followup" ? { ...tool, maximumMode: "approval" as const } : tool)
+      : [...f.tools, { operation: "sms.followup" as const, maximumMode: "approval" as const }]
+    return {
+      ...f,
+      playbook: { id: "missed-lead-follow-up-v1", params: { leadStatus: "new", minimumLeadAgeDays: "2", noInboundWithinDays: "2", cooldownDays: "7", maximumDraftsPerRun: "10" } },
+      tools,
+      schedule: f.schedule.kind === "interval" ? f.schedule : { kind: "interval", everyMinutes: "60" },
+    }
+  })
   return (
     <div className="space-y-5">
       <StepIntro title="Job">Say what this agent is for, how you will know it worked, and when it must stop. Gradia, not this text, controls what the agent is allowed to do.</StepIntro>
+      <FormField id="job-playbook" label="Operational playbook" hint="A reviewed playbook is the only way an activated agent can run code. Custom keeps this definition configuration-only.">
+        <select className={selectClass} value={form.playbook?.id ?? "custom"} disabled={disabled} onChange={(event) => selectPlaybook(event.target.value)}>
+          <option value="custom">Custom configuration (does not execute yet)</option>
+          <option value="missed-lead-follow-up-v1">Missed-lead follow-up · approval drafts only</option>
+        </select>
+      </FormField>
+      {form.playbook?.id === "missed-lead-follow-up-v1" ? (
+        <div className="grid gap-3 rounded-md border border-border p-3 sm:grid-cols-2">
+          <FormField id="playbook-status" label="Lead stage" hint="Only leads in this stage are considered.">
+            <select className={selectClass} value={form.playbook.params.leadStatus} disabled={disabled} onChange={(event) => setForm((f) => f.playbook ? ({ ...f, playbook: { ...f.playbook, params: { ...f.playbook.params, leadStatus: event.target.value as "new" | "quoted" } } }) : f)}>
+              <option value="new">New lead</option><option value="quoted">Quoted</option>
+            </select>
+          </FormField>
+          {([
+            ["minimumLeadAgeDays", "Minimum lead age", "1–90 days"],
+            ["noInboundWithinDays", "Quiet for", "1–90 days"],
+            ["cooldownDays", "Message cooldown", "1–90 days"],
+            ["maximumDraftsPerRun", "Draft limit", "1–25 per run"],
+          ] as const).map(([key, label, hint]) => (
+            <FormField key={key} id={`playbook-${key}`} label={label} hint={hint} error={errors[`job.playbook.params.${key}`]}>
+              <Input inputMode="numeric" value={form.playbook?.params[key] ?? ""} disabled={disabled} onChange={(event) => setForm((f) => f.playbook ? ({ ...f, playbook: { ...f.playbook, params: { ...f.playbook.params, [key]: event.target.value } } }) : f)} />
+            </FormField>
+          ))}
+          <p className="text-xs text-muted-foreground sm:col-span-2">This playbook only stages deterministic SMS drafts in Approvals. It cannot send, book, quote, discount, or edit CRM records.</p>
+        </div>
+      ) : null}
       <FormField id="job-role" label="Role" hint={`${JOB_BOUNDS.roleLabel.min}–${JOB_BOUNDS.roleLabel.max} characters. For example: Quote follow-up.`} error={errors["job.roleLabel"]}>
         <Input value={form.job.roleLabel} disabled={disabled} maxLength={JOB_BOUNDS.roleLabel.max} onChange={(e) => set({ roleLabel: e.target.value })} className="min-h-11 sm:min-h-8" />
       </FormField>

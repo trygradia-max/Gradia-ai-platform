@@ -9,6 +9,10 @@ import { ACTIONS, modes, type Mode, type Operation } from "@/lib/control-center/
 export type FormState = {
   key: string
   job: { roleLabel: string; goal: string; expectedOutcomes: string[]; stopConditions: string[] }
+  playbook: null | {
+    id: "missed-lead-follow-up-v1"
+    params: { leadStatus: "new" | "quoted"; minimumLeadAgeDays: string; noInboundWithinDays: string; cooldownDays: string; maximumDraftsPerRun: string }
+  }
   knowledge: { sourceIds: string[]; includeShopKnowledge: boolean; includeCustomerMemory: boolean; maxResultsPerQuery: string }
   tools: { operation: Operation; maximumMode: Mode }[]
   schedule: { kind: "manual" } | { kind: "event"; event: Extract<AgentDefinitionDraft["schedule"], { kind: "event" }>["event"] } | { kind: "interval"; everyMinutes: string }
@@ -47,6 +51,7 @@ export function seedForm(key: string): FormState {
   return {
     key,
     job: { roleLabel: "", goal: "", expectedOutcomes: [""], stopConditions: [""] },
+    playbook: null,
     knowledge: { sourceIds: [], includeShopKnowledge: false, includeCustomerMemory: false, maxResultsPerQuery: "4" },
     tools: [],
     schedule: { kind: "manual" },
@@ -65,6 +70,18 @@ export function fromDefinition(definition: AgentDefinitionDraft): FormState {
       expectedOutcomes: [...definition.job.expectedOutcomes],
       stopConditions: [...definition.job.stopConditions],
     },
+    playbook: definition.job.playbook
+      ? {
+          id: definition.job.playbook.id,
+          params: {
+            leadStatus: definition.job.playbook.params.leadStatus,
+            minimumLeadAgeDays: String(definition.job.playbook.params.minimumLeadAgeDays),
+            noInboundWithinDays: String(definition.job.playbook.params.noInboundWithinDays),
+            cooldownDays: String(definition.job.playbook.params.cooldownDays),
+            maximumDraftsPerRun: String(definition.job.playbook.params.maximumDraftsPerRun),
+          },
+        }
+      : null,
     knowledge: {
       sourceIds: [...definition.knowledge.sourceIds],
       includeShopKnowledge: definition.knowledge.includeShopKnowledge,
@@ -104,6 +121,18 @@ export function toDefinitionInput(form: FormState): { ok: true; definition: Defi
       // Blank rows are not content; they are dropped, and "add at least one" is reported if none remain.
       expectedOutcomes: form.job.expectedOutcomes.filter((v) => !isBlank(v)).map((v) => v.trim()),
       stopConditions: form.job.stopConditions.filter((v) => !isBlank(v)).map((v) => v.trim()),
+      playbook: form.playbook
+        ? {
+            id: form.playbook.id,
+            params: {
+              leadStatus: form.playbook.params.leadStatus,
+              minimumLeadAgeDays: toInt(form.playbook.params.minimumLeadAgeDays),
+              noInboundWithinDays: toInt(form.playbook.params.noInboundWithinDays),
+              cooldownDays: toInt(form.playbook.params.cooldownDays),
+              maximumDraftsPerRun: toInt(form.playbook.params.maximumDraftsPerRun),
+            },
+          }
+        : null,
     },
     knowledge: {
       sourceIds: [...form.knowledge.sourceIds],
@@ -154,6 +183,7 @@ function messageFor(path: string, code: string, fallback: string): string {
   if (path.startsWith("job.stopConditions.")) return textRange(JOB_BOUNDS.stops.min, JOB_BOUNDS.stops.max)
   if (path === "knowledge.maxResultsPerQuery") return range(MAX_RESULTS_BOUNDS.min, MAX_RESULTS_BOUNDS.max)
   if (path === "knowledge.sourceIds") return "Select up to 50 sources."
+  if (path.startsWith("job.playbook.params.")) return "Enter a whole number within the shown range."
   if (path === "schedule.everyMinutes") return `Choose ${INTERVAL_BOUNDS.min} minutes to 7 days (${INTERVAL_BOUNDS.min}–${INTERVAL_BOUNDS.max.toLocaleString("en-US")} minutes).`
   if (path === "tools") return "A selected tool is not allowed at that level."
   const limit = path.replace(/^limits\./, "") as keyof typeof LIMIT_BOUNDS
