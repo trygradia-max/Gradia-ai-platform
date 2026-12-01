@@ -18,12 +18,14 @@ Gradia already has one real quote engine:
   SMS/email delivery already exist.
 
 The general Gradia Agent is not yet fully wired to this capability. The interactive
-owner Agent's bounded tools omit quote creation, the Agent OS tool vocabulary has
-`quote.send` and `quote.discount` but no distinct `quote.create`, and immutable
-definition persistence/activation is still pending. Therefore the honest status is:
+owner Agent's bounded tools omit quote creation. Agent OS definitions now expose a
+distinct `quote.create` grant, preserve the historical create policy for definitions
+saved before that grant existed, and enforce its approval floor at definition and
+pre-effect checks. Therefore the honest status is:
 
-**Quote Builder exists; one voice path can propose a draft; general configured
-Gradia employees cannot yet reliably select and execute quote creation end to end.**
+**Quote Builder exists; voice and Call Copilot paths can propose a draft; configured
+Gradia employees can be authorized separately for creation, but a general Agent OS
+playbook that selects and stages the action end to end is not yet shipped.**
 
 ## Target quote capability
 
@@ -45,6 +47,21 @@ server pricing wins at approval.
 
 The operation must work for the interactive Gradia Agent, Call Copilot extraction
 and a configured employee definition through the same pending-action/executor path.
+
+### Implemented authorization boundary (2026-11-30)
+
+`quote.create` is now a first-class Agent OS operation with a hard approval floor.
+It is distinct from `quote.send`, `quote.discount` and `booking.create` in saved
+definitions, runtime policy rechecks, builder copy and database pending-action
+mapping. Existing definitions that predate the operation keep their exact historical
+create-quote behavior by falling back to the stricter of their send and discount
+grants; once an explicit create grant is saved, that grant alone governs creation.
+No migration rewrites definition history.
+
+This completes the permission boundary, not the entire acceptance list below. It
+does not add a free-form model tool, a new quote engine, provider sending, automatic
+discounting or booking. The current approval executor remains authoritative and
+recalculates server-side pricing before it creates a draft.
 
 ## Jobs versus repair orders
 

@@ -71,6 +71,8 @@ Depends on the lifecycle/unknown-outcome behavior required by this call path.
   playbook built behind a server flag; hosted acceptance and optional Call Copilot attachment remain.**
 - Expose `quote.create` as a distinct approval-required tool using the existing
   quote engine; keep create, send, discount and booking as separate grants.
+  **Distinct authorization and hard approval floor built; general-playbook and
+  hosted end-to-end acceptance remain.**
 - End-to-end synthetic, mocked-provider and explicitly authorized test-account walk.
 - Final-tree migration, unit, integration, type, lint, build and hosted acceptance.
 

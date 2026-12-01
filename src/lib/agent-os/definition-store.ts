@@ -30,7 +30,7 @@ import { FOUNDER_PILOT_POLICY } from "@/lib/approved-commercial-catalog"
 import { loadChannelReadiness } from "@/lib/data/channel-readiness"
 import type { CommercialBillingDto } from "@/lib/commercial-billing"
 import type { BillingRuntime } from "@/lib/commercial-billing-service"
-import { policyDraftSchema, type PolicyDraft } from "@/lib/control-center/drafts"
+import { actionGrantFor, policyDraftSchema, type PolicyDraft } from "@/lib/control-center/drafts"
 import { ACTIONS, evaluatePolicy, modes, type Mode, type Operation } from "@/lib/control-center/policy"
 
 /**
@@ -393,7 +393,7 @@ export function decideToolGrants(input: {
         workspaceDefault: draft.workspaceDefault,
         workspaceCeiling: draft.workspaceCeiling,
         connectorCeiling: draft.connectorCeilings[definition.connector] ?? "autonomous",
-        actionGrant: draft.actionGrants[grant.operation] ?? null,
+        actionGrant: actionGrantFor(draft, grant.operation),
         locationCeiling: draft.locationCeiling,
         roleCeiling: draft.roleCeilings.owner ?? null,
         riskCeiling: strictest(Object.values(draft.riskCeilings)),

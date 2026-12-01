@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { actionGrantFor, initialPolicyDraft } from "@/lib/control-center/drafts"
 import { ACTIONS, evaluatePolicy, modes, translateLegacyMode, type PolicyInput, type Operation } from "@/lib/control-center/policy"
 
 const SHOP = "11111111-1111-4111-8111-111111111111"
@@ -107,10 +108,19 @@ describe("Control Center contract (not runtime activation)", () => {
     i.facts.discountAmount = null
     expect(evaluatePolicy(i).allowed).toBe(false)
   })
-  it.each(["booking.create", "booking.reschedule", "booking.cancel", "quote.send", "quote.discount"] as const)("%s retains its existing hard floor", (op) => {
+  it.each(["booking.create", "booking.reschedule", "booking.cancel", "quote.create", "quote.send", "quote.discount"] as const)("%s retains its existing hard floor", (op) => {
     const i = input(op); i.policy.actionGrant = "autonomous"
     expect(evaluatePolicy(i).mode).toBe("approval")
     expect(evaluatePolicy(i).allowed).toBe(false)
+  })
+  it("quote creation is distinct while old policies preserve their stricter send/discount rule", () => {
+    const modern = { ...initialPolicyDraft(), actionGrants: { "quote.create": "approval" as const, "quote.send": "off" as const, "quote.discount": "off" as const } }
+    expect(actionGrantFor(modern, "quote.create")).toBe("approval")
+    expect(actionGrantFor(modern, "quote.send")).toBe("off")
+    expect(actionGrantFor(modern, "quote.discount")).toBe("off")
+    const legacy = { ...initialPolicyDraft(), actionGrants: { "quote.send": "off" as const, "quote.discount": "autonomous" as const } }
+    expect(actionGrantFor(legacy, "quote.create")).toBe("off")
+    expect(actionGrantFor(initialPolicyDraft(), "quote.create")).toBe("approval")
   })
   it("reads/drafts never become domain executions even with autonomy", () => {
     for (const op of ["crm.read", "draft.private", "memory.propose"] as const) {

@@ -188,11 +188,10 @@ describe("PR F migration", () => {
     expect(claim).toEqual(["call_proposal_unknown", "call_proposal_edited", "call_requester_revoked", "call_proposal_expired", "call_consent_unavailable", "call_evidence_changed", "call_definition_inactive", "call_crm_state_changed"])
   })
 
-  it("is the newest migration, with a unique version, and keeps the fail-closed deploy note", () => {
+  it("has a unique version after its dependency and keeps the fail-closed deploy note", () => {
     const versions = readdirSync(MIGRATIONS).map((f) => f.slice(0, 14))
     expect(new Set(versions).size).toBe(versions.length)
     expect(migrationFile.slice(0, 14) > "20261120140000").toBe(true)
-    expect(versions.sort().at(-1)).toBe(migrationFile.slice(0, 14))
     expect(sql).toMatch(/Deploy order: apply this migration BEFORE/)
   })
 })

@@ -25,6 +25,24 @@ export const initialPolicyDraft = (): PolicyDraft => ({
   enabled: true, workspaceDefault: null, workspaceCeiling: "autonomous", locationCeiling: null,
   connectorCeilings: {}, actionGrants: {}, roleCeilings: {}, riskCeilings: {}, exceptionCeilings: {},
 })
+
+/**
+ * Existing policies predate the distinct quote.create grant. Until an owner saves that
+ * explicit key, preserve the old effective rule (the strictest of send + discount)
+ * rather than silently loosening a previously disabled quote workflow.
+ */
+export function actionGrantFor(draft: PolicyDraft, operation: keyof typeof ACTIONS): (typeof modes)[number] | null {
+  const direct = draft.actionGrants[operation]
+  if (direct !== undefined) return direct
+  if (operation !== "quote.create") return null
+  const rank = (value: (typeof modes)[number]) => modes.indexOf(value)
+  const legacy = (["quote.send", "quote.discount"] as const).map((key) => {
+    const explicit = draft.actionGrants[key]
+    const selected = explicit ?? draft.workspaceDefault ?? "approval"
+    return selected === "autonomous" && explicit !== "autonomous" ? "approval" : selected
+  })
+  return legacy.reduce((strictest, value) => rank(value) < rank(strictest) ? value : strictest)
+}
 export const draftSaveSchema = z.object({
   shopId: z.string().uuid(),
   expectedRevision: z.number().int().positive(),
@@ -40,7 +58,7 @@ export const operationLabels: Record<keyof typeof ACTIONS, string> = {
   "sms.reply": "Reply by SMS", "sms.qualify": "Qualify a lead by SMS", "sms.nurture": "Nurture by SMS",
   "email.reply": "Reply by email", "email.qualify": "Qualify a lead by email", "email.nurture": "Nurture by email",
   "voice.inbound": "Handle inbound calls", "voice.outbound": "Make outbound calls",
-  "quote.send": "Send a quote", "booking.create": "Create a booking", "quote.discount": "Approve a discount",
+  "quote.create": "Create a draft quote", "quote.send": "Send a quote", "booking.create": "Create a booking", "quote.discount": "Approve a discount",
   "booking.reschedule": "Reschedule a booking", "booking.cancel": "Cancel a booking",
   "sms.confirm": "Send an SMS confirmation", "sms.remind": "Send an SMS reminder", "sms.followup": "Follow up by SMS",
   "email.confirm": "Send an email confirmation", "email.remind": "Send an email reminder", "email.followup": "Follow up by email",

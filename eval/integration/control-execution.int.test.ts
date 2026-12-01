@@ -87,6 +87,14 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("activated policy execution authority
   await publish({ ...initialPolicyDraft(), actionGrants: { "booking.create": "autonomous" } })
   expect((await claim(await stage("book_appointment"), "automatic", db)).data.denied).toBe("human_approval_required")
  })
+ it("quote creation is a distinct hard-approval grant and legacy snapshots keep their old stricter rule", async () => {
+  const legacy = { ...initialPolicyDraft(), actionGrants: { "quote.send": "off" as const, "quote.discount": "autonomous" as const } }
+  expect((await owner.rpc("control_pending_mode", { p_definition: legacy, p_type: "create_quote" })).data).toBe("off")
+  const modern = { ...initialPolicyDraft(), actionGrants: { "quote.create": "autonomous" as const, "quote.send": "off" as const, "quote.discount": "off" as const, "booking.create": "off" as const } }
+  await publish(modern)
+  expect((await owner.rpc("control_pending_mode", { p_definition: modern, p_type: "create_quote" })).data).toBe("approval")
+  expect((await owner.rpc("control_pending_mode", { p_definition: modern, p_type: "book_appointment" })).data).toBe("off")
+ })
  it.each(["sms", "email"])("unclassified %s cannot select a permissive purpose or escape ceilings", async channel => {
   const definition = { ...initialPolicyDraft(), actionGrants: { [`${channel}.reply`]: "autonomous" } }
   expect((await owner.rpc("control_pending_mode", { p_definition: definition, p_type: `send_${channel}` })).data).toBe("approval")
