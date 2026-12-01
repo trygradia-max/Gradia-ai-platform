@@ -16,6 +16,16 @@ describe("investor demo kit", () => {
     expect(seed).toContain("create live in /agents/build (no legacy row seeded)")
   })
 
+  it("seeds one cleanable draft-quote proposal with no price of its own", () => {
+    const block = seed.slice(seed.indexOf('action_type: "create_quote"'), seed.indexOf("pending create_quote:"))
+    expect(block).toContain("smoke: true")
+    expect(block).toContain('customer_name: "SMOKE: Ada Ceramic"')
+    expect(block).toContain('notes: "[smoke-seed]"')
+    expect(block).not.toMatch(/cents|price|discount/)
+    expect(seed).toContain('.from("quotes").delete().eq("shop_id", shopId).eq("internal_note", "[smoke-seed]")')
+    expect(runbook).toContain("Draft quote")
+  })
+
   it("uses the governed seven-step builder in the demo story", () => {
     for (const step of ["Job", "Schedule", "Tools", "Knowledge", "Limits", "Test", "Activate"]) {
       expect(runbook).toContain(`${step}:`)
