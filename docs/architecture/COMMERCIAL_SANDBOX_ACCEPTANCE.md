@@ -383,7 +383,7 @@ Stripe about an hour after the boundary); (2) seat proration refused every perio
 | Orchestration | `src/lib/commercial-settlement-close.ts` |
 | First leased worker task `settlement_close` (then dispatch, in the same run) | `src/lib/commercial-billing-worker.ts` |
 | Seat rule | `src/lib/commercial-seat-proration.ts` |
-| Tests | `eval/commercial-settlement-close.test.ts` (25), `eval/commercial-seat-proration.test.ts`, `eval/integration/commercial-settlement-close.int.test.ts` (20) |
+| Tests | `eval/commercial-settlement-close.test.ts` (25), `eval/commercial-seat-proration.test.ts`, `eval/integration/commercial-settlement-close.int.test.ts` (23) |
 | Upgrade verifier (6 mutations, each must fail) | `scripts/verify-commercial-settlement-close-migration.py [--mutate owner\|renewal\|early\|deadline\|grant\|requester]` |
 
 ## Rules (each enforced by the database when the settlement is written)
@@ -396,14 +396,15 @@ Stripe about an hour after the boundary); (2) seat proration refused every perio
 - **Window.** Not before period end + 10 min (evidence lands). If anything would be sent, not after period end + 50 min (the renewal invoice is a draft for about an hour): late usage is refused and reported `missed`, never sent into a closed
   invoice. A late period that sends nothing still closes. A period with usage also needs the read-only sandbox verification first.
 - **What cannot settle stays unsettled** with a finite code in the append-only `commercial_settlement_close_attempts` (cap exceeded, coverage gap, missing wholesale evidence, seats). Refused periods are retried every 5 min inside the window, daily
-  after it, until 35 days; never-attempted periods come first, so a stuck one cannot starve others.
+  after it, until 35 days. Periods still inside the window come first (a late backlog cannot push one past its deadline), then never-attempted ones, so a stuck one cannot starve others.
 - **Visible.** `commercial_settlement_close_overview()` gives counts only: `unsettled`, `missed`, `held`, `gave_up`. Blocked/missed runs are `partial`; sandbox-not-ready or all-failed runs alert (503).
 - **Authority.** New functions are service role only; browser roles have no function or table privilege.
 
 ## Seats in a real Stripe period
 
 How a partial first/last day counts is still undecided and is **not** decided here. If at most the included 3 distinct users were billable at any instant of the whole period, no day of it can hold an extra seat however days are cut, so the
-charge is an exact zero (`basis: "within_included_seats"`). Four or more distinct users (including a replacement who overlapped no one) is still `period_not_utc_day_aligned`, and the period does not settle.
+charge is an exact zero (`basis: "within_included_seats"`). This counts only membership inside the period: a rule that billed the whole UTC calendar day at a boundary (including hours outside the period) is not covered by
+that argument and would need its own decision. Four or more distinct users (including a replacement who overlapped no one) is still `period_not_utc_day_aligned`, and the period does not settle.
 
 ## Limitations (fail closed)
 

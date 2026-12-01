@@ -428,8 +428,9 @@ BEGIN
 END $$;
 
 -- ---------------------------------------------------------------------------
--- Worklist: closed, verified, unsettled periods. Never-attempted first, then least recently attempted, so a period that can
--- never settle (cap exceeded, coverage gap, ...) cannot starve the others. Inside the window a refused period is retried every
+-- Worklist: closed, verified, unsettled periods. Periods still inside the window come first (a backlog that is already late
+-- cannot push them past their deadline), then never-attempted, then least recently attempted, so a period that can never settle
+-- (cap exceeded, coverage gap, ...) cannot starve the others. Inside the window a refused period is retried every
 -- 5 minutes; past the deadline once a day until the provider would refuse its events anyway.
 -- ---------------------------------------------------------------------------
 CREATE FUNCTION public.commercial_settlement_close_due(p_limit integer DEFAULT 10, p_shop uuid DEFAULT NULL) RETURNS jsonb
@@ -439,9 +440,9 @@ DECLARE
 BEGIN
   PERFORM public.commercial_billing_require_service();
   RETURN (SELECT coalesce(jsonb_agg(jsonb_build_object('shop_id', d.shop_id, 'period_id', d.id,
-      'window_start', d.period_start, 'window_end', d.period_end) ORDER BY d.last_attempt NULLS FIRST, d.period_end, d.id), '[]'::jsonb)
+      'window_start', d.period_start, 'window_end', d.period_end) ORDER BY d.late, d.last_attempt NULLS FIRST, d.period_end, d.id), '[]'::jsonb)
     FROM (
-      SELECT p.shop_id, p.id, p.period_start, p.period_end, la.last_attempt
+      SELECT p.shop_id, p.id, p.period_start, p.period_end, la.last_attempt, v_now > b.deadline AS late
         FROM public.commercial_subscription_periods p
         JOIN public.commercial_billing_accounts a ON a.shop_id = p.shop_id
         CROSS JOIN LATERAL public.commercial_settlement_close_bounds(p.period_end) b
@@ -456,7 +457,7 @@ BEGIN
                v_now - CASE WHEN v_now <= b.deadline THEN interval '5 minutes' ELSE interval '24 hours' END)
          AND NOT EXISTS (SELECT 1 FROM public.commercial_settlements s
                           WHERE s.shop_id = p.shop_id AND s.window_start = p.period_start AND s.window_end = p.period_end)
-       ORDER BY la.last_attempt NULLS FIRST, p.period_end, p.id
+       ORDER BY v_now > b.deadline, la.last_attempt NULLS FIRST, p.period_end, p.id
        LIMIT greatest(1, least(coalesce(p_limit, 10), 100))) d);
 END $$;
 

@@ -1,6 +1,6 @@
 # Commercial period close: resume handoff
 
-_2026-11-30. Branch `claude/billing-acceleration`, base `09235a3` (one PR behind `origin/main` `bbe715c`; rebasing is Codex's). One local commit, not pushed, no PR._
+_Built 2026-11-30; independently reviewed 2026-12-01. Branch `claude/billing-acceleration`, rebased on `origin/main` `bbe715c`. Local only, not pushed, no PR._
 
 Design, rules and limitations: `docs/architecture/COMMERCIAL_SANDBOX_ACCEPTANCE.md`, "Automatic period close". Stripe evidence still required: runbook section 9.
 
@@ -16,11 +16,26 @@ Design, rules and limitations: `docs/architecture/COMMERCIAL_SANDBOX_ACCEPTANCE.
 | `provider_poll` not accepted by the owner DTO and `commercial_agent_activate` | Merged inconsistency, fails closed |
 | Live mode | Unrepresentable on purpose; needs the reviewed release decision |
 
-## After the rebase (Codex)
+## Review 2026-12-01
 
-- The only likely conflict is `docs/AI_WORK_LOG.md`. Re-run unit, `tsc`, ESLint and the production build: `next build` was NOT run here (the command was denied).
-- The migration was applied to `gradia-isolated-tests` for testing and then removed (ledger back at `20261130180000`); apply it again before `test:int`.
-- Add `GRADIA_COMMERCIAL_PERIOD_CLOSE=` to `.env.example` and to `eval/commercial-env-template.test.ts` (`.env*` edits are refused in the Claude session).
+- One defect found and fixed: late periods sorted ahead of periods that could still send usage, so a backlog (first enable, outage) could push one past its deadline. In-window periods now come first.
+- Added proof: replay of an owner-created settlement past the deadline (the old test title claimed this without testing it); two shops with the SAME window cannot cross-settle.
+- Verification numbers and what did not run cleanly: the 2026-12-01 work-log entry.
+
+## Still open
+
+- `.env.example`: edits are denied by the session's permission settings. Add this after `GRADIA_COMMERCIAL_BILLING_WORKER=`, and add `"GRADIA_COMMERCIAL_PERIOD_CLOSE"` to the list in `eval/commercial-env-template.test.ts`:
+
+```
+# Automatic commercial period close — TEST mode only, default OFF. Leave blank:
+# blank, missing or anything but exactly `enabled` settles nothing. Setting it
+# is the founder's decision that the system actor may settle closed periods. It
+# does nothing without GRADIA_COMMERCIAL_BILLING_WORKER=enabled and a TEST key;
+# never set it in production or with a live key.
+GRADIA_COMMERCIAL_PERIOD_CLOSE=
+```
+
+- The billing suites need pg-meta: run them on `gradia-isolated-tests` (apply this migration there first), not on the acceptance stack.
 
 ## Resume
 

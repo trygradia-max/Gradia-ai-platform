@@ -40,8 +40,8 @@ async function evidence(f: Fixture, status: string, period: Period, startedS: nu
 }
 
 /** A shop whose period closed `agoS` ago and (by default) whose renewal Stripe already reported. */
-async function closedShop(agoS: number, opts: { extraOperators?: number; renewed?: boolean } = {}): Promise<Shop> {
-  const w = endedAgo(agoS)
+async function closedShop(agoS: number, opts: { extraOperators?: number; renewed?: boolean; w?: Period } = {}): Promise<Shop> {
+  const w = opts.w ?? endedAgo(agoS)
   const f = await settleableShop(db, seeded, w, { extraOperators: opts.extraOperators ?? 2 }) // owner + 2 = the three included seats
   if (opts.renewed !== false) await evidence(f, "active", { startS: w.endS, endS: w.endS + 30 * DAY_S }, w.startS, w.endS + 1)
   const p = await db.from("commercial_subscription_periods").select("id").eq("shop_id", f.shop.shopId).eq("period_start", iso(w.startS)).single()
@@ -155,7 +155,7 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("automatic commercial period close", 
       expect(kinds.filter((k) => k === "settlement_created")).toHaveLength(1)
     })
 
-    it("an exact replay returns the original even after the deadline; a changed one conflicts", async () => {
+    it("an exact replay returns the original; a changed one conflicts", async () => {
       const s = await closedShop(15 * MIN)
       await recognizeOutcomes(db, s.shop.shopId, "qualified_lead", 1, at(s))
       const args = await beginArgs(s)
@@ -163,6 +163,15 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("automatic commercial period close", 
       expect(first.data).toMatchObject({ action: "created" })
       expect((await db.rpc("commercial_settlement_close_begin", args)).data).toMatchObject({ action: "replay", settlement_id: (first.data as { settlement_id: string }).settlement_id })
       expect((await db.rpc("commercial_settlement_close_begin", { ...args, p_document_digest: "f".repeat(64) })).error?.code).toBe("CB409")
+      expect(await settlements(s)).toHaveLength(1)
+    })
+
+    it("past the deadline, a settlement an owner already created replays instead of being refused or duplicated", async () => {
+      const s = await closedShop(2 * 3600)
+      await recognizeOutcomes(db, s.shop.shopId, "qualified_lead", 1, at(s))
+      const owned = await settleCommercialPeriod(db, runtimeFor(fakeNow()), { shopId: s.shop.shopId, actorId: s.shop.ownerId, ...windowOf(s), deferDelivery: true })
+      if (!owned.ok) throw new Error(JSON.stringify(owned))
+      expect((await db.rpc("commercial_settlement_close_begin", await beginArgs(s))).data).toMatchObject({ action: "replay", settlement_id: owned.settlementId })
       expect(await settlements(s)).toHaveLength(1)
     })
 
@@ -273,7 +282,25 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("automatic commercial period close", 
     })
   })
 
+  it("a period that can still send usage comes before late ones that no longer can", async () => {
+    const late = await closedShop(3 * 3600)
+    const open = await closedShop(15 * MIN)
+    const list = (await db.rpc("commercial_settlement_close_due", { p_limit: 100, p_shop: null })).data as { shop_id: string }[]
+    const index = (s: Shop) => list.findIndex((r) => r.shop_id === s.shop.shopId)
+    expect(index(open)).toBeGreaterThanOrEqual(0)
+    expect(index(late)).toBeGreaterThan(index(open))
+  })
+
   describe("authority, isolation and immutability", () => {
+    it("two shops with the SAME window: one shop's request can never settle the other's period", async () => {
+      const a = await closedShop(15 * MIN)
+      const b = await closedShop(15 * MIN, { w: a.w })
+      const args = await beginArgs(a)
+      const crossed = await db.rpc("commercial_settlement_close_begin", { ...args, p_shop: b.shop.shopId, p_period: b.periodId })
+      expect(crossed.error?.code).toBe("CB409")
+      expect([...(await settlements(a)), ...(await settlements(b))]).toEqual([])
+    })
+
     it("the period must belong to the named shop and the document must be about that period", async () => {
       const a = await closedShop(15 * MIN)
       const b = await closedShop(16 * MIN)
