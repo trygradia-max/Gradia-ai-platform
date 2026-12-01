@@ -147,9 +147,22 @@ tuned to recognize short follow-ups as not-leads.
 - **One number per shop.** If a shop needs multiple numbers (e.g.,
   separate marketing and ops lines), we'd need to either let them
   paste a list or move to a Messaging Service. Not a real need yet.
-- **No STOP / HELP compliance UI.** Twilio handles STOP / HELP at the
-  carrier level by default — we don't override. Long-term we'd want
-  to surface opt-out status on the customer record.
+- **Opt-outs are recorded in Gradia first.** STOP, STOPALL, UNSUBSCRIBE,
+  CANCEL, END, QUIT, REVOKE and OPTOUT suppress the sender before anything
+  else runs. Twilio's own STOP handling is a second layer, not the record.
+  There is no HELP handling in Gradia.
+- **A failed opt-out pages (SEV-1, source `twilio/sms-opt-out`).** Gradia tries
+  three times, keeps the message when it can, answers 500 and alerts with the
+  shop id and MessageSid. Twilio's default retry policy is connect failures
+  only (`rp=ct`), so do not expect a redelivery after a 500: read the message
+  in Twilio by its SID and mark the customer do not contact. The alert reaches
+  nobody unless `OPS_ALERT_WEBHOOK_URL` (or the SMS pair) is set. Set it and
+  prove it with the alert test before enabling SMS for any shop.
+- **Not covered:** a database outage during the shop lookup. That request is
+  not authenticated yet, so it answers 500 and logs without paging.
+  `/api/health` reports the outage. After one, check Twilio's inbound log for
+  opt-outs. Adding `5xx` to the webhook retry policy is an open provider
+  decision; nothing in Gradia sets it.
 - **No status callbacks.** We only listen for inbound messages.
   Delivery receipts for outbound (once outbound ships) will need a
   second webhook.

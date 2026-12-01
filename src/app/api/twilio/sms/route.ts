@@ -30,7 +30,9 @@
  * concurrent deliveries of the same MessageSid lose the claim and return
  * the same empty TwiML with zero side effects. Processing failures mark
  * the claim failed and return 5xx, so a provider retry can reclaim and
- * reprocess (reclaimed_failed / reclaimed_stale). Ordering is locked by
+ * reprocess (reclaimed_failed / reclaimed_stale). Twilio only redelivers on
+ * 5xx when the webhook is configured to, so an opt-out that could not be
+ * recorded also pages (lib/sms-opt-out.ts). Ordering is locked by
  * ADR-001 C3: an unverified request must NEVER reach the claim — a forged
  * payload cannot reserve (poison) a legitimate MessageSid.
  */
@@ -71,6 +73,7 @@ import {
   type HoldReason,
 } from "@/lib/provider-boundary"
 import { checkRateLimit } from "@/lib/rate-limit"
+import { alertOptOutNotRecorded, recordSmsOptOut } from "@/lib/sms-opt-out"
 import { classifySms, type SmsClassification } from "@/lib/sms-classifier"
 import { draftSmsReply } from "@/lib/sms-drafter"
 import { createServiceClient } from "@/lib/supabase/service"
@@ -201,6 +204,10 @@ export async function POST(request: Request) {
     })
   } catch (err) {
     console.error("[twilio sms] provider-event claim failed:", err)
+    // Signed, but unprocessed: an opt-out lost here needs a person.
+    if (looksOptedOut(sms.body) && normalizePhone(sms.from)) {
+      await alertOptOutNotRecorded(shop.id, messageSid)
+    }
     return new Response("Server error", { status: 500 })
   }
 
@@ -251,7 +258,21 @@ async function handleMessage(
   sms: TwilioInboundSms,
   claim: ProviderEventClaim
 ): Promise<void> {
-  // First write after the provider-event claim. A retry of the same
+  const fromPhone = normalizePhone(sms.from) ?? sms.from
+
+  // STOP first, before intake, the thread or any model work, so no later
+  // failure can cost the opt-out. A sender with no canonical destination (a
+  // short code) can never be texted, so there is nothing to suppress. A failure
+  // is held until the evidence below is stored, then fails the claim.
+  const optOut =
+    looksOptedOut(sms.body) && normalizePhone(sms.from)
+      ? await recordSmsOptOut(supabase, shop.id, fromPhone)
+      : null
+  if (optOut && !optOut.recorded) {
+    await alertOptOutNotRecorded(shop.id, sms.messageSid)
+  }
+
+  // First evidence write after the provider-event claim. A retry of the same
   // MessageSid reads the saved envelope; the sender phone is not a thread.
   await recordLeadIntake(
     supabase,
@@ -264,8 +285,6 @@ async function handleMessage(
     }),
   )
 
-  const fromPhone = normalizePhone(sms.from) ?? sms.from
-
   // Provider boundary: deterministic preflight on the untrusted body, before any
   // CRM write or model call. A hold keeps the raw evidence (intake envelope +
   // interaction below) and stops there. STOP/START keyword handling is
@@ -275,7 +294,9 @@ async function handleMessage(
   const isKeyword = looksOptedOut(sms.body) || looksOptedIn(sms.body)
 
   let customerId: string | null
-  if (held && !isKeyword) {
+  if (optOut) {
+    customerId = optOut.customerId
+  } else if (held && !isKeyword) {
     // Read-only: a suspicious message never creates a customer record.
     const existing = await findCustomerByChannel(supabase, shop.id, { phone: fromPhone })
     customerId = existing?.id ?? null
@@ -335,10 +356,21 @@ async function handleMessage(
     }
   }
 
-  // Signature-verified webhook: atomically update STOP and destination consent.
-  if (customerId && (looksOptedOut(sms.body) || looksOptedIn(sms.body))) {
-    const {error} = await supabase.rpc("record_sms_keyword", {p_shop:shop.id,p_customer:customerId,p_destination:fromPhone,p_opted_in:looksOptedIn(sms.body) && !looksOptedOut(sms.body)})
-    if(error) throw new Error("SMS consent update failed; retry required")
+  // Evidence is stored; now fail the claim so a redelivery reprocesses. Never
+  // acknowledge an opt-out whose suppression did not land.
+  if (optOut && !optOut.recorded) {
+    throw new Error("SMS opt-out not recorded; retry required")
+  }
+
+  // Signature-verified webhook: explicit opt-in (START). STOP always wins.
+  if (customerId && looksOptedIn(sms.body) && !looksOptedOut(sms.body)) {
+    const { error } = await supabase.rpc("record_sms_keyword", {
+      p_shop: shop.id,
+      p_customer: customerId,
+      p_destination: fromPhone,
+      p_opted_in: true,
+    })
+    if (error) throw new Error("SMS consent update failed; retry required")
   }
 
   // No-show ladder (NEXT-2): a YES-style reply confirms the customer's nearest

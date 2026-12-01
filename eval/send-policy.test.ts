@@ -54,6 +54,16 @@ describe("opt-in / opt-out keyword detection", () => {
     }
   })
 
+  it("END and REVOKE opt out only as the whole message; opt-out is recognized hyphenated", () => {
+    for (const s of ["END", "end", " End. ", "\"REVOKE\"", "Revoke!", "optout", "OPT-OUT", "please opt-out of texts"]) {
+      expect(looksOptedOut(s), s).toBe(true)
+    }
+    for (const s of ["end of day works", "my weekend is open", "can you send a quote", "I can pick it up at the end", "revoked", "", "!!!", "END" + "!".repeat(60)]) {
+      expect(looksOptedOut(s), s).toBe(false)
+    }
+    expect(looksOptedIn("END")).toBe(false)
+  })
+
   it("opt-out detection stays permissive (fail-safe)", () => {
     for (const s of ["stop", "STOP.", "please stop texting me", "Cancel", "opt out", "remove me", "quit", "stopall"]) {
       expect(looksOptedOut(s), s).toBe(true)
