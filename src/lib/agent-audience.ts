@@ -81,10 +81,56 @@ function iso(daysAgo: number): string {
   return new Date(Date.now() - daysAgo * DAY_MS).toISOString()
 }
 
+/** Longest raw message considered a bare keyword; anything longer is prose. */
+const KEYWORD_MAX_RAW_LENGTH = 40
+
+/** A short message reduced to its keyword form ("\" End. \"" -> "END"), or null for prose. */
+function wholeMessageKeyword(content: string): string | null {
+  if (typeof content !== "string" || content.length > KEYWORD_MAX_RAW_LENGTH) {
+    return null
+  }
+  return content
+    .normalize("NFKC")
+    .replace(/^[\s\p{P}\p{S}]+|[\s\p{P}\p{S}]+$/gu, "")
+    .replace(/\s+/g, " ")
+    .toUpperCase()
+}
+
+/**
+ * Twilio's standard opt-out keywords, matched as the entire message. END and
+ * REVOKE are also everyday words ("end of day"), so they count only here.
+ */
+const WHOLE_MESSAGE_OPT_OUT: ReadonlySet<string> = new Set([
+  "STOP",
+  "STOPALL",
+  "UNSUBSCRIBE",
+  "CANCEL",
+  "END",
+  "QUIT",
+  "REVOKE",
+  "OPTOUT",
+  "ARRET",
+  "ARRETE",
+  "ARRETT",
+])
+
+/**
+ * Permissive on purpose (fail-safe). Compatibility forms and invisible format
+ * characters are folded first, so "ＳＴＯＰ" or a pasted zero-width space cannot
+ * hide an opt-out. Opt-IN detection must never use this folding.
+ */
 export function looksOptedOut(content: string): boolean {
-  return /\b(stop|stopall|unsubscribe|cancel|opt\s?out|remove\s?me|quit)\b/i.test(
-    content
-  )
+  if (typeof content !== "string") return false
+  const text = content.normalize("NFKC").replace(/\p{Cf}/gu, "")
+  if (
+    /\b(stop|stopall|unsubscribe|cancel|opt[\s\p{Pd}]*out|remove\s?me|quit)\b/iu.test(
+      text
+    )
+  ) {
+    return true
+  }
+  const keyword = wholeMessageKeyword(text)
+  return keyword !== null && WHOLE_MESSAGE_OPT_OUT.has(keyword)
 }
 
 /**
@@ -100,8 +146,6 @@ const OPT_IN_KEYWORDS: ReadonlySet<string> = new Set([
   "OPT IN",
   "OPTIN",
 ])
-/** Longest raw message considered; anything longer is prose, not a keyword. */
-const OPT_IN_MAX_RAW_LENGTH = 40
 
 /**
  * True only when the entire message is one opt-in keyword, tolerating bounded
@@ -110,15 +154,8 @@ const OPT_IN_MAX_RAW_LENGTH = 40
  * detection (looksOptedOut) stays permissive and always wins in the webhook.
  */
 export function looksOptedIn(content: string): boolean {
-  if (typeof content !== "string" || content.length > OPT_IN_MAX_RAW_LENGTH) {
-    return false
-  }
-  const normalized = content
-    .normalize("NFKC")
-    .replace(/^[\s\p{P}\p{S}]+|[\s\p{P}\p{S}]+$/gu, "")
-    .replace(/\s+/g, " ")
-    .toUpperCase()
-  return OPT_IN_KEYWORDS.has(normalized)
+  const keyword = wholeMessageKeyword(content)
+  return keyword !== null && OPT_IN_KEYWORDS.has(keyword)
 }
 
 /** Strip characters that would break a PostgREST ilike / or() filter. */

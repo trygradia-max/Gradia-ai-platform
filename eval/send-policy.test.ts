@@ -54,6 +54,27 @@ describe("opt-in / opt-out keyword detection", () => {
     }
   })
 
+  it("END and REVOKE opt out only as the whole message; opt-out is recognized hyphenated", () => {
+    for (const s of ["END", "end", " End. ", "\"REVOKE\"", "Revoke!", "optout", "OPT-OUT", "please opt-out of texts"]) {
+      expect(looksOptedOut(s), s).toBe(true)
+    }
+    for (const s of ["end of day works", "my weekend is open", "can you send a quote", "I can pick it up at the end", "revoked", "", "!!!", "END" + "!".repeat(60)]) {
+      expect(looksOptedOut(s), s).toBe(false)
+    }
+    expect(looksOptedIn("END")).toBe(false)
+  })
+
+  it("disguised or foreign-keyword opt-outs are recognized, and none of that folding reaches START", () => {
+    for (const s of ["\uFF33\uFF34\uFF2F\uFF30", "ST\u200BOP", "END\u200B", "opt\u2011out", "opt  out", "_STOP_", "ARRET", "arrete"]) {
+      expect(looksOptedOut(s), JSON.stringify(s)).toBe(true)
+    }
+    for (const s of ["START\u200B", "ST\u200BART", "UNSTOP\u200B"]) {
+      expect(looksOptedIn(s), JSON.stringify(s)).toBe(false)
+    }
+    expect(looksOptedOut("arrete-moi demain a midi")).toBe(false)
+    expect(looksOptedOut(null as unknown as string)).toBe(false)
+  })
+
   it("opt-out detection stays permissive (fail-safe)", () => {
     for (const s of ["stop", "STOP.", "please stop texting me", "Cancel", "opt out", "remove me", "quit", "stopall"]) {
       expect(looksOptedOut(s), s).toBe(true)

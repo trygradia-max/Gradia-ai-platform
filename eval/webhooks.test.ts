@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto"
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest"
 
+import { sendOpsAlert } from "@/lib/alerts"
 import { encryptSecret } from "@/lib/crypto"
 import { verifyTwilioSignature } from "@/lib/twilio"
 import { verifyStripeSignature } from "@/lib/stripe"
@@ -56,6 +57,14 @@ vi.mock("@/lib/customers", async (importOriginal) => ({
 }))
 vi.mock("@/lib/memory", () => ({
   recordInteraction: vi.fn(async () => ({ ok: true as const, id: "int-1", embedded: false })),
+}))
+vi.mock("@/lib/alerts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/alerts")>()),
+  sendOpsAlert: vi.fn(async () => ({
+    delivered: false,
+    reason: "unconfigured" as const,
+    channels: { webhook: "unconfigured" as const, sms: "unconfigured" as const },
+  })),
 }))
 vi.mock("@/lib/customer-context", () => ({
   getCrossChannelHint: vi.fn(async () => null),
@@ -883,6 +892,168 @@ describe("Twilio inbound SMS route — claim after verify + replay suppression (
     const res = await post(makeForm({ Body: "STOP" }))
     expect(res.status).toBe(500)
     expect(failMock).toHaveBeenCalledTimes(1)
+  })
+
+  describe("an inbound opt-out is never acknowledged without a recorded suppression", () => {
+    const consentCalls = () =>
+      fakeDb.calls.filter((c) => c.table === "record_sms_keyword" && c.method === "rpc")
+    const alerts = () => vi.mocked(sendOpsAlert).mock.calls.map((c) => c[0])
+    const resolved = { ok: true, customer: { id: "cust-1" }, created: false }
+
+    it("exploit: identity resolution keeps failing on STOP — 5xx and a failed claim, never a 200 with the STOP dropped", async () => {
+      findOrCreateMock.mockResolvedValue({ ok: false, error: "connection reset" })
+      const res = await post(makeForm({ Body: "STOP" }))
+      expect(res.status).toBe(500)
+      expect(failMock).toHaveBeenCalledTimes(1)
+      expect(completeMock).not.toHaveBeenCalled()
+      // The evidence still lands so an operator can see what was asked.
+      expect(intakeMock).toHaveBeenCalledTimes(1)
+      expect(recordInteractionMock).toHaveBeenCalledTimes(1)
+      expect(classifyMock).not.toHaveBeenCalled()
+    })
+
+    it("an unrecorded opt-out pages once with the shop and MessageSid, and no customer content", async () => {
+      findOrCreateMock.mockResolvedValue({ ok: false, error: "connection reset +15035550133" })
+      await post(makeForm({ Body: "STOP texting Dana" }))
+      expect(alerts()).toHaveLength(1)
+      expect(alerts()[0]).toMatchObject({
+        severity: "SEV-1",
+        source: "twilio/sms-opt-out",
+        refs: { shop_id: "shop-1", message_sid: SID },
+      })
+      // Distinct per message: burst dedupe must not hide a second person's STOP.
+      expect(alerts()[0].title).toContain(SID)
+      const text = JSON.stringify(alerts())
+      for (const leak of ["5035550133", "Dana", "connection reset"]) expect(text).not.toContain(leak)
+    })
+
+    it("a transient resolution failure is retried in-process and the suppression lands", async () => {
+      findOrCreateMock
+        .mockResolvedValueOnce({ ok: false, error: "connection reset" })
+        .mockResolvedValue(resolved)
+      const res = await post(makeForm({ Body: "STOP" }))
+      expect(res.status).toBe(200)
+      expect(consentCalls()).toHaveLength(1)
+      expect(consentCalls()[0].args[0]).toEqual({
+        p_shop: "shop-1",
+        p_customer: "cust-1",
+        p_destination: "+15035550133",
+        p_opted_in: false,
+      })
+      expect(recordInteractionMock.mock.calls[0][1].customerId).toBe("cust-1")
+      expect(alerts()).toHaveLength(0)
+    })
+
+    it("a thrown resolution error is treated like a failed one (bounded attempts)", async () => {
+      findOrCreateMock.mockRejectedValue(new Error("fetch failed"))
+      const res = await post(makeForm({ Body: "STOP" }))
+      expect(res.status).toBe(500)
+      expect(findOrCreateMock).toHaveBeenCalledTimes(3)
+      expect(recordInteractionMock).toHaveBeenCalledTimes(1)
+      expect(alerts()).toHaveLength(1)
+    })
+
+    it("a later failure cannot cost the opt-out: suppression is written before intake and the thread", async () => {
+      findOrCreateMock.mockResolvedValue(resolved)
+      intakeMock.mockRejectedValue(new Error("intake down"))
+      const res = await post(makeForm({ Body: "STOP" }))
+      expect(res.status).toBe(500)
+      expect(consentCalls()).toHaveLength(1)
+      expect(alerts()).toHaveLength(0) // recorded: nothing to page about
+    })
+
+    it("a suppression write failure keeps the thread linked to the resolved customer, and pages", async () => {
+      findOrCreateMock.mockResolvedValue(resolved)
+      fakeDb.tables.record_sms_keyword = { data: null, error: { message: "rls denied" } }
+      const res = await post(makeForm({ Body: "STOP" }))
+      expect(res.status).toBe(500)
+      expect(recordInteractionMock.mock.calls[0][1].customerId).toBe("cust-1")
+      expect(alerts()).toHaveLength(1)
+    })
+
+    it("an intake outage on top of an unrecorded opt-out still pages", async () => {
+      findOrCreateMock.mockResolvedValue({ ok: false, error: "connection reset" })
+      intakeMock.mockRejectedValue(new Error("intake down"))
+      const res = await post(makeForm({ Body: "STOP" }))
+      expect(res.status).toBe(500)
+      expect(alerts()).toHaveLength(1)
+    })
+
+    it("a claim-storage outage on a signed STOP pages; a non-opt-out or an unsigned STOP does not", async () => {
+      claimMock.mockRejectedValue(new Error("db unreachable"))
+      expect((await post(makeForm({ Body: "STOP" }))).status).toBe(500)
+      expect(alerts()).toHaveLength(1)
+      vi.mocked(sendOpsAlert).mockClear()
+      expect((await post(makeForm())).status).toBe(500)
+      expect((await post(makeForm({ Body: "STOP" }), "forged")).status).toBe(401)
+      expect(alerts()).toHaveLength(0)
+    })
+
+    it("a sender Gradia could never text (short code footer) is stored, not failed or paged", async () => {
+      const res = await post(makeForm({ From: "72345", Body: "Sale today! Reply STOP to end" }))
+      expect(res.status).toBe(200)
+      expect(consentCalls()).toHaveLength(0)
+      expect(recordInteractionMock).toHaveBeenCalledTimes(1)
+      expect(alerts()).toHaveLength(0)
+    })
+
+    it("an unfinished duplicate of an opt-out is 503, never a 200, with zero side effects", async () => {
+      for (const outcome of ["duplicate_processing", "duplicate_failed"] as const) {
+        claimMock.mockResolvedValue(claimed(outcome))
+        expect((await post(makeForm({ Body: "STOP" }))).status, outcome).toBe(503)
+      }
+      claimMock.mockResolvedValue(claimed("duplicate_completed"))
+      expect((await post(makeForm({ Body: "STOP" }))).status).toBe(200)
+      claimMock.mockResolvedValue(claimed("duplicate_processing"))
+      expect((await post(makeForm({ Body: "START" }))).status).toBe(200)
+      expect((await post(makeForm({ From: "72345", Body: "Reply STOP to end" }))).status).toBe(200)
+      expect(findOrCreateMock).not.toHaveBeenCalled()
+      expect(intakeMock).not.toHaveBeenCalled()
+      expect(recordInteractionMock).not.toHaveBeenCalled()
+      expect(consentCalls()).toHaveLength(0)
+      expect(failMock).not.toHaveBeenCalled()
+      expect(alerts()).toHaveLength(0)
+    })
+
+    it("Twilio's signed Advanced Opt-Out verdict suppresses; added to a request after signing it is refused", async () => {
+      findOrCreateMock.mockResolvedValue(resolved)
+      expect((await post(makeForm({ Body: "ALTO", OptOutType: "STOP" }))).status).toBe(200)
+      expect(consentCalls()).toHaveLength(1)
+      expect(consentCalls()[0].args[0]).toMatchObject({ p_shop: "shop-1", p_opted_in: false })
+
+      fakeDb.calls = []
+      claimMock.mockClear()
+      const tampered = makeForm({ Body: "ALTO" })
+      const signature = signRoute(ROUTE_URL, tampered)
+      tampered.set("OptOutType", "STOP")
+      expect((await post(tampered, signature)).status).toBe(401)
+      expect(claimMock).not.toHaveBeenCalled()
+      expect(consentCalls()).toHaveLength(0)
+
+      // A START verdict is not an explicit keyword: it grants nothing.
+      claimMock.mockResolvedValue(claimed("claimed"))
+      expect((await post(makeForm({ Body: "INICIO", OptOutType: "START" }))).status).toBe(200)
+      expect(consentCalls()).toHaveLength(0)
+    })
+
+    it("START with an unresolved sender stays inert: no consent, no page", async () => {
+      findOrCreateMock.mockResolvedValue({ ok: false, error: "connection reset" })
+      const res = await post(makeForm({ Body: "START" }))
+      expect(res.status).toBe(200)
+      expect(consentCalls()).toHaveLength(0)
+      expect(alerts()).toHaveLength(0)
+    })
+
+    it("every standard carrier opt-out keyword suppresses", async () => {
+      findOrCreateMock.mockResolvedValue(resolved)
+      for (const body of ["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT", "REVOKE", "OPTOUT", "opt-out", " End. "]) {
+        fakeDb.calls = []
+        claimMock.mockResolvedValue(claimed("claimed"))
+        expect((await post(makeForm({ Body: body }))).status, body).toBe(200)
+        expect(consentCalls(), body).toHaveLength(1)
+        expect(consentCalls()[0].args[0], body).toMatchObject({ p_opted_in: false })
+      }
+    })
   })
 
   it("complete-mark failure after successful processing still returns success (no duplicate-inducing retry)", async () => {
