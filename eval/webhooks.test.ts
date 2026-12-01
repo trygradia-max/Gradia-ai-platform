@@ -997,6 +997,45 @@ describe("Twilio inbound SMS route — claim after verify + replay suppression (
       expect(alerts()).toHaveLength(0)
     })
 
+    it("an unfinished duplicate of an opt-out is 503, never a 200, with zero side effects", async () => {
+      for (const outcome of ["duplicate_processing", "duplicate_failed"] as const) {
+        claimMock.mockResolvedValue(claimed(outcome))
+        expect((await post(makeForm({ Body: "STOP" }))).status, outcome).toBe(503)
+      }
+      claimMock.mockResolvedValue(claimed("duplicate_completed"))
+      expect((await post(makeForm({ Body: "STOP" }))).status).toBe(200)
+      claimMock.mockResolvedValue(claimed("duplicate_processing"))
+      expect((await post(makeForm({ Body: "START" }))).status).toBe(200)
+      expect((await post(makeForm({ From: "72345", Body: "Reply STOP to end" }))).status).toBe(200)
+      expect(findOrCreateMock).not.toHaveBeenCalled()
+      expect(intakeMock).not.toHaveBeenCalled()
+      expect(recordInteractionMock).not.toHaveBeenCalled()
+      expect(consentCalls()).toHaveLength(0)
+      expect(failMock).not.toHaveBeenCalled()
+      expect(alerts()).toHaveLength(0)
+    })
+
+    it("Twilio's signed Advanced Opt-Out verdict suppresses; added to a request after signing it is refused", async () => {
+      findOrCreateMock.mockResolvedValue(resolved)
+      expect((await post(makeForm({ Body: "ALTO", OptOutType: "STOP" }))).status).toBe(200)
+      expect(consentCalls()).toHaveLength(1)
+      expect(consentCalls()[0].args[0]).toMatchObject({ p_shop: "shop-1", p_opted_in: false })
+
+      fakeDb.calls = []
+      claimMock.mockClear()
+      const tampered = makeForm({ Body: "ALTO" })
+      const signature = signRoute(ROUTE_URL, tampered)
+      tampered.set("OptOutType", "STOP")
+      expect((await post(tampered, signature)).status).toBe(401)
+      expect(claimMock).not.toHaveBeenCalled()
+      expect(consentCalls()).toHaveLength(0)
+
+      // A START verdict is not an explicit keyword: it grants nothing.
+      claimMock.mockResolvedValue(claimed("claimed"))
+      expect((await post(makeForm({ Body: "INICIO", OptOutType: "START" }))).status).toBe(200)
+      expect(consentCalls()).toHaveLength(0)
+    })
+
     it("START with an unresolved sender stays inert: no consent, no page", async () => {
       findOrCreateMock.mockResolvedValue({ ok: false, error: "connection reset" })
       const res = await post(makeForm({ Body: "START" }))

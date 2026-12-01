@@ -27,6 +27,8 @@ export type TwilioInboundSms = {
   fromCity: string | null
   fromState: string | null
   fromCountry: string | null
+  /** Advanced Opt-Out verdict Twilio attaches to the signed webhook: STOP, START or HELP. */
+  optOutType: string | null
 }
 
 /**
@@ -55,6 +57,7 @@ export function parseInboundSms(form: URLSearchParams): {
       fromCity: raw.FromCity || null,
       fromState: raw.FromState || null,
       fromCountry: raw.FromCountry || null,
+      optOutType: raw.OptOutType?.trim().toUpperCase() || null,
     },
     raw,
   }

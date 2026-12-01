@@ -97,20 +97,39 @@ function wholeMessageKeyword(content: string): string | null {
 }
 
 /**
- * Standard carrier opt-out keywords that are also everyday words ("end of day"),
- * so they count only as the entire message.
+ * Twilio's standard opt-out keywords, matched as the entire message. END and
+ * REVOKE are also everyday words ("end of day"), so they count only here.
  */
-const WHOLE_MESSAGE_OPT_OUT: ReadonlySet<string> = new Set(["END", "REVOKE"])
+const WHOLE_MESSAGE_OPT_OUT: ReadonlySet<string> = new Set([
+  "STOP",
+  "STOPALL",
+  "UNSUBSCRIBE",
+  "CANCEL",
+  "END",
+  "QUIT",
+  "REVOKE",
+  "OPTOUT",
+  "ARRET",
+  "ARRETE",
+  "ARRETT",
+])
 
+/**
+ * Permissive on purpose (fail-safe). Compatibility forms and invisible format
+ * characters are folded first, so "ＳＴＯＰ" or a pasted zero-width space cannot
+ * hide an opt-out. Opt-IN detection must never use this folding.
+ */
 export function looksOptedOut(content: string): boolean {
+  if (typeof content !== "string") return false
+  const text = content.normalize("NFKC").replace(/\p{Cf}/gu, "")
   if (
-    /\b(stop|stopall|unsubscribe|cancel|opt[\s-]?out|remove\s?me|quit)\b/i.test(
-      content
+    /\b(stop|stopall|unsubscribe|cancel|opt[\s\p{Pd}]*out|remove\s?me|quit)\b/iu.test(
+      text
     )
   ) {
     return true
   }
-  const keyword = wholeMessageKeyword(content)
+  const keyword = wholeMessageKeyword(text)
   return keyword !== null && WHOLE_MESSAGE_OPT_OUT.has(keyword)
 }
 

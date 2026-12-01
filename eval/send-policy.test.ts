@@ -64,6 +64,17 @@ describe("opt-in / opt-out keyword detection", () => {
     expect(looksOptedIn("END")).toBe(false)
   })
 
+  it("disguised or foreign-keyword opt-outs are recognized, and none of that folding reaches START", () => {
+    for (const s of ["\uFF33\uFF34\uFF2F\uFF30", "ST\u200BOP", "END\u200B", "opt\u2011out", "opt  out", "_STOP_", "ARRET", "arrete"]) {
+      expect(looksOptedOut(s), JSON.stringify(s)).toBe(true)
+    }
+    for (const s of ["START\u200B", "ST\u200BART", "UNSTOP\u200B"]) {
+      expect(looksOptedIn(s), JSON.stringify(s)).toBe(false)
+    }
+    expect(looksOptedOut("arrete-moi demain a midi")).toBe(false)
+    expect(looksOptedOut(null as unknown as string)).toBe(false)
+  })
+
   it("opt-out detection stays permissive (fail-safe)", () => {
     for (const s of ["stop", "STOP.", "please stop texting me", "Cancel", "opt out", "remove me", "quit", "stopall"]) {
       expect(looksOptedOut(s), s).toBe(true)

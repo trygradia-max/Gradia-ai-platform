@@ -148,20 +148,24 @@ tuned to recognize short follow-ups as not-leads.
   separate marketing and ops lines), we'd need to either let them
   paste a list or move to a Messaging Service. Not a real need yet.
 - **Opt-outs are recorded in Gradia first.** STOP, STOPALL, UNSUBSCRIBE,
-  CANCEL, END, QUIT, REVOKE and OPTOUT suppress the sender before anything
-  else runs. Twilio's own STOP handling is a second layer, not the record.
+  CANCEL, END, QUIT, REVOKE, OPTOUT and ARRET suppress the sender before anything
+  else runs. So does Twilio's signed `OptOutType=STOP` (Advanced Opt-Out), whatever
+  the keyword. A `START` verdict grants nothing: only the START keywords do.
+  Twilio's own STOP handling is a second layer, not the record.
   There is no HELP handling in Gradia.
 - **A failed opt-out pages (SEV-1, source `twilio/sms-opt-out`).** Gradia tries
-  three times, keeps the message when it can, answers 500 and alerts with the
-  shop id and MessageSid. Twilio's default retry policy is connect failures
+  three times (4 seconds each), alerts with the shop id and MessageSid, keeps the
+  message when it can and answers 500. A duplicate of an opt-out that has not
+  finished answers 503, never 200. Twilio's default retry policy is connect failures
   only (`rp=ct`), so do not expect a redelivery after a 500: read the message
   in Twilio by its SID and mark the customer do not contact. The alert reaches
   nobody unless `OPS_ALERT_WEBHOOK_URL` (or the SMS pair) is set. Set it and
   prove it with the alert test before enabling SMS for any shop.
-- **Not covered:** a database outage during the shop lookup. That request is
-  not authenticated yet, so it answers 500 and logs without paging.
-  `/api/health` reports the outage. After one, check Twilio's inbound log for
-  opt-outs. Adding `5xx` to the webhook retry policy is an open provider
+- **Not covered:** a database outage during the shop lookup, or stored shop
+  credentials that cannot be read (401). Those requests are not authenticated
+  yet, so they log without paging. A function killed between the claim and the
+  opt-out write also pages nobody. `/api/health` reports a database outage.
+  After any of these, check Twilio's inbound log for opt-outs. Adding `5xx` to the webhook retry policy is an open provider
   decision; nothing in Gradia sets it.
 - **No status callbacks.** We only listen for inbound messages.
   Delivery receipts for outbound (once outbound ships) will need a

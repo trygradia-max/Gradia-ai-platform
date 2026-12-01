@@ -28,7 +28,8 @@
  * succeeds, the handler claims (provider='twilio', event_id=MessageSid)
  * in `provider_events` BEFORE any write or LLM call. Duplicate and
  * concurrent deliveries of the same MessageSid lose the claim and return
- * the same empty TwiML with zero side effects. Processing failures mark
+ * the same empty TwiML with zero side effects (an unfinished opt-out answers
+ * 503 instead, so it is never acknowledged early). Processing failures mark
  * the claim failed and return 5xx, so a provider retry can reclaim and
  * reprocess (reclaimed_failed / reclaimed_stale). Twilio only redelivers on
  * 5xx when the webhook is configured to, so an opt-out that could not be
@@ -51,7 +52,7 @@ import {
   formatKnowledgeForPrompt,
   searchShopKnowledge,
 } from "@/lib/knowledge"
-import { looksOptedIn, looksOptedOut } from "@/lib/agent-audience"
+import { looksOptedIn } from "@/lib/agent-audience"
 import { recordUsage } from "@/lib/credits"
 import { FEATURES } from "@/lib/features"
 import { inboundSmsIntakeInput, recordLeadIntake } from "@/lib/lead-intake"
@@ -73,7 +74,7 @@ import {
   type HoldReason,
 } from "@/lib/provider-boundary"
 import { checkRateLimit } from "@/lib/rate-limit"
-import { alertOptOutNotRecorded, recordSmsOptOut } from "@/lib/sms-opt-out"
+import { alertOptOutNotRecorded, isInboundOptOut, recordSmsOptOut } from "@/lib/sms-opt-out"
 import { classifySms, type SmsClassification } from "@/lib/sms-classifier"
 import { draftSmsReply } from "@/lib/sms-drafter"
 import { createServiceClient } from "@/lib/supabase/service"
@@ -205,7 +206,7 @@ export async function POST(request: Request) {
   } catch (err) {
     console.error("[twilio sms] provider-event claim failed:", err)
     // Signed, but unprocessed: an opt-out lost here needs a person.
-    if (looksOptedOut(sms.body) && normalizePhone(sms.from)) {
+    if (isInboundOptOut(sms) && normalizePhone(sms.from)) {
       await alertOptOutNotRecorded(shop.id, messageSid)
     }
     return new Response("Server error", { status: 500 })
@@ -220,6 +221,16 @@ export async function POST(request: Request) {
       shopId: shop.id,
       outcome: claim.outcome,
     })
+    // Another delivery owns this opt-out and has not finished, or it died. A
+    // 200 would acknowledge a suppression nobody has confirmed, so stay
+    // retryable: zero side effects either way.
+    if (
+      claim.outcome !== "duplicate_completed" &&
+      isInboundOptOut(sms) &&
+      normalizePhone(sms.from)
+    ) {
+      return new Response("Opt-out still processing", { status: 503 })
+    }
     return new Response(EMPTY_TWIML_RESPONSE, { headers: TWIML_HEADERS })
   }
 
@@ -265,7 +276,7 @@ async function handleMessage(
   // short code) can never be texted, so there is nothing to suppress. A failure
   // is held until the evidence below is stored, then fails the claim.
   const optOut =
-    looksOptedOut(sms.body) && normalizePhone(sms.from)
+    isInboundOptOut(sms) && normalizePhone(sms.from)
       ? await recordSmsOptOut(supabase, shop.id, fromPhone)
       : null
   if (optOut && !optOut.recorded) {
@@ -291,7 +302,7 @@ async function handleMessage(
   // compliance, not content: it still runs for a held message.
   const gate = preflightInbound({ channel: "sms", body: sms.body })
   const held = gate.verdict === "hold"
-  const isKeyword = looksOptedOut(sms.body) || looksOptedIn(sms.body)
+  const isKeyword = isInboundOptOut(sms) || looksOptedIn(sms.body)
 
   let customerId: string | null
   if (optOut) {
@@ -363,7 +374,7 @@ async function handleMessage(
   }
 
   // Signature-verified webhook: explicit opt-in (START). STOP always wins.
-  if (customerId && looksOptedIn(sms.body) && !looksOptedOut(sms.body)) {
+  if (customerId && looksOptedIn(sms.body) && !isInboundOptOut(sms)) {
     const { error } = await supabase.rpc("record_sms_keyword", {
       p_shop: shop.id,
       p_customer: customerId,
@@ -380,7 +391,7 @@ async function handleMessage(
     FEATURES.noShowLadder &&
     customerId &&
     !held &&
-    !looksOptedOut(sms.body) &&
+    !isInboundOptOut(sms) &&
     looksLikeConfirm(sms.body)
   ) {
     const nowIso = new Date().toISOString()
@@ -518,7 +529,7 @@ async function proposeDraftReply(
 ): Promise<void> {
   // A sender who opted out never gets an automatic draft (the send gate would
   // refuse it anyway; do not even stage one).
-  if (looksOptedOut(sms.body)) return
+  if (isInboundOptOut(sms)) return
 
   // Ground the draft in any shop knowledge that overlaps with the
   // inquiry. Best-effort — RAG failures fall through to a generic

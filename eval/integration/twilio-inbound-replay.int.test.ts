@@ -39,6 +39,9 @@ const cls = vi.hoisted(() => ({
  *  while every other table stays on the real local stack. */
 const meterFault = vi.hoisted(() => ({ active: false }))
 
+/** Same idea for the suppression write: the RPC fails, everything else is real. */
+const consentFault = vi.hoisted(() => ({ active: false, calls: 0 }))
+
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }))
 vi.mock("@/lib/supabase/service", async () => {
@@ -48,6 +51,15 @@ vi.mock("@/lib/supabase/service", async () => {
       const real = db.serviceClient()
       return new Proxy(real, {
         get(target, prop, receiver) {
+          if (prop === "rpc") {
+            return (name: string, args: Record<string, unknown>) => {
+              if (name === "record_sms_keyword" && consentFault.active) {
+                consentFault.calls++
+                return Promise.resolve({ data: null, error: { message: "upstream (test)" } })
+              }
+              return target.rpc(name, args)
+            }
+          }
           if (prop === "from") {
             return (table: string) => {
               if (table === "usage_events" && meterFault.active) {
@@ -489,6 +501,89 @@ describe.skipIf(!INTEGRATION)("Twilio inbound replay protection [integration]", 
     const afterStartReplay = await customer()
     expect(afterStartReplay?.marketing_consent_at).toBeNull()
     expect((await permission()).marketing_consent_at).toBe(grant.marketing_consent_at)
+  })
+
+  const suppression = async (shopId: string, phone: string) =>
+    (
+      await sb
+        .from("customer_channel_permissions")
+        .select("suppressed_at, suppression_source")
+        .eq("shop_id", shopId)
+        .eq("channel", "sms")
+        .eq("destination", phone)
+        .maybeSingle()
+    ).data
+
+  it("an unrecorded STOP fails the claim and keeps one evidence row; the redelivery records it exactly once", async () => {
+    cls.isLead = false
+    const phone = "+15035550178"
+    const id = sid("stop-unrecorded")
+    const form = makeForm({ MessageSid: id, From: phone, Body: "STOP" })
+    consentFault.active = true
+    consentFault.calls = 0
+    try {
+      expect((await post(form)).status).toBe(500)
+    } finally {
+      consentFault.active = false
+    }
+    expect(consentFault.calls).toBe(3)
+    expect(await providerEvent(id)).toMatchObject({ status: "failed", attempts: 1 })
+    expect(await suppression(seed.shopId, phone)).toBeNull()
+    expect(await interactionsFor(id, seed.shopId)).toBe(1)
+    expect(await intakeFor(id)).toHaveLength(1)
+    expect(cls.calls).toBe(0)
+
+    expect((await post(form)).status).toBe(200)
+    expect(await providerEvent(id)).toMatchObject({ status: "completed", attempts: 2 })
+    const recorded = await suppression(seed.shopId, phone)
+    expect(recorded).toMatchObject({ suppression_source: "sms_keyword" })
+    expect(recorded?.suppressed_at).toBeTruthy()
+    expect(await interactionsFor(id, seed.shopId)).toBe(1)
+    expect(await intakeFor(id)).toHaveLength(1)
+
+    expect((await post(form)).status).toBe(200)
+    expect(await suppression(seed.shopId, phone)).toEqual(recorded)
+    expect((await providerEvent(id))?.attempts).toBe(2)
+  })
+
+  it("every standard keyword and a signed Advanced Opt-Out verdict suppress only the texted shop", async () => {
+    cls.isLead = false
+    const cases: [string, Record<string, string>][] = [
+      ...["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT", "REVOKE", "OPTOUT", "ARRET"].map(
+        (Body): [string, Record<string, string>] => [Body, { Body }]
+      ),
+      ["verdict", { Body: "ALTO", OptOutType: "STOP" }],
+    ]
+    for (const [i, [label, over]] of cases.entries()) {
+      const phone = `+150355502${String(10 + i)}`
+      const { error } = await sb.from("customers").insert({ shop_id: seedB.shopId, name: "Other shop", phone })
+      expect(error).toBeNull()
+      expect((await post(makeForm({ MessageSid: sid(`kw-${i}`), From: phone, ...over }))).status, label).toBe(200)
+      expect((await suppression(seed.shopId, phone))?.suppressed_at, label).toBeTruthy()
+      expect(await suppression(seedB.shopId, phone), label).toBeNull()
+      const other = await sb.from("customers").select("sms_opted_out_at").eq("shop_id", seedB.shopId).eq("phone", phone).single()
+      expect(other.data?.sms_opted_out_at, label).toBeNull()
+    }
+  })
+
+  it("concurrent STOP deliveries: one records, the loser is never a 200 for an unfinished claim", async () => {
+    cls.isLead = false
+    const phone = "+15035550179"
+    const id = sid("stop-race")
+    const form = makeForm({ MessageSid: id, From: phone, Body: "STOP" })
+    const statuses = (await Promise.all([post(form), post(form), post(form)])).map((r) => r.status)
+    expect(statuses).toContain(200)
+    expect(statuses.every((s) => s === 200 || s === 503)).toBe(true)
+    expect((await suppression(seed.shopId, phone))?.suppressed_at).toBeTruthy()
+    expect(await interactionsFor(id, seed.shopId)).toBe(1)
+    expect(await providerEvent(id)).toMatchObject({ status: "completed", attempts: 1 })
+
+    // A claim whose owner died: still unacknowledged, still nothing written.
+    const { claimProviderEvent } = await import("@/lib/provider-events")
+    const held = sid("stop-held")
+    await claimProviderEvent(sb, { provider: "twilio", eventId: held, shopId: seed.shopId })
+    expect((await post(makeForm({ MessageSid: held, From: "+15035550180", Body: "STOP" }))).status).toBe(503)
+    expect(await intakeFor(held)).toHaveLength(0)
   })
 
   it("a forged request cannot create a claim or poison the sid; the real delivery still processes", async () => {
