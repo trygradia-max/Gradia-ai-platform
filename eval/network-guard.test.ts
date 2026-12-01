@@ -30,3 +30,13 @@ it("fresh verification stack has an exact separate origin and project allowlist"
   expect(allowedTestUrl("http://127.0.0.1:56731")).toBe(false)
   vi.unstubAllEnvs()
 })
+
+it("release-acceptance stack has an exact separate origin and project allowlist", () => {
+  vi.stubEnv("INTEGRATION", "1")
+  vi.stubEnv("GRADIA_DISPOSABLE_TEST", "gradia-release-acceptance")
+  expect(allowedTestUrl("http://127.0.0.1:59631/auth/v1/verify")).toBe(true)
+  for (const target of ["http://127.0.0.1:56531", "http://127.0.0.1:56731", "https://127.0.0.1:59631", "http://localhost:59631", "http://x:y@127.0.0.1:59631", "https://api.stripe.com"]) expect(allowedTestUrl(target)).toBe(false)
+  vi.stubEnv("GRADIA_DISPOSABLE_TEST", "gradia-isolated-tests")
+  expect(allowedTestUrl("http://127.0.0.1:59631")).toBe(false)
+  vi.unstubAllEnvs()
+})

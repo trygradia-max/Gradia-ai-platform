@@ -74,6 +74,8 @@ Depends on the lifecycle/unknown-outcome behavior required by this call path.
   **Distinct authorization and hard approval floor built; general-playbook and
   hosted end-to-end acceptance remain.**
 - End-to-end synthetic, mocked-provider and explicitly authorized test-account walk.
+  **Synthetic owner journey built (`npm run release:acceptance -- --local`); the hosted and
+  authorized test-account walks remain.**
 - Final-tree migration, unit, integration, type, lint, build and hosted acceptance.
 
 ### PR H — commercial settlement and controlled pilot candidate

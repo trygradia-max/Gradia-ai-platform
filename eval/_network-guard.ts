@@ -7,7 +7,8 @@ export function allowedTestUrl(raw: string): boolean {
     return process.env.INTEGRATION === "1" &&
       ((process.env.GRADIA_DISPOSABLE_TEST === "gradia-isolated-tests" && url.origin === "http://127.0.0.1:56531") ||
        (process.env.GRADIA_DISPOSABLE_TEST === "gradia-record-fresh" && url.origin === "http://127.0.0.1:56731") ||
-       (process.env.GRADIA_DISPOSABLE_TEST === "gradia-public-form-tests" && url.origin === "http://127.0.0.1:57331")) &&
+       (process.env.GRADIA_DISPOSABLE_TEST === "gradia-public-form-tests" && url.origin === "http://127.0.0.1:57331") ||
+       (process.env.GRADIA_DISPOSABLE_TEST === "gradia-release-acceptance" && url.origin === "http://127.0.0.1:59631")) &&
       !url.username && !url.password
   } catch { return false }
 }

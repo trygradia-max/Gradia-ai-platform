@@ -4,6 +4,7 @@ Use this for a protected preview or local environment. Do not use a real custome
 
 ## Prepare once
 
+0. Run `npm run release:acceptance -- --local` on the exact commit being shown ([runbook](../release/RELEASE_CANDIDATE_ACCEPTANCE.md)). Do not demo a step it does not pass. A local pass is not proof that a hosted preview works: probe that preview too.
 1. Create or select a clearly labeled demo shop through normal onboarding.
 2. Point `.env.local` at local Supabase. For a protected hosted preview, verify the project and shop ID twice.
 3. Seed the synthetic shop:
@@ -28,6 +29,8 @@ Open the seeded customers, vehicles, quote, and calendar jobs. Show that the sam
 ### 3. Human-governed action — 90 seconds
 
 Open `/approvals`. Review the `SMOKE: Pat Walk-in` proposal and approve it. Confirm that the lead appears in the CRM only after approval. Explain that high-impact actions are proposed, reviewed, and audited rather than silently executed.
+
+Then approve the **Draft quote** card for `SMOKE: Ada Ceramic`. Open her record: one draft quote at $700, priced from the shop's menu for her saved vehicle size when it was approved. It has not been sent; sending is a separate owner action. Do not press Send in a demo.
 
 ### 4. Build a governed agent — 4 minutes
 
@@ -54,6 +57,10 @@ Show the revision history, reviewed memory, activity evidence, and billing/usage
 - Gradia has tenant-scoped CRM, quoting, scheduling, approvals, reviewed memory, immutable agent revisions, evaluation gates, and usage-led commercial controls in the product architecture.
 - The demo uses synthetic records and real product paths.
 - The current Test step is an offline governance-contract evaluation, not an answer-quality score or live-audience simulation.
+- The one runnable agent playbook stages approval drafts and never sends. It is off unless the server switch is set for that environment. Every other saved agent is configuration only.
+- No agent yet chooses and stages a quote by itself. Quote proposals come from the voice and Call Copilot paths; the seeded one stands in for them.
+- A vehicle with no saved size is quoted at the service's base price until the owner sets the size.
+- Billing is test mode and activation is disabled. “Contact Gradia to activate” is the honest state, not a checkout.
 - Provider delivery and payments should be described as live only after their sandbox acceptance has passed in the environment being shown.
 - Never claim an integration, autonomous action, or production deployment that has not been verified in that environment.
 

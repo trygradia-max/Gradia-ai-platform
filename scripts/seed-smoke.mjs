@@ -2,7 +2,8 @@
 // data set so an operator can verify Phases 1–3 against a real Supabase:
 //
 //   P1 (in-app approvals): a pending create_lead shows in /approvals + the
-//       sidebar badge; Approve finalizes a real lead.
+//       sidebar badge; Approve finalizes a real lead. A pending create_quote
+//       beside it: Approve creates a menu-priced draft quote and sends nothing.
 //   P2 (governed Agent OS builder): CRM context for a ceramic-quote recovery
 //       workflow, including a visible STOP interaction to carry into the
 //       definition's stop conditions. The agent is deliberately created
@@ -355,6 +356,29 @@ async function main() {
     .single()
   if (pErr) throw new Error(`pending_action: ${pErr.message}`)
 
+  // --- Pending draft quote (same shape the voice and Call Copilot paths stage) ---
+  // Approving creates a DRAFT priced from the menu; it sends nothing. The note is
+  // the cleanup marker the resulting quote carries.
+  const { data: pendingQuote, error: pqErr } = await db
+    .from("pending_actions")
+    .insert({
+      shop_id: shop.id,
+      action_type: "create_quote",
+      status: "pending",
+      requested_by: owner,
+      payload: {
+        smoke: true,
+        customer_name: "SMOKE: Ada Ceramic",
+        phone: "+15550000101",
+        car_info: "2022 Tesla Model Y, white",
+        services: ["SMOKE: Ceramic Coating"],
+        notes: "[smoke-seed]",
+      },
+    })
+    .select("id")
+    .single()
+  if (pqErr) throw new Error(`pending create_quote: ${pqErr.message}`)
+
   // --- Optional: push credits to the limit (P3 fail-closed) --------------
   let creditNote = "skipped (pass --fill-credits to test P3 fail-closed)"
   if (FILL_CREDITS) {
@@ -378,6 +402,7 @@ async function main() {
   console.log(`    quote: ${quote.id} (sent, $700 = truck_suv price) → /q/${quote.public_token ?? "?"}`)
   console.log(`    jobs: 3 across statuses (confirmed / in_progress mobile / paid)`)
   console.log(`    pending approval: ${pending.id}`)
+  console.log(`    pending draft quote: ${pendingQuote.id} (approve → draft at the $700 menu price, not sent)`)
   console.log("    governed agent: create live in /agents/build (no legacy row seeded)")
   console.log(`    credits: ${creditNote}\n`)
 
