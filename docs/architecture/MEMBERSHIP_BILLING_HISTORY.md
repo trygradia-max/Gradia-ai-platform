@@ -77,6 +77,8 @@ only the shop-deletion cascade removes rows.
 
 - Half-open UTC period `[start, end)`, **midnight to midnight**; otherwise
   `period_not_utc_day_aligned`.
+- **Update 2026-11-30:** a period that is not midnight aligned (every real Stripe period) is an exact zero when at most the included number of
+  distinct users was billable at any instant of it (`basis: "within_included_seats"`; no day rule could change that). Otherwise it stays `period_not_utc_day_aligned`.
 - A user billable at **any instant** of a UTC calendar day consumes one seat-day for
   that day; distinct users, never rows or events. An event exactly at midnight
   belongs to the new day.

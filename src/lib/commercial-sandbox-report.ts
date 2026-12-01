@@ -2,6 +2,7 @@ import { WORKER_ENABLE_FLAG, resolveCommercialWorkerConfig } from "@/lib/commerc
 import { evaluateAcceptanceEvidence, type EvidenceFindingCode, type RealAcceptanceStatus } from "@/lib/commercial-acceptance-evidence"
 import { runLocalFixtureChecks, type LocalCheck } from "@/lib/commercial-readiness-fixtures"
 import { REVIEWED_SETTLEMENT_METER_MAPPING, type MeterMapping } from "@/lib/commercial-settlement"
+import { PERIOD_CLOSE_FLAG, isPeriodCloseEnabled } from "@/lib/commercial-settlement-close"
 import { resolveCommercialWebhookConfig } from "@/lib/commercial-webhook"
 import { resolveCommercialStripeConfig } from "@/lib/stripe-commercial"
 import {
@@ -176,7 +177,9 @@ export function buildSandboxReport(input: {
       "Anything in live mode. This command refuses live configuration and never touches production. Production promotion requires a final reviewed release decision.",
       "That a Stripe Dashboard webhook endpoint exists and is pinned to the reviewed API version (a Dashboard step; not read by this command).",
       "Customer Portal configuration (founder decision).",
-      "Settlement creation is not scheduled: the worker sweeps delivery, reconciliation and approved adjustments only (a system-actor policy is a founder decision).",
+      isPeriodCloseEnabled(input.env)
+        ? `Automatic period close is ENABLED (${PERIOD_CLOSE_FLAG}). This command does not prove that a real period closed or that its usage reached the renewal invoice (runbook section 9).`
+        : `Automatic period close is OFF (${PERIOD_CLOSE_FLAG} is not "enabled"): no period settles by itself, so no usage or extra seat reaches Stripe. Letting the system actor settle is a founder decision.`,
       "Open founder policy that stays fail-closed: seat partial-day proration, grace/dunning timing, tax, refund/credit eligibility, resubscription, reviewer role/UI, voice/SMS runtime gating, unknown-delivery resend.",
     ],
   }

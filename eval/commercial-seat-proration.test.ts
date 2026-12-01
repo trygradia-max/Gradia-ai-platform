@@ -402,9 +402,10 @@ describe("incomplete history is unavailable, never zero", () => {
     expect(result.gap).toEqual({ start: "2026-11-20T06:00:00.000Z", end: "2026-12-01T00:00:00.000Z" })
   })
 
-  it("when the period is not UTC-midnight aligned or not a valid window", () => {
-    expect(isUnavailable(compute(base(), { periodStart: "2026-11-01T06:00:00Z" })).code).toBe("period_not_utc_day_aligned")
-    expect(isUnavailable(compute(base(), { periodEnd: "2026-12-01T00:00:01Z" })).code).toBe("period_not_utc_day_aligned")
+  it("when the period is not UTC-midnight aligned and could hold an extra seat, or is not a valid window", () => {
+    const four = [...base(), ev("fourth", BEFORE, true)]
+    expect(isUnavailable(compute(four, { periodStart: "2026-11-01T06:00:00Z" })).code).toBe("period_not_utc_day_aligned")
+    expect(isUnavailable(compute(four, { periodEnd: "2026-12-01T00:00:01Z" })).code).toBe("period_not_utc_day_aligned")
     expect(isUnavailable(compute(base(), { periodStart: NOV.periodEnd, periodEnd: NOV.periodStart })).code).toBe("invalid_period")
     expect(isUnavailable(compute(base(), { periodEnd: "2027-03-01T00:00:00Z" })).code).toBe("invalid_period")
     expect(isUnavailable(compute(base(), { periodStart: "2026-11-01" })).code).toBe("invalid_period")
@@ -419,5 +420,42 @@ describe("incomplete history is unavailable, never zero", () => {
   it("evidence recorded after the as-of instant does not exist yet", () => {
     const late = ev("fourth", "2026-11-05T00:00:00Z", true, { recordedAt: "2027-02-01T00:00:00Z" })
     expect(computed(compute([...base(), late])).extraSeatDays).toBe(0)
+  })
+
+  describe("unaligned (real Stripe) periods: an exact zero only when no day rule could matter", () => {
+    const REAL = { periodStart: "2026-11-01T17:23:41Z", periodEnd: "2026-12-01T17:23:41Z" }
+
+    it("three included operators for the whole period is an exact zero with no invented days", () => {
+      expect(computed(compute(base(), REAL))).toMatchObject({
+        basis: "within_included_seats", extraSeatDays: 0, numerator: 0, roundedCents: 0, daysInPeriod: null, days: [],
+        periodStart: "2026-11-01T17:23:41.000Z", periodEnd: "2026-12-01T17:23:41.000Z",
+      })
+      expect(computed(compute(base())).basis).toBe("utc_days") // aligned periods are unchanged
+    })
+
+    it("a fourth user billable at ANY instant of the period is unavailable, never zero", () => {
+      const at = (from: string, to?: string) =>
+        compute([...base(), ev("fourth", from, true), ...(to ? [ev("fourth", to, false)] : [])], REAL)
+      expect(isUnavailable(at(BEFORE)).code).toBe("period_not_utc_day_aligned")
+      expect(isUnavailable(at("2026-11-10T09:00:00Z", "2026-11-10T09:00:00.000001Z")).code).toBe("period_not_utc_day_aligned")
+      expect(isUnavailable(at("2026-12-01T17:23:40.999999Z")).code).toBe("period_not_utc_day_aligned")
+    })
+
+    it("a replacement (never more than three at once) is still unavailable: a day rule could count four in one day", () => {
+      const swapped = [...base(), ev("staff", "2026-11-10T12:00:00Z", false), ev("new-staff", "2026-11-10T18:00:00Z", true)]
+      expect(isUnavailable(compute(swapped, REAL)).code).toBe("period_not_utc_day_aligned")
+    })
+
+    it("the period is half open: membership that ends at the start or begins at the end is outside it", () => {
+      const outside = [...base(), ev("early", BEFORE, true), ev("early", REAL.periodStart, false), ev("late", REAL.periodEnd, true)]
+      expect(computed(compute(outside, REAL)).roundedCents).toBe(0)
+    })
+
+    it("the zero still needs complete coverage and a closed period", () => {
+      expect(isUnavailable(compute(base(), { ...REAL, evidence: evidence(base(), "2026-11-01T18:00:00Z") })).code).toBe("coverage_gap")
+      expect(isUnavailable(compute(base(), { ...REAL, asOf: "2026-12-01T17:23:40Z" })).code).toBe("period_not_closed")
+      expect(isUnavailable(compute(base(), { ...REAL, evidence: undefined })).code).toBe("no_membership_evidence")
+      expect(isUnavailable(compute(base(), { ...REAL, periodEnd: "2026-12-11T17:23:42Z" })).code).toBe("invalid_period")
+    })
   })
 })

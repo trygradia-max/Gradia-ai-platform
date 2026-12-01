@@ -365,3 +365,53 @@ database holds, and hands a material difference to the one subscription writer (
    reconciliation as before.
 6. Founder policy still open and unimplemented: partial-day seat proration, grace/dunning timing, tax, refund/credit eligibility, resubscription, reviewer role/UI, voice/SMS runtime gating, unknown-delivery resend
    policy, who triggers `settleCommercialPeriod`, Metronome vs Billing Meters, and the production promotion decision.
+
+---
+
+# Automatic period close (2026-11-30)
+
+Sandbox/test mode only. Prices, allowances, the combined cap, highest-value outcome, cents-based values, the item set and Stripe-owned periods are unchanged. Nothing here reads or mutates Stripe.
+**Default OFF:** it does nothing unless `GRADIA_COMMERCIAL_PERIOD_CLOSE=enabled`, on top of the worker flag and a TEST key. Letting a system actor settle is a founder decision; setting that flag is
+how the founder makes it. This supersedes F2 "Not covered" / limitation 3 and the "who triggers `settleCommercialPeriod`" open item only in that the mechanism now exists.
+
+**Problem.** Two gaps meant no real period could ever be settled, so the merged dispatch worker never had anything to send: (1) nothing called settlement (it needs a live owner, and usage must reach
+Stripe about an hour after the boundary); (2) seat proration refused every period that is not UTC-midnight aligned, which is every real Stripe period.
+
+| Piece | Location |
+| --- | --- |
+| Migration | `supabase/migrations/20261130190000_commercial_settlement_close.sql` |
+| Orchestration | `src/lib/commercial-settlement-close.ts` |
+| First leased worker task `settlement_close` (then dispatch, in the same run) | `src/lib/commercial-billing-worker.ts` |
+| Seat rule | `src/lib/commercial-seat-proration.ts` |
+| Tests | `eval/commercial-settlement-close.test.ts` (25), `eval/commercial-seat-proration.test.ts`, `eval/integration/commercial-settlement-close.int.test.ts` (20) |
+| Upgrade verifier (6 mutations, each must fail) | `scripts/verify-commercial-settlement-close-migration.py [--mutate owner\|renewal\|early\|deadline\|grant\|requester]` |
+
+## Rules (each enforced by the database when the settlement is written)
+
+- **Same settlement.** The E1 body moved unchanged into `commercial_settlement_begin_core`, executable by no role (a unit test undoes the requester edits and compares it byte for byte). The owner function keeps its signature,
+  ACL and live-owner check. Same evidence, preview, digest, cap, arithmetic, deterministic identifiers and idempotency key, so an owner and the system racing produce one settlement.
+- **No impersonation.** `requested_by_kind` is `owner` or `system_period_close`; the system kind names no person (`requested_by` NULL, CHECK).
+- **Stripe owns the period.** `commercial_settlement_close_begin` takes a period id, not a window, and reads the window from that shop's verified period. The document must be about that period.
+- **Renewal confirmed.** The NEXT verified period of the same subscription must exist, the account must currently follow that subscription and be `active` or `past_due`. Canceled, unconfirmed, incomplete or integrity-blocked accounts are never closed automatically.
+- **Window.** Not before period end + 10 min (evidence lands). If anything would be sent, not after period end + 50 min (the renewal invoice is a draft for about an hour): late usage is refused and reported `missed`, never sent into a closed
+  invoice. A late period that sends nothing still closes. A period with usage also needs the read-only sandbox verification first.
+- **What cannot settle stays unsettled** with a finite code in the append-only `commercial_settlement_close_attempts` (cap exceeded, coverage gap, missing wholesale evidence, seats). Refused periods are retried every 5 min inside the window, daily
+  after it, until 35 days; never-attempted periods come first, so a stuck one cannot starve others.
+- **Visible.** `commercial_settlement_close_overview()` gives counts only: `unsettled`, `missed`, `held`, `gave_up`. Blocked/missed runs are `partial`; sandbox-not-ready or all-failed runs alert (503).
+- **Authority.** New functions are service role only; browser roles have no function or table privilege.
+
+## Seats in a real Stripe period
+
+How a partial first/last day counts is still undecided and is **not** decided here. If at most the included 3 distinct users were billable at any instant of the whole period, no day of it can hold an extra seat however days are cut, so the
+charge is an exact zero (`basis: "within_included_seats"`). Four or more distinct users (including a replacement who overlapped no one) is still `period_not_utc_day_aligned`, and the period does not settle.
+
+## Limitations (fail closed)
+
+1. Not run against real Stripe (runbook section 9). The 50-minute deadline assumes Stripe's default draft period.
+2. **No usage producer is wired** (`recognizeCommercialUsage` has no runtime caller): a period closes with base only until producers exist. No cap warning or pre-work cap hold exists, and an over-cap period does not settle.
+3. A shop with a 4th distinct operator in a period settles nothing for that period until the partial-day rule is decided.
+4. The deadline bounds *creating* the settlement. A line left `pending` because dispatch failed afterwards can still be dispatched late (existing F2 behavior).
+5. A missed period with usage has no automatic path: an owner-requested settlement has no deadline, so using it late can send usage that Stripe no longer bills.
+6. `.env.example` does not list `GRADIA_COMMERCIAL_PERIOD_CLOSE` yet (the session's permissions refuse `.env*` edits).
+7. Found, not changed: F3's `provider_poll` evidence opens the execution gate but is missing from `REVIEWED_EVIDENCE_SOURCES` (`commercial-billing.ts`) and from `commercial_agent_activate`. After a polled recovery the owner DTO says
+   `reconciliation_required` and a new agent activation is blocked until a signed webhook arrives. Fails closed; needs its own reviewed change.

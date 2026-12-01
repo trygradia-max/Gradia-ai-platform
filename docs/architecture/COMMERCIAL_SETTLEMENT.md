@@ -26,6 +26,9 @@ from model text.
 > additionally refuses to send unless the read-only sandbox verification passes. This is a TEST-mode contract; production promotion needs a final reviewed
 > release decision.
 
+> **Update 2026-11-30 (automatic period close, `COMMERCIAL_SANDBOX_ACCEPTANCE.md`).** A default-off system actor may settle a verified, renewal-confirmed period through this same settlement body. The owner path is unchanged.
+> `requested_by` is NULL only for that actor. Seat proration now returns an exact zero for an unaligned period with at most the included distinct users; any other unaligned period still refuses.
+
 ## Founder decisions (2026-11-16, recorded for PR #147)
 
 Received 2026-11-16 (Pacific). These are decisions, not code. **This PR implements none of

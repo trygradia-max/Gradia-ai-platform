@@ -3339,3 +3339,15 @@ files / 3,561 passed / 4 intentional skips; Next 16.4.6 production build; focuse
 real-Postgres quote, builder and execution integration 28/28 after a from-zero disposable reset.
 No general quote-generating playbook, autonomous money action, repair-order product, provider send,
 deploy, shared database, production secret or production-data change.
+
+[AI: claude-code] [DATE: 2026-11-30] [AREA: platform] [STATUS: done]
+Automatic commercial period close (`claude/billing-acceleration`, base `09235a3`; one local commit, not pushed, no PR, no deploy). Audit found that no real Stripe period could ever settle: nothing called
+settlement, and seat proration refused every period that is not UTC-midnight aligned. Migration `20261130190000_commercial_settlement_close.sql` moves the E1 settlement body unchanged into an internal core
+executable by no role, keeps the owner entry point and its live-owner check, and adds one system actor that names no person and may settle only a verified period of that shop whose renewal Stripe already
+reported, after a 10-minute evidence delay and, if usage would be sent, before a 50-minute deadline. Refusals are append-only finite codes; missed and held periods are counted. `settlement_close` is the first leased
+worker task, OFF unless `GRADIA_COMMERCIAL_PERIOD_CLOSE=enabled` (a founder decision). Seats: an unaligned period with at most 3 distinct operators is an exact zero under any day rule; more still refuses (the
+partial-day rule is not decided here). Prices, caps, allowances, highest-value outcome, cents values, identifiers and the dispatch path are unchanged. Existing tests were updated where the worker gained a task, and one
+seat test now uses a fourth operator because three is now a proven zero. Verification: unit 222 files / 3,593 passed / 4 skipped; `tsc`; ESLint 0 errors (3 existing warnings); integration 12 files / 314 passed on the
+disposable stack (new suite 20); upgrade probe PASS with all 6 mutations caught, F1/F2/F3 probes PASS (F3's rolled-back cleanup now tolerates the new lease row). The stack was restored afterwards.
+NOT done: `next build` (command denied), migration from zero and the full integration folder (CI), any real Stripe run, `.env.example` (permission-denied), usage producers, cap hold, owner billing UI, live mode.
+Found, not changed: F3 `provider_poll` evidence is not accepted by the owner DTO or `commercial_agent_activate` (fails closed). Handoff: `docs/handoffs/COMMERCIAL_PERIOD_CLOSE_RESUME.md`.

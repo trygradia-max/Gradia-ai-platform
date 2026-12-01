@@ -10,6 +10,7 @@ import {
   type AdjustmentRuntime,
 } from "@/lib/commercial-billing-operations"
 import { REVIEWED_SETTLEMENT_METER_MAPPING } from "@/lib/commercial-settlement"
+import { closeDueCommercialPeriods, isPeriodCloseEnabled } from "@/lib/commercial-settlement-close"
 import { createSubscriptionPollReader, type SubscriptionPollReader } from "@/lib/commercial-subscription-poll"
 import { runSubscriptionPollSweep } from "@/lib/commercial-subscription-poll-service"
 import { resolveSettlementRuntime, type SettlementRuntime } from "@/lib/commercial-settlement-service"
@@ -22,6 +23,8 @@ import { verifyStripeSandbox } from "@/lib/stripe-sandbox-verifier"
  * The Commercial Billing worker (PR F2, extended in PR F3). Service-only: it is reached by the cron route (bearer CRON_SECRET)
  * and by nothing a browser can call. One bounded, leased sweep per task kind per invocation:
  *
+ *   settlement_close     (default OFF, own flag) closed, verified, renewal-confirmed periods -> one immutable settlement each,
+ *                        as the system actor; sends nothing. Runs first so dispatch can deliver in the same invocation
  *   settlement_dispatch  pending / in-flight settlement lines -> the SAME claim/record functions as settlement
  *   delivery_reconcile   `unknown` lines -> append-only provider evidence (NEVER resends)
  *   adjustment_apply     human-APPROVED adjustments (either sign) -> one pending invoice item each
@@ -38,24 +41,29 @@ import { verifyStripeSandbox } from "@/lib/stripe-sandbox-verifier"
  *   4. every sweep is bounded (item count and wall-clock budget) and stops BETWEEN items, never mid-call;
  *   5. every number sent comes from an immutable database row; tenant, period, customer and event never come from
  *      the request, the environment or a model. Reports carry counts and finite codes only: no ids, no payloads.
- * Nothing here creates a settlement, adjustment, review, refund, credit, cancellation or subscription state.
+ * Only `settlement_close` creates a settlement. Nothing here creates an adjustment, review, refund, credit, cancellation or
+ * subscription state.
  */
 
-export type WorkerKind = "settlement_dispatch" | "delivery_reconcile" | "adjustment_apply" | "subscription_poll"
-export const WORKER_KINDS: readonly WorkerKind[] = ["settlement_dispatch", "delivery_reconcile", "adjustment_apply", "subscription_poll"]
+export type WorkerKind = "settlement_close" | "settlement_dispatch" | "delivery_reconcile" | "adjustment_apply" | "subscription_poll"
+export const WORKER_KINDS: readonly WorkerKind[] = ["settlement_close", "settlement_dispatch", "delivery_reconcile", "adjustment_apply", "subscription_poll"]
 
 export const WORKER_ENABLE_FLAG = "GRADIA_COMMERCIAL_BILLING_WORKER"
 
 export const WORKER_LIMITS: Readonly<{
+  maxCloses: number
   maxSettlements: number
   maxReconciliations: number
   maxAdjustments: number
   maxPolls: number
   budgetMs: number
+  closeBudgetMs: number
   pollBudgetMs: number
   runBudgetMs: number
   leaseTtlSeconds: number
 }> = {
+  /** Periods closed per invocation (database work only, no provider mutation). */
+  maxCloses: 10,
   /** Settlements swept per invocation (each carries up to six lines). */
   maxSettlements: 10,
   maxReconciliations: 25,
@@ -64,6 +72,8 @@ export const WORKER_LIMITS: Readonly<{
   maxPolls: 10,
   /** No new item starts after this much wall clock; an in-flight item may finish (<= 6 x 15 s). */
   budgetMs: 120_000,
+  /** Closing is database work and must leave time for the delivery that follows it. */
+  closeBudgetMs: 45_000,
   /** The poll is a bounded read-only tail: it gets a shorter budget so the four tasks fit one invocation. */
   pollBudgetMs: 60_000,
   /** No task starts new work after this much wall clock for the whole invocation (route `maxDuration` is 300 s). */
@@ -155,7 +165,9 @@ export type WorkerDeps = {
    * error: older callers and tests); `null` = configured but unavailable (a misconfiguration, like the other runtimes).
    */
   subscriptionPollReader?: SubscriptionPollReader | null
-  /** True only when the read-only sandbox verification passes. Called once, only when dispatch has work. */
+  /** Automatic period close. Absent or false = not configured (skipped quietly): nothing is settled by the system actor. */
+  settlementClose?: boolean
+  /** True only when the read-only sandbox verification passes. Called at most once per run, only when there is usage to send. */
   sandboxReady: () => Promise<boolean>
   /** Operator/test scoping to one workspace. Omitted in production: the sweep is tenant-blind and each item is shop-bound. */
   shopId?: string
@@ -172,6 +184,7 @@ export function resolveWorkerDeps(env: Record<string, string | undefined> = proc
   return {
     settlementRuntime: resolveSettlementRuntime(env),
     adjustmentRuntime: resolveAdjustmentRuntime(env),
+    settlementClose: isPeriodCloseEnabled(env),
     evidenceReader: createRuntimeEvidenceReader(env),
     subscriptionPollReader: createRuntimePollReader(env),
     sandboxReady: async () => {
@@ -187,9 +200,15 @@ export async function runCommercialBillingWorker(service: SupabaseClient, deps: 
   const tasks: TaskReport[] = []
   let ok = true
   const runDeadline = now() + limits.runBudgetMs
+  // One verification per run, shared by close and dispatch (a failed read is not retried within the run either).
+  let sandbox: Promise<boolean> | null = null
+  const sandboxReady = () => (sandbox ??= deps.sandboxReady())
 
   for (const worker of WORKER_KINDS) {
-    if (worker === "subscription_poll" && deps.subscriptionPollReader === undefined) {
+    if (
+      (worker === "subscription_poll" && deps.subscriptionPollReader === undefined) ||
+      (worker === "settlement_close" && deps.settlementClose !== true)
+    ) {
       tasks.push({ worker, status: "skipped", reason: "not_configured" })
       continue
     }
@@ -201,7 +220,9 @@ export async function runCommercialBillingWorker(service: SupabaseClient, deps: 
       continue
     }
     const { lease } = taken
-    const deadline = Math.min(now() + (worker === "subscription_poll" ? limits.pollBudgetMs : limits.budgetMs), runDeadline)
+    const budget =
+      worker === "subscription_poll" ? limits.pollBudgetMs : worker === "settlement_close" ? limits.closeBudgetMs : limits.budgetMs
+    const deadline = Math.min(now() + budget, runDeadline)
     let stopped = false
     // Before every item: still within budget AND the lease is still ours (renewal also extends it).
     const gate = async () => {
@@ -214,13 +235,37 @@ export async function runCommercialBillingWorker(service: SupabaseClient, deps: 
     let outcome: LeaseOutcome = "completed"
     let counts: Record<string, number> = {}
     try {
-      if (worker === "settlement_dispatch") {
+      if (worker === "settlement_close") {
+        const result = await closeDueCommercialPeriods(service, deps.settlementRuntime, {
+          limit: limits.maxCloses,
+          shopId: deps.shopId,
+          gate,
+          preflight: sandboxReady,
+        })
+        if (!result.ok) {
+          if (result.reason === "runtime_unavailable") {
+            await lease.release("worker_misconfigured")
+            tasks.push({ worker, status: "skipped", reason: "runtime_unavailable" })
+            ok = false
+            continue
+          }
+          outcome = "failed"
+        } else {
+          const { stoppedEarly, ...rest } = result.report
+          // Absent overview counts mean unknown, never zero.
+          counts = { ...rest, ...(result.overview ?? {}) }
+          if (stoppedEarly) stopped = true
+          if (rest.notReady > 0) outcome = "sandbox_not_ready"
+          else if (rest.failed > 0 && rest.closed + rest.alreadySettled === 0) outcome = "failed"
+          else if (rest.failed + rest.blocked + rest.refused + rest.recordFailed > 0 || !result.overview || result.overview.missed > 0) outcome = "partial"
+        }
+      } else if (worker === "settlement_dispatch") {
         const result = await dispatchPendingSettlementDeliveries(service, deps.settlementRuntime, {
           limit: limits.maxSettlements * 6,
           maxSettlements: limits.maxSettlements,
           shopId: deps.shopId,
           gate,
-          preflight: deps.sandboxReady,
+          preflight: sandboxReady,
         })
         if (!result.ok) {
           if (result.reason === "runtime_unavailable") {
