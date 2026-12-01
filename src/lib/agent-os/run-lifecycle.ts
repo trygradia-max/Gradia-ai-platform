@@ -279,6 +279,7 @@ export type ResumeClaim =
       agentId: string
       definitionSnapshot: unknown
       definitionRevision: number
+      policyRevision: number | null
       waitKind: string
       waitResolution: string
       waitRef: { kind: string; id: string | null }
@@ -299,6 +300,7 @@ export async function claimResumableRun(db: Db, input: { workerId: string; lease
       agentId: d.agent_id as string,
       definitionSnapshot: d.definition_snapshot,
       definitionRevision: d.definition_revision as number,
+      policyRevision: Number.isInteger(d.policy_revision) ? d.policy_revision as number : null,
       waitKind: str(d.wait_kind) ?? "restart_recovery",
       waitResolution: str(d.wait_resolution) ?? "resumed",
       waitRef: { kind: str(d.wait_ref_kind) ?? "none", id: str(d.wait_ref_id) },

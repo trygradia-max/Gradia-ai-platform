@@ -81,14 +81,14 @@ export function LifecyclePill({ lifecycle }: { lifecycle: AgentSummaryDto["lifec
   )
 }
 
-/** Shown wherever activation could be mistaken for a live, revision-bound runtime. */
+/** Shown wherever activation could be mistaken for broad, free-form autonomy. */
 export function RuntimeLimitationNote({ className }: { className?: string }) {
   return (
     <div className={cn("flex items-start gap-2 rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground", className)} role="note">
       <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
       <p>
-        Saved definitions are Gradia&apos;s source of truth for what an agent may do, but agent runs are not bound to a revision yet, and
-        activation stays unavailable until testing and billing are connected. Nothing here sends, books or changes a record.
+        Activated definitions bind every run to the exact tested revision, policy and reviewed memory. Only explicitly supported,
+        reviewed playbooks can execute; the first pilot playbook creates approval drafts only and never sends, books or changes a record.
       </p>
     </div>
   )

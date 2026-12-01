@@ -1,8 +1,9 @@
 # Governed agent run lifecycle (PR C)
 
-_2026-11-19. Migration `20261120103700_agent_run_step_lifecycle.sql`. Backend and internal only.
-No deployment, provider call, model call, shared database, billing change or production data. The
-governed executor stays **OFF** (`GOVERNED_EXECUTOR_ENABLED = false`)._
+_2026-11-19. Migration `20261120103700_agent_run_step_lifecycle.sql`. Updated 2026-11-30 with the
+first finite playbook adapter. No deployment, provider call, model call, shared database, billing
+change or production data. Broad/free-form governed execution stays **OFF**; the single reviewed
+playbook requires `GRADIA_GOVERNED_MISSED_LEAD_V1=true`._
 
 This completes the durable execution lifecycle for governed (versioned-definition) agent runs by
 **extending the merged scheduled-run claim**, not by adding a second executor. A run is still claimed
@@ -218,17 +219,19 @@ Run on a disposable local stack only (no shared or production database):
 
 ## Limitations (deliberate and explicit)
 
-1. **The governed executor is still off.** `runPlaybook` is proven only with fake effects. No playbook
-   registry, no provider adapter and no production effect uses this lifecycle yet. Enabling it needs its own
-   reviewed change and live-provider decisions.
+1. **Broad governed execution is still off.** A finite registry now accepts only
+   `missed-lead-follow-up-v1`. It resolves guarded lead candidates and uses `runPlaybook` to stage a
+   deterministic `send_sms` pending action for human review. It calls no model and no messaging provider,
+   and the server feature flag defaults off. Definitions without that exact id remain configuration-only.
 2. **The write-ahead guarantee is a protocol obligation.** The database enforces ordering inside its own
    functions, but it cannot stop code that performs an effect without calling `StepScope.command`. A governed
    run's recovery assumes every effect went through the ledger. Do not add effects outside it.
 3. **Application-evaluated checks are evidence, not proof.** The database verifies binding, grants, budget,
    approval status and payload hash itself. Policy, consent, readiness and safety are evaluated by trusted
    server code and stored; the database requires them present and passing but cannot re-derive them.
-   `safetyVerified` has no trusted classifier yet, so the production policy resolver blocks every
-   consequential effect until one supplies it.
+   The first playbook supplies `safetyVerified` only for fixed application-owned copy with bounded shop/name
+   substitution and explicit STOP language. Model-authored content still has no trusted classifier and cannot
+   use this assertion.
 4. **A window remains between the gate and the provider call.** A pause, revoked consent or policy change can
    commit after admission; the effect then proceeds. Effects stay approval-first and downstream executors keep
    their own checks. Kill reaches the worker through the lease; it cannot reach into a provider.
@@ -238,7 +241,7 @@ Run on a disposable local stack only (no shared or production database):
 7. **Limits are per lease, not cumulative.** `maximumRuntimeSeconds` restarts at each resume so a run waiting
    days for approval is possible. Step and credit limits are cumulative per run; daily and concurrent limits
    are per agent (a waiting run does not count as concurrent; the resume claim enforces the ceiling).
-8. **Escalation is recorded, not delivered.** No notification, no queue entry, no operator screen for waits,
+8. **Escalation is recorded, not delivered.** No notification and no operator screen for waits,
    control requests or reconciliation. Those are PR F/G work; the functions are the contract.
 9. **Reconciliation evidence is a bounded written note** by an owner or manager. Gradia does not verify it
    against the provider.
@@ -250,6 +253,8 @@ Run on a disposable local stack only (no shared or production database):
     evidenced by applying it to disposable stacks already built from zero (127 and 122 migrations) plus the
     probe above. Re-check the ledger order if another migration lands first.
 13. **Dedupe keys are per agent**, not per workspace, and free on `failed_before_effect` and `cancelled`.
+14. **The pilot playbook only stages approvals.** Actual SMS send remains the existing approval executor and
+    independently rechecks consent, quiet hours, suppression and provider readiness.
 
 ## Next dependency
 
