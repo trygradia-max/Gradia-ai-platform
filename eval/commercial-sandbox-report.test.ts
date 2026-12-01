@@ -56,6 +56,13 @@ describe("sandbox acceptance report", () => {
     expect(r.contract.productionPromotion).toBe("requires_final_reviewed_release_decision")
   })
 
+  it("says plainly whether automatic period close is off, and never claims a real close was proven", () => {
+    expect(formatSandboxReport(buildSandboxReport({ env: GOOD, verification: "skipped" }))).toContain("Automatic period close is OFF")
+    const on = formatSandboxReport(buildSandboxReport({ env: { ...GOOD, GRADIA_COMMERCIAL_PERIOD_CLOSE: "enabled" }, verification: "skipped" }))
+    expect(on).toContain("Automatic period close is ENABLED")
+    expect(on).toContain("does not prove that a real period closed")
+  })
+
   it("is READY only when the contract, exact items, webhook rule, worker, sandbox AND real evidence + attestation all hold", async () => {
     const verification = await checked(FakeStripeSandbox.provisioned(1))
     const evidence = await realEvidence()

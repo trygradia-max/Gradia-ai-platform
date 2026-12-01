@@ -125,7 +125,8 @@ type EvidenceRead =
       documentDigest: string
     }
 
-async function readAndBuild(client: SupabaseClient, w: Window): Promise<EvidenceRead> {
+/** Shared by the owner path and the automatic period close, so neither can settle from different evidence or pricing. */
+export async function readAndBuild(client: SupabaseClient, w: Window): Promise<EvidenceRead> {
   const windowIssues = validateSettlementWindow(w.windowStart, w.windowEnd, Date.now())
   const structural = windowIssues.filter(
     (issue): issue is Exclude<WindowIssue, "window_not_closed"> => issue !== "window_not_closed"
@@ -159,7 +160,7 @@ async function readAndBuild(client: SupabaseClient, w: Window): Promise<Evidence
   return { ok: true, evidence, document: built.document, documentDigest: built.digest }
 }
 
-function planDelivery(shopId: string, document: SettlementDocument, mapping: MeterMapping): SettlementPreviewDelivery {
+export function planDelivery(shopId: string, document: SettlementDocument, mapping: MeterMapping): SettlementPreviewDelivery {
   const validated = validateMeterMapping(mapping)
   if (!validated.ok) return { state: "blocked", reason: validated.reason }
   const plan = buildDeliveryPlan({ shopId, document, mapping: validated.mapping })

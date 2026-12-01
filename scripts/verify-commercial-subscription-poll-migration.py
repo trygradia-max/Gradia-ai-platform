@@ -120,7 +120,7 @@ DROP TABLE public.commercial_subscription_poll_schedule;
 DROP FUNCTION public.commercial_subscription_poll_schedule_guard();
 
 ALTER TABLE public.commercial_worker_leases DISABLE TRIGGER commercial_worker_leases_guard;
-DELETE FROM public.commercial_worker_leases WHERE worker = 'subscription_poll';
+DELETE FROM public.commercial_worker_leases WHERE worker IN ('subscription_poll', 'settlement_close'); -- settlement_close: added later, removed only inside this rolled-back transaction
 ALTER TABLE public.commercial_worker_leases ENABLE TRIGGER commercial_worker_leases_guard;
 ALTER TABLE public.commercial_worker_leases DROP CONSTRAINT commercial_worker_leases_worker_check;
 ALTER TABLE public.commercial_worker_leases ADD CONSTRAINT commercial_worker_leases_worker_check

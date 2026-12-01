@@ -13,6 +13,10 @@
  *  - per day, extra seats = max(distinct billable users - included seats, 0);
  *  - the period charge is (sum of extra seat-days) x extra-seat price / days in
  *    the period, rounded ONCE half-up to the nearest cent.
+ *  - how a PARTIAL first or last day counts is not decided, so a period that is not UTC-midnight aligned (every real Stripe
+ *    period) is computed ONLY when the answer cannot depend on that rule: if no more than the included number of distinct users
+ *    were billable at any instant of the whole period, no day of it, however days are cut, can hold an extra seat. That is an
+ *    exact zero (`basis: "within_included_seats"`). Otherwise it stays unavailable.
  *
  * It never reconstructs history. If any part of the period is not covered by
  * recorded evidence — or the period is not yet closed — the result is
@@ -61,9 +65,14 @@ export type SeatProrationUnavailableCode =
 export type SeatProration =
   | {
       state: "computed"
+      /**
+       * `utc_days`: counted per UTC calendar day. `within_included_seats`: an unaligned period proven to hold no extra seat under
+       * any day rule (exact zero; there is no per-day evidence and `daysInPeriod` is null because days are not defined).
+       */
+      basis: "utc_days" | "within_included_seats"
       periodStart: string
       periodEnd: string
-      daysInPeriod: number
+      daysInPeriod: number | null
       includedSeats: number
       extraSeatCents: number
       /** Sum over days of max(distinct billable users - included, 0). */
@@ -119,7 +128,7 @@ const REASONS: Record<SeatProrationUnavailableCode, string> = {
   malformed_membership_evidence: "Membership billing evidence was malformed and was not used.",
   invalid_period: "The billing period is not a valid UTC window.",
   period_not_utc_day_aligned:
-    "Seat proration is calendar-day based; the billing period must start and end at UTC midnight.",
+    "More users than the included seats were billable in a period that does not start and end at UTC midnight; how a partial day counts is not decided.",
   no_coverage: "No explicit membership coverage has been recorded for this shop.",
   coverage_gap:
     "Part of the period is before recorded membership coverage; history is never reconstructed from current state.",
@@ -146,11 +155,9 @@ export function computeSeatProration(input: SeatProrationInput): SeatProration {
     return unavailable("invalid_period")
   }
   const dayMicros = BigInt(DAY_MS) * BigInt(1000)
-  if (startMicros % dayMicros !== BigInt(0) || endMicros % dayMicros !== BigInt(0)) {
-    return unavailable("period_not_utc_day_aligned")
-  }
+  const aligned = startMicros % dayMicros === BigInt(0) && endMicros % dayMicros === BigInt(0)
+  if (endMicros - startMicros > BigInt(MAX_PERIOD_DAYS) * dayMicros) return unavailable("invalid_period")
   const daysInPeriod = Number((endMicros - startMicros) / dayMicros)
-  if (daysInPeriod > MAX_PERIOD_DAYS) return unavailable("invalid_period")
   if (
     !Number.isInteger(input.includedSeats) ||
     input.includedSeats < 0 ||
@@ -205,24 +212,20 @@ export function computeSeatProration(input: SeatProrationInput): SeatProration {
   const order = (a: Parsed, b: Parsed) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.seq - b.seq)
   for (const list of byUser.values()) list.sort(order)
 
-  // --- one seat-day per distinct user active at any instant of the day -------
-  const days: { date: string; billableUsers: number; extraSeats: number }[] = []
-  let extraSeatDays = 0
-  for (let index = 0; index < daysInPeriod; index += 1) {
-    const dayStart = startMicros + BigInt(index) * dayMicros
-    const dayEnd = dayStart + dayMicros
+  // Distinct users billable at ANY instant of the half-open span [from, to).
+  const billableUsersIn = (from: bigint, to: bigint) => {
     let billableUsers = 0
     for (const list of byUser.values()) {
       let state = false // no recorded event yet means not a member
       let active = false
       for (let cursor = 0; cursor < list.length; cursor += 1) {
         const event = list[cursor]
-        if (event.at <= dayStart) {
+        if (event.at <= from) {
           state = event.billable
           continue
         }
-        if (event.at >= dayEnd) break
-        // An instant inside the day: the state in force from there is the LAST event at
+        if (event.at >= to) break
+        // An instant inside the span: the state in force from there is the LAST event at
         // that same instant (a later-recorded event at the same instant wins).
         const next = list[cursor + 1]
         if (next && next.at === event.at) continue
@@ -230,6 +233,37 @@ export function computeSeatProration(input: SeatProrationInput): SeatProration {
       }
       if (state || active) billableUsers += 1
     }
+    return billableUsers
+  }
+  const evidenceEventIds = used.sort(order).map((event) => event.id)
+
+  if (!aligned) {
+    // Every possible day is a part of the period, so no day can hold more distinct users than the whole period does.
+    if (billableUsersIn(startMicros, endMicros) > input.includedSeats) return unavailable("period_not_utc_day_aligned")
+    return {
+      state: "computed",
+      basis: "within_included_seats",
+      periodStart: isoOf(startMicros),
+      periodEnd: isoOf(endMicros),
+      daysInPeriod: null,
+      includedSeats: input.includedSeats,
+      extraSeatCents: input.extraSeatCents,
+      extraSeatDays: 0,
+      numerator: 0,
+      denominator: 1,
+      roundedCents: 0,
+      coveredFrom: isoOf(coveredFrom),
+      days: [],
+      evidenceEventIds,
+    }
+  }
+
+  // --- one seat-day per distinct user active at any instant of the day -------
+  const days: { date: string; billableUsers: number; extraSeats: number }[] = []
+  let extraSeatDays = 0
+  for (let index = 0; index < daysInPeriod; index += 1) {
+    const dayStart = startMicros + BigInt(index) * dayMicros
+    const billableUsers = billableUsersIn(dayStart, dayStart + dayMicros)
     const extraSeats = Math.max(billableUsers - input.includedSeats, 0)
     extraSeatDays += extraSeats
     days.push({ date: isoOf(dayStart).slice(0, 10), billableUsers, extraSeats })
@@ -241,6 +275,7 @@ export function computeSeatProration(input: SeatProrationInput): SeatProration {
   const roundedCents = Math.floor((2 * numerator + denominator) / (2 * denominator))
   return {
     state: "computed",
+    basis: "utc_days",
     periodStart: isoOf(startMicros),
     periodEnd: isoOf(endMicros),
     daysInPeriod,
@@ -252,6 +287,6 @@ export function computeSeatProration(input: SeatProrationInput): SeatProration {
     roundedCents,
     coveredFrom: isoOf(coveredFrom),
     days,
-    evidenceEventIds: used.sort(order).map((event) => event.id),
+    evidenceEventIds,
   }
 }

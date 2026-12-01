@@ -148,7 +148,7 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("commercial billing worker + lease (P
         // `generation = 0 WHERE generation > 0` can legitimately match nothing; every other statement must be refused.
         if (!stmt.includes("generation = 0")) expect(r.ok, stmt).toBe(false)
       }
-      expect((await db.from("commercial_worker_leases").select("worker")).data).toHaveLength(4) // three F2 workers + subscription_poll (F3)
+      expect((await db.from("commercial_worker_leases").select("worker")).data).toHaveLength(5) // three F2 workers + subscription_poll (F3) + settlement_close
     })
 
     it("acquireWorkerLease reports a held lease and hands a working Lease to the holder", async () => {
@@ -193,7 +193,7 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("commercial billing worker + lease (P
       const held = await acquireWorkerLease(db, "settlement_dispatch", 120)
       expect(held.ok).toBe(true)
       const report = await runCommercialBillingWorker(db, depsFor(fake, f.shop.shopId))
-      expect(report.tasks[0]).toEqual({ worker: "settlement_dispatch", status: "skipped", reason: "lease_held" })
+      expect(report.tasks[1]).toEqual({ worker: "settlement_dispatch", status: "skipped", reason: "lease_held" })
       expect(fake.events.size).toBe(0)
       expect((await lines(f.shop.shopId, settlementId)).filter((l) => l.delivery_status === "pending").length).toBeGreaterThan(0)
       // The foreign lease is untouched by the worker's own release calls.
@@ -207,7 +207,7 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("commercial billing worker + lease (P
       const { f, settlementId } = await settledPending(fake)
       const report = await runCommercialBillingWorker(db, depsFor(fake, f.shop.shopId, { sandboxReady: async () => false }))
       expect(report.ok).toBe(false)
-      expect(report.tasks[0]).toMatchObject({ worker: "settlement_dispatch", outcome: "sandbox_not_ready" })
+      expect(report.tasks[1]).toMatchObject({ worker: "settlement_dispatch", outcome: "sandbox_not_ready" })
       expect(fake.events.size).toBe(0)
       expect((await lines(f.shop.shopId, settlementId)).every((l) => l.delivery_status === "pending" || l.delivery_status === "not_required")).toBe(true)
       expect((await leaseRow("settlement_dispatch")).last_outcome).toBe("sandbox_not_ready")

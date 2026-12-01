@@ -188,6 +188,13 @@ describe("seat proration in the period preview", () => {
     expect(result.subscription.seatProration).toMatchObject({ code: "period_not_utc_day_aligned" })
   })
 
+  it("a non-midnight window within the included seats has an exact zero seat charge and an available total", () => {
+    const result = preview([outcome("qualified_lead", "wf")], { membership: covered(team(0)), windowStart: "2026-11-01T06:00:00Z" })
+    if (result.state !== "ok") throw new Error("expected ok")
+    expect(result.subscription.seatProration).toMatchObject({ state: "computed", basis: "within_included_seats", roundedCents: 0 })
+    expect(result.subscription.invoiceTotal).toEqual({ state: "available", baseCents: 19_900, seatCents: 0, usageCents: 500, totalCents: 20_400 })
+  })
+
   it("an open period (not yet closed at as-of) keeps usage and withholds seats", () => {
     const result = preview([], { membership: covered(team(1)), asOf: "2026-11-20T00:00:00Z" })
     if (result.state !== "ok") throw new Error("expected ok")

@@ -75,7 +75,7 @@ READY needs everything: the contract, exact items, webhook rule, worker configur
   every 10 minutes in `vercel.json` (no effect while crons/deployments stay disabled). A 503 means misconfigured or the sandbox did not verify (nothing was sent); a 200 with a `lease_held`
   task means an overlapping run was skipped (normal).
 - Order per run: dispatch pending deliveries → reconcile `unknown` deliveries (evidence only) → apply human-approved adjustments → (F3) poll due subscriptions (GET only). It never resends an `unknown` or `rejected` line, never
-  applies an unreviewed adjustment, and never settles a period (settlement trigger is a founder decision). Usage must reach Stripe before the renewal invoice finalizes (~1 h after the boundary).
+  applies an unreviewed adjustment, and settles a period only through section 9 (off by default). Usage must reach Stripe before the renewal invoice finalizes (~1 h after the boundary).
 - Operator view of leases: `commercial_worker_lease_read()` (service role) shows held / generation / last outcome; the token is never returned.
 
 ## 7. Subscription polling (PR F3): the Stripe evidence that is STILL REQUIRED
@@ -109,7 +109,22 @@ Operator view (service role only): `select public.commercial_subscription_poll_o
 npm test                                  # unit (no network)
 npm run test:int                          # needs the disposable stack; see the resume handoffs for the env
 python3 scripts/verify-commercial-worker-lease-migration.py
+python3 scripts/verify-commercial-settlement-close-migration.py   # PASS; each --mutate <name> must FAIL
 python3 scripts/verify-commercial-sandbox-acceptance-migration.py
 python3 scripts/verify-commercial-subscription-poll-migration.py            # PASS
 python3 scripts/verify-commercial-subscription-poll-migration.py --mutate sticky   # must report EXPECTED FAIL
 ```
+
+## 9. Automatic period close (Stripe evidence STILL REQUIRED; nothing below has been run)
+
+TEST sandbox and a disposable database only. The close uses the DATABASE clock while a test clock uses simulated time, so line them up:
+
+1. Set `GRADIA_COMMERCIAL_PERIOD_CLOSE=enabled` next to the worker flag (a founder decision; leave it unset everywhere else).
+2. Start a test clock about one month before real now, so the first period ends about 5 real minutes from now. Subscribe a sandbox shop (3 or fewer operators for the whole period). The shop's membership coverage must predate the
+   period; a shop created today has a coverage gap and is correctly blocked (backdate it only in a disposable database).
+3. Record at least one billable outcome inside the period. When the period has ended in real time, advance the clock to about 10 simulated minutes past the boundary (not 1 h: the invoice must still be a draft). Confirm the renewal webhook recorded the next period.
+4. Between +10 and +50 real minutes run the cron twice. Expect `settlement_close closed=1`, then `settlement_dispatch delivered>0`; the second run closes and sends nothing.
+5. Advance the clock 2 h. The renewal invoice must equal the settled total (next base + this period's usage). Record whether it does; that is the evidence this feature needs.
+6. Repeat with the cron stopped until past +50 min: expect `close_deadline_passed`, `missed=1`, nothing sent. Repeat with a cancellation instead of a renewal: expect `held=1`, nothing settled.
+
+Operator view (service role): `select public.commercial_settlement_close_overview();` (counts only). `missed > 0` means usage for a closed period was not sent: a human decides what to do; do not settle it late without checking the invoice.

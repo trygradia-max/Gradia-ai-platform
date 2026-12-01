@@ -90,6 +90,9 @@ function memoryService(opts: { held?: Partial<Record<string, boolean>>; renewOk?
       case "commercial_worker_lease_release":
         leases.delete(String(args.p_worker))
         return { data: { released: true }, error: null }
+      case "commercial_settlement_close_overview":
+        return { data: { unsettled: 0, missed: 0, held: 0, gave_up: 0 }, error: null }
+      case "commercial_settlement_close_due":
       case "commercial_settlement_delivery_pending":
       case "commercial_settlement_delivery_unresolved":
       case "commercial_adjustment_application_pending":
@@ -111,6 +114,7 @@ const deps = (over: Partial<WorkerDeps> = {}): WorkerDeps => ({
   adjustmentRuntime: { ok: true, provider: { createPendingInvoiceItem: vi.fn() } },
   evidenceReader: { readObservedTotal: vi.fn() },
   subscriptionPollReader: { listCustomerSubscriptions: vi.fn(), retrieveCheckoutSession: vi.fn() },
+  settlementClose: true,
   sandboxReady: vi.fn(async () => true),
   ...over,
 })
@@ -122,8 +126,8 @@ describe("the worker run", () => {
     expect(report.ok).toBe(true)
     expect(report.tasks.map((t) => t.worker)).toEqual([...WORKER_KINDS])
     expect(report.tasks.every((t) => t.status === "ran" && t.outcome === "completed")).toBe(true)
-    expect(calls.filter((c) => c === "commercial_worker_lease_acquire")).toHaveLength(4)
-    expect(calls.filter((c) => c === "commercial_worker_lease_release")).toHaveLength(4)
+    expect(calls.filter((c) => c === "commercial_worker_lease_acquire")).toHaveLength(5)
+    expect(calls.filter((c) => c === "commercial_worker_lease_release")).toHaveLength(5)
     expect(leases.size).toBe(0) // every lease handed back
     // An empty worklist never calls the sandbox (no needless provider reads).
     const d = deps()
@@ -134,8 +138,8 @@ describe("the worker run", () => {
   it("a held lease skips only that task (an overlapping invocation does no duplicate work)", async () => {
     const { service, calls } = memoryService({ held: { settlement_dispatch: true } })
     const report = await runCommercialBillingWorker(service, deps())
-    expect(report.tasks[0]).toEqual({ worker: "settlement_dispatch", status: "skipped", reason: "lease_held" })
-    expect(report.tasks[1]).toMatchObject({ worker: "delivery_reconcile", status: "ran" })
+    expect(report.tasks[1]).toEqual({ worker: "settlement_dispatch", status: "skipped", reason: "lease_held" })
+    expect(report.tasks[2]).toMatchObject({ worker: "delivery_reconcile", status: "ran" })
     expect(calls).not.toContain("commercial_settlement_delivery_pending")
     expect(report.ok).toBe(true) // overlap is normal, not an alert
   })
@@ -169,7 +173,7 @@ describe("the worker run", () => {
     const from = () => ({ select: () => ({ eq: () => ({ eq: () => ({ order: async () => lineRows }) }) }) })
     const stopping = { rpc: wrapped, from } as unknown as SupabaseClient
     const report = await runCommercialBillingWorker(stopping, deps())
-    const dispatch = report.tasks[0]
+    const dispatch = report.tasks[1]
     expect(dispatch).toMatchObject({ worker: "settlement_dispatch", status: "ran", stoppedEarly: true })
     // Exactly one settlement was attempted (one line claim); the second gate call found the lease lost and stopped.
     expect(wrapped.mock.calls.filter(([n]) => n === "commercial_settlement_delivery_claim")).toHaveLength(1)
@@ -188,7 +192,7 @@ describe("the worker run", () => {
     const d = deps({ sandboxReady: vi.fn(async () => false) })
     const report = await runCommercialBillingWorker({ rpc: wrapped } as unknown as SupabaseClient, d)
     expect(report.ok).toBe(false)
-    expect(report.tasks[0]).toMatchObject({ worker: "settlement_dispatch", status: "ran", outcome: "sandbox_not_ready" })
+    expect(report.tasks[1]).toMatchObject({ worker: "settlement_dispatch", status: "ran", outcome: "sandbox_not_ready" })
     expect(d.sandboxReady).toHaveBeenCalledTimes(1)
     expect(wrapped.mock.calls.map(([n]) => n)).not.toContain("commercial_settlement_delivery_claim")
     expect((d.settlementRuntime as unknown as { provider: { submitMeterEvent: ReturnType<typeof vi.fn> } }).provider.submitMeterEvent).not.toHaveBeenCalled()
@@ -293,7 +297,7 @@ describe("the worker run", () => {
     const report = await runCommercialBillingWorker({ rpc: wrapped } as unknown as SupabaseClient, deps())
     expect(report.ok).toBe(false)
     expect(JSON.stringify(report)).not.toContain("SECRET")
-    expect(report.tasks[2]).toMatchObject({ worker: "adjustment_apply", outcome: "failed" })
+    expect(report.tasks[3]).toMatchObject({ worker: "adjustment_apply", outcome: "failed" })
     expect(base.leases.size).toBe(0)
   })
 })
