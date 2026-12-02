@@ -50,6 +50,14 @@ describe("investor demo kit", () => {
     // Both proposals carry a decision-log row, labelled as seeded.
     expect(seed).toMatch(/pending_action_id: pendingLead\.id, source: "demo"/)
     expect(seed).toMatch(/pending_action_id: pendingQuote\.id, source: "demo"/)
+    // The quote names the lead proposal it belongs to (its real causal reference), so the
+    // approved draft links to the saved lead. The lead is staged first so its id exists.
+    expect(quote).toContain("lead_action_id: pendingLead.id")
+    expect(quote).not.toMatch(/lead_id:/)
+    expect(seed.indexOf("const pendingLead = must(")).toBeLessThan(seed.indexOf("const pendingQuote = must("))
+    // The queue still reads lead, then quote (newest first).
+    expect(lead).toContain("created_at: minutesAgo(120)")
+    expect(quote).toContain("created_at: minutesAgo(121)")
     // Her message is the evidence behind the lead.
     expect(seed).toContain("What would ceramic coating cost?")
   })

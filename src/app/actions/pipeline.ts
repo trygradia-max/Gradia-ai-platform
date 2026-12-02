@@ -15,7 +15,7 @@ import { quotePath } from "@/lib/quotes"
 import { requireShop, requireUser } from "@/lib/shop"
 import { createClient } from "@/lib/supabase/server"
 import { describeVehicle, vehiclesByCustomerIds } from "@/lib/vehicles"
-import type { CrmStage, InteractionRow, QuoteRow } from "@/lib/types/database"
+import type { CrmStage, InteractionRow, QuoteRow, QuoteStatus } from "@/lib/types/database"
 
 /** Pipeline actions (CRM C2). Owner drag/tap = stage change with history. */
 
@@ -118,7 +118,7 @@ export type LeadDetail = {
   email: string | null
   customerId: string | null
   vehicle: string | null
-  quote: { id: string; totalCents: number; status: string; publicPath: string | null } | null
+  quote: { id: string; totalCents: number; status: QuoteStatus; publicPath: string | null } | null
   nextActionAt: string | null
   timeline: { id: string; channel: string; role: string; content: string; occurred_at: string }[]
 }
@@ -164,6 +164,7 @@ export async function getLeadDetail(leadId: string): Promise<LeadDetail | null> 
     const { data: q } = await supabase
       .from("quotes")
       .select("id, total_cents, status, public_token")
+      .eq("shop_id", shop.id)
       .eq("id", quoteId)
       .maybeSingle()
     const row = q as Pick<QuoteRow, "id" | "total_cents" | "status" | "public_token"> | null

@@ -73,8 +73,28 @@ Listed in the work log entry for this commit.
 ## Residual risks
 
 - **Shop time zone.** New shops default to `America/New_York` and owners cannot change it. Home uses the shop's zone and Calendar the viewer's, so the same job showed 4:30 PM on Home and 1:30 PM on Calendar for a Pacific viewer. The seed's `--timezone` aligns a demo shop; real shops still need an owner setting.
-- **Quote not linked to the lead.** A draft quote created by approval is not linked to the lead, so the pipeline card still offers "Quote this". The draft shows on the record and in Quotes.
+- ~~**Quote not linked to the lead.**~~ Resolved on 2026-12-02 (`claude/quote-lead-continuity`, see the update below). Drafts from voice and Call Copilot proposals are still not linked: those paths do not name a lead yet.
 - **Price preview can change.** The preview and the draft can differ if the menu or the vehicle's size changes between reading and approving. The card says so.
 - **Outside script on Settings.** `/settings` and `/control-center` try to load an outside payments script.
 - **Hydration warning.** Onboarding logs a hydration warning with reduced motion on.
 - **Animation flag.** Axe flags contrast on a card while it fades out.
+
+## Update, 2026-12-02: the draft quote is linked to Ada's lead
+
+Branch `claude/quote-lead-continuity`, base `f0bc492`. Same method as above: production build in the sandbox, the disposable acceptance stack (135/135 migrations, reset from this branch), a new synthetic owner and shop `Lead Link Auto Spa (Demo)` made through the onboarding UI, the seed, then an automated click-through at 1280 and 390. The synthetic owner and shop were removed afterwards.
+
+| | Before (`f0bc492`) | After |
+| --- | --- | --- |
+| Approving the quote before the lead | Created an unlinked draft | Refused: "Save or drop the lead first. Nothing was created." No customer, lead or quote is written; the card stays |
+| Decision record | "$700 · Draft, not sent" | "$700 · Draft, not sent · Linked to the lead for Ada Rivera (Demo)", plus **Open pipeline** |
+| Pipeline card | No amount: the lead had no quote | "Draft $700", still in New |
+| Card panel | **Quote this** (a second quote) | "Draft quote, not sent · $700 · Review it, then send it from Quotes." and **Open Quotes**; no "Quote this" |
+| Database | `quotes.lead_id` and `leads.quote_id` empty | Point at each other, same shop, same customer; one draft; nothing sent or booked; lead stage unchanged |
+
+Both sizes: every check passed (8 clicks from Home to her pipeline panel, plus one deliberate early **Create draft quote** to show the refusal), no overflow, no console errors, no failed or outside requests. Axe: the two existing items only (the fading toast's contrast after "Lead saved", and `nested-interactive` on mobile pipeline cards).
+
+Cleanup with the link in place: after approving the seeded lead and then its quote, both **Clear demo data** and `npm run seed:smoke -- --shop <SHOP_ID> --clean-only` removed the linked lead and draft with the rest of the demo, and kept a real lead and its linked draft in the same shop (integration suite `eval/integration/demo-lead-quote-cleanup.int.test.ts`). Both links are `ON DELETE SET NULL`, so neither side can block a delete.
+
+Found and fixed on the way: **Drop it** on a draft-quote proposal showed "Unsupported action_type: create_quote" although the drop had been saved. It now drops cleanly.
+
+Still open: a draft from a voice call or Call Copilot is not linked (the proposal names no lead, and Gradia does not guess one). If the confirmation of an approval is lost after the database saved the draft, the proposal returns to the queue: approving it again shows the same draft, dropping it leaves the linked draft in place.

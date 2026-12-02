@@ -9,7 +9,7 @@ import { createClient } from "@/lib/supabase/server"
 import { stageFromLegacyStatus, PIPELINE_STAGES } from "@/lib/pipeline"
 import { requireShop } from "@/lib/shop"
 import { shortVehicleLine, vehiclesByCustomerIds } from "@/lib/vehicles"
-import type { CrmStage, LeadRow, QuoteRow } from "@/lib/types/database"
+import type { CrmStage, LeadRow, QuoteRow, QuoteStatus } from "@/lib/types/database"
 
 export type PipelineCard = {
   id: string
@@ -24,6 +24,8 @@ export type PipelineCard = {
   interest: string | null
   quoteId: string | null
   quoteTotalCents: number | null
+  /** The linked quote's status: a draft is priced but not sent. */
+  quoteStatus: QuoteStatus | null
   estValueCents: number | null
   source: string | null
   lostReason: string | null
@@ -76,6 +78,7 @@ export async function listPipelineForCurrentShop(): Promise<PipelineData> {
     const { data: quoteData, error: quoteErr } = await supabase
       .from("quotes")
       .select("id, total_cents, status")
+      .eq("shop_id", shop.id)
       .in("id", quoteIds)
     if (quoteErr) {
       console.warn("[pipeline] quote join skipped (pre-C1?):", quoteErr.message)
@@ -128,6 +131,7 @@ export async function listPipelineForCurrentShop(): Promise<PipelineData> {
       interest: l.pin_notes,
       quoteId: l.quote_id ?? null,
       quoteTotalCents: quote?.total_cents ?? null,
+      quoteStatus: quote?.status ?? null,
       estValueCents: l.est_value_cents ?? null,
       source: l.source ?? null,
       lostReason: l.lost_reason ?? null,

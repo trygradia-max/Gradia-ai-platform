@@ -156,7 +156,7 @@ describe("PERF-001 §2 — capPipelineCards", () => {
     const card = (i: number, stage: "new" | "booked") => ({
       id: `l${i}`, customerId: null, name: "n", phone: "1", stage, stageEnteredAt: null, nextActionAt: null,
       createdAt: new Date(Date.now() - i * 1000).toISOString(), vehicle: null, interest: null, quoteId: null,
-      quoteTotalCents: null, estValueCents: 100, source: null, lostReason: null, hasStagedSuggestion: false,
+      quoteTotalCents: null, quoteStatus: null, estValueCents: 100, source: null, lostReason: null, hasStagedSuggestion: false,
     })
     const cards = [...Array.from({ length: 70 }, (_, i) => card(i, "new")), ...Array.from({ length: 5 }, (_, i) => card(100 + i, "booked"))]
     const out = capPipelineCards(cards, 60)

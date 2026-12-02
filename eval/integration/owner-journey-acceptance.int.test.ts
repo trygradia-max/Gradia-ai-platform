@@ -43,6 +43,7 @@ import { approveFromDashboard, rejectFromDashboard } from "@/app/actions/approva
 import { startSubscriptionCheckout } from "@/app/actions/billing"
 import { getCommercialBillingState, requestFounderPilotCheckoutAction } from "@/app/actions/commercial-billing"
 import { activatePolicyDraft, savePolicyDraft } from "@/app/actions/control-center"
+import { getLeadDetail } from "@/app/actions/pipeline"
 import { completeOnboarding, saveOnboardingProgress } from "@/app/actions/onboarding"
 import { getBaselineStartingPoint, saveBaselineDraft, submitBaselineAssessment } from "@/app/actions/onboarding-baseline"
 import { saveShop } from "@/app/actions/shop"
@@ -52,7 +53,9 @@ import { GET as authCallback } from "@/app/auth/callback/route"
 import { toDefinitionInput, seedForm, deriveDefinitionKey } from "@/lib/agent-os/builder/form"
 import { COMMERCIAL_CATALOG_VERSION, FOUNDER_PILOT_PRICE } from "@/lib/commercial-billing"
 import { initialPolicyDraft } from "@/lib/control-center/drafts"
+import { readDecisionOutcome } from "@/lib/data/decision-result"
 import { loadOperatingHome } from "@/lib/data/operating-home"
+import { listPipelineForCurrentShop } from "@/lib/data/pipeline"
 import { loadSetupReadiness } from "@/lib/data/setup-readiness"
 import { needsOnboarding } from "@/lib/onboarding"
 import { requireShop, requireUser } from "@/lib/shop"
@@ -399,7 +402,7 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("owner journey release acceptance", {
     expect(h.sends).toBe(0)
   })
 
-  stage("[draft-quote] approving a quote proposal creates one draft priced from the shop's menu, never the proposal, and sends nothing", async () => {
+  stage("[draft-quote] approving a quote proposal creates one draft priced from the shop's menu, never the proposal, links it to the lead it names, and sends nothing", async () => {
     const propose = async () => {
       const proposed = await db.from("pending_actions").insert({
         shop_id: shopId, action_type: "create_quote", requested_by: ownerId,
@@ -428,6 +431,36 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("owner journey release acceptance", {
     const all = await quotes()
     expect(all).toHaveLength(2)
     expect(all[1]).toMatchObject({ status: "draft", total_cents: 70_000, sent_at: null, customer_id: quote.customer_id, vehicle_id: quote.vehicle_id })
+    expect((await db.from("appointments").select("id").eq("shop_id", shopId)).data).toEqual([])
+
+    // Lead continuity: a quote proposal that names the lead proposal it came from waits until that lead is saved,
+    // then creates its one draft linked both ways. Pipeline, slide-over and decision record all read that draft.
+    const stageAction = async (action_type: string, payload: Record<string, unknown>) => {
+      const staged = await db.from("pending_actions").insert({ shop_id: shopId, action_type, requested_by: ownerId, payload }).select("id").single()
+      expect(staged.error).toBeNull()
+      return staged.data!.id as string
+    }
+    const person = { customer_name: "Riley Example (Demo)", phone: "+15555550188", car_info: "2021 Honda Civic, blue", source: "demo" }
+    const leadAction = await stageAction("create_lead", { ...person, pin_notes: "Asked for a written ceramic coating price.", status: "new" })
+    const quoteAction = await stageAction("create_quote", { ...person, services: ["Ceramic Coating (Demo)"], notes: "Wants it before the holidays.", lead_action_id: leadAction })
+    expect(await approveFromDashboard(quoteAction)).toEqual({ ok: false, error: "Save or drop the lead first. Nothing was created." })
+    expect((await db.from("pending_actions").select("status,result_id").eq("id", quoteAction).single()).data).toEqual({ status: "pending", result_id: null })
+    expect(await quotes()).toHaveLength(2)
+    expect(await approveFromDashboard(leadAction)).toEqual({ ok: true, alreadyDecided: false })
+    const leadId = (await db.from("pending_actions").select("result_id").eq("id", leadAction).single()).data!.result_id as string
+    expect(await approveFromDashboard(quoteAction)).toEqual({ ok: true, alreadyDecided: false })
+    expect(await approveFromDashboard(quoteAction)).toEqual({ ok: true, alreadyDecided: true })
+    const added = (await quotes()).filter((q) => !all.some((a) => a.id === q.id))
+    expect(added).toHaveLength(1)
+    const draft = (await db.from("quotes").select("id,status,lead_id,customer_id,created_by,sent_at,discount_cents").eq("id", added[0].id).single()).data!
+    expect(draft).toMatchObject({ status: "draft", lead_id: leadId, created_by: "agent", sent_at: null, discount_cents: 0 })
+    expect((await db.from("leads").select("quote_id,customer_id,stage").eq("id", leadId).single()).data).toEqual({ quote_id: draft.id, customer_id: draft.customer_id, stage: "new" })
+    expect((await db.from("pending_actions").select("status,result_id").eq("id", quoteAction).single()).data).toEqual({ status: "approved", result_id: draft.id })
+    expect((await listPipelineForCurrentShop()).cards.find((c) => c.id === leadId)).toMatchObject({ quoteId: draft.id, quoteStatus: "draft", stage: "new" })
+    expect((await getLeadDetail(leadId))?.quote).toMatchObject({ id: draft.id, status: "draft" })
+    const decided = (await db.from("pending_actions").select("id,action_type,status,result_id,payload,decided_at").eq("id", quoteAction).single()).data!
+    const outcome = await readDecisionOutcome(decided as Parameters<typeof readDecisionOutcome>[0])
+    expect(outcome.kind === "result" && outcome.facts).toContain("Linked to the lead for Riley Example (Demo)")
     expect((await db.from("appointments").select("id").eq("shop_id", shopId)).data).toEqual([])
     expect(await drafts()).toHaveLength(1)
     expect(h.sends).toBe(0)

@@ -81,6 +81,8 @@ const STAGE_EMPTY_COPY: Record<CrmStage, string> = {
   lost: "Drag here to close one out — we'll ask why.",
 }
 
+const LQ = STRINGS.pages.customers.leadQuote
+
 /** Select labels: Base UI shows the raw value unless it is given the items. */
 const STAGE_ITEMS = Object.fromEntries(PIPELINE_STAGES.map((s) => [s.key, s.label])) as Record<CrmStage, string>
 
@@ -457,8 +459,11 @@ function CardFace({
           ) : null}
         </span>
         {amount ? (
-          <span className="font-data shrink-0 text-xs text-foreground">
-            {formatPriceUsd(amount)}
+          <span className="flex shrink-0 items-center gap-1 text-xs">
+            {card.quoteTotalCents != null && card.quoteStatus === "draft" ? (
+              <span className="text-muted-foreground">{LQ.draftBadge}</span>
+            ) : null}
+            <span className="font-data text-foreground">{formatPriceUsd(amount)}</span>
           </span>
         ) : null}
       </div>
@@ -502,8 +507,17 @@ function PipelineTable({
                 </span>
               </td>
               <td className="px-3 py-2 text-muted-foreground">{c.vehicle ?? "—"}</td>
-              <td className="font-data px-3 py-2 text-foreground">
-                {c.quoteTotalCents ? formatPriceUsd(c.quoteTotalCents) : "—"}
+              <td className="px-3 py-2 text-foreground">
+                {c.quoteTotalCents ? (
+                  <span className="flex items-center gap-1.5">
+                    {c.quoteStatus === "draft" ? (
+                      <span className="text-xs text-muted-foreground">{LQ.draftBadge}</span>
+                    ) : null}
+                    <span className="font-data">{formatPriceUsd(c.quoteTotalCents)}</span>
+                  </span>
+                ) : (
+                  <span className="font-data">—</span>
+                )}
               </td>
               <td className="px-3 py-2 text-muted-foreground">{c.source ?? "—"}</td>
               <td className="px-3 py-2 text-muted-foreground">
@@ -625,6 +639,64 @@ function NewLeadDialog({
   )
 }
 
+/**
+ * The lead's quote, or the way to start one. A linked draft is priced but not
+ * sent, so its next step is review and send in Quotes, never a second quote.
+ */
+export function LeadQuoteBlock({
+  detail,
+}: {
+  detail: Pick<LeadDetail, "id" | "customerId" | "quote">
+}) {
+  const quote = detail.quote
+  if (!quote) {
+    return (
+      <Link
+        href={`/customers/quotes/new${detail.customerId ? `?customer=${detail.customerId}&lead=${detail.id}` : ""}`}
+        className="inline-flex min-h-11 items-center rounded-sm bg-primary px-3.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 md:min-h-9"
+      >
+        {LQ.quoteThis}
+      </Link>
+    )
+  }
+  if (quote.status === "draft") {
+    return (
+      <div className="space-y-3 rounded-md border border-border/60 px-4 py-3">
+        <div>
+          <p className="text-xs text-muted-foreground">{LQ.draftTitle}</p>
+          <p className="font-data text-lg text-foreground">{formatPriceUsd(quote.totalCents)}</p>
+        </div>
+        <p className="text-sm text-muted-foreground">{LQ.draftNext}</p>
+        <Link
+          href="/customers?tab=quotes"
+          className="inline-flex min-h-11 items-center rounded-sm bg-primary px-3.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 md:min-h-9"
+        >
+          {LQ.openQuotes}
+        </Link>
+      </div>
+    )
+  }
+  return (
+    <div className="flex items-center justify-between rounded-md border border-border/60 px-4 py-3">
+      <div>
+        <p className="text-xs text-muted-foreground">
+          {LQ.title(STRINGS.pages.approvals.quote.status[quote.status] ?? quote.status)}
+        </p>
+        <p className="font-data text-lg text-foreground">{formatPriceUsd(quote.totalCents)}</p>
+      </div>
+      {quote.publicPath ? (
+        <Link
+          href={quote.publicPath}
+          target="_blank"
+          className="text-sm font-medium text-primary transition-colors hover:text-primary/80"
+        >
+          {LQ.open}
+        </Link>
+      ) : null}
+    </div>
+  )
+}
+
 function LeadSlideOver({
   leadId,
   onClose,
@@ -687,32 +759,7 @@ function LeadSlideOver({
                 </span>
               ) : null}
 
-              {detail.quote ? (
-                <div className="flex items-center justify-between rounded-md border border-border/60 px-4 py-3">
-                  <div>
-                    <p className="text-xs text-muted-foreground">Quote · {detail.quote.status}</p>
-                    <p className="font-data text-lg text-foreground">
-                      {formatPriceUsd(detail.quote.totalCents)}
-                    </p>
-                  </div>
-                  {detail.quote.publicPath ? (
-                    <Link
-                      href={detail.quote.publicPath}
-                      target="_blank"
-                      className="text-sm font-medium text-primary transition-colors hover:text-primary/80"
-                    >
-                      Open
-                    </Link>
-                  ) : null}
-                </div>
-              ) : (
-                <Link
-                  href={`/customers/quotes/new${detail.customerId ? `?customer=${detail.customerId}&lead=${detail.id}` : ""}`}
-                  className="inline-flex h-9 items-center rounded-sm bg-primary px-3.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-                >
-                  Quote this
-                </Link>
-              )}
+              <LeadQuoteBlock detail={detail} />
 
               {detail.customerId ? (
                 <Link
