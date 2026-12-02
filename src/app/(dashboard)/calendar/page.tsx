@@ -17,7 +17,7 @@ export default async function CalendarPage({
   const week = await loadCalendarWeek(params.week)
 
   return (
-    <div className="mx-auto max-w-6xl space-y-8">
+    <div className="mx-auto w-full max-w-6xl space-y-8">
       <header className="space-y-2">
         <p className="label-eyebrow text-muted-foreground/70">Calendar</p>
         <h1 className="font-display text-2xl text-foreground">

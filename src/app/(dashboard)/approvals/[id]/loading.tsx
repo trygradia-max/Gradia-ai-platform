@@ -3,7 +3,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 /** Skeleton, never a spinner, while one proposal loads (UX-001; state matrix). */
 export default function ProposalLoading() {
   return (
-    <div className="mx-auto max-w-3xl space-y-8">
+    <div className="mx-auto w-full max-w-3xl space-y-8">
       <Skeleton className="h-4 w-32" />
       <div className="space-y-2">
         <Skeleton className="h-3 w-20" />

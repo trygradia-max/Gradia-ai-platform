@@ -3,7 +3,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 /** Skeleton cards, never spinners, on page loads (spec §4). */
 export default function ApprovalsLoading() {
   return (
-    <div className="mx-auto max-w-3xl space-y-10">
+    <div className="mx-auto w-full max-w-3xl space-y-10">
       <div className="space-y-2">
         <Skeleton className="h-3 w-20" />
         <Skeleton className="h-7 w-56" />

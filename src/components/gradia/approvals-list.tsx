@@ -1,6 +1,9 @@
 "use client"
 
 import { isRecordAction } from "@/lib/control-center/record-command"
+import type { QuotePreview } from "@/lib/data/proposal-context"
+import { hasProposalEditor, readAppointmentChange, readQuoteProposal } from "@/lib/proposal-view"
+import { formatPriceUsd } from "@/lib/service-pricing"
 import { RecordProposalDetails } from "./record-proposal-details"
 import * as React from "react"
 import Link from "next/link"
@@ -28,7 +31,6 @@ import {
 } from "@/app/actions/approvals"
 import type { AvailabilitySummary } from "@/lib/availability"
 import { CallerIdentityNote } from "@/components/gradia/caller-identity-note"
-import { HelpTip } from "@/components/gradia/help-tip"
 import { STRINGS } from "@/lib/strings"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { StatusPill, type StatusPillTone } from "@/components/ui/status-pill"
@@ -85,7 +87,7 @@ type EmailProposal = {
   reason: string | null
 }
 
-function formatBookingWhen(iso: string, minutes: number): string {
+function formatWhen(iso: string): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
   const opts: Intl.DateTimeFormatOptions = {
@@ -95,7 +97,11 @@ function formatBookingWhen(iso: string, minutes: number): string {
     hour: "numeric",
     minute: "2-digit",
   }
-  return `${new Intl.DateTimeFormat(undefined, opts).format(d)} · ${minutes} min`
+  return new Intl.DateTimeFormat(undefined, opts).format(d)
+}
+
+function formatBookingWhen(iso: string, minutes: number): string {
+  return `${formatWhen(iso)} · ${minutes} min`
 }
 
 function formatRelative(iso: string): string {
@@ -165,7 +171,19 @@ const TONE_STYLE: Record<
 /** Cards drawn per page of the queue (PERF-001); "Show N more" adds a page. */
 const APPROVALS_PAGE = 12
 
-export function ApprovalsList({ items: serverItems }: { items: PendingActionRow[] }) {
+const A = STRINGS.pages.approvals
+
+export function ApprovalsList({
+  items: serverItems,
+  reasons = {},
+  previews = {},
+}: {
+  items: PendingActionRow[]
+  /** Decision-log "why" lines by action id. Absent: nothing was logged. */
+  reasons?: Record<string, string>
+  /** Menu-price previews for draft-quote proposals by action id. */
+  previews?: Record<string, QuotePreview>
+}) {
   const router = useRouter()
   const reduce = useReducedMotion()
   // Track only what we've optimistically dropped, derived against the server
@@ -241,8 +259,12 @@ export function ApprovalsList({ items: serverItems }: { items: PendingActionRow[
     if (result.alreadyDecided) {
       toast.message(STRINGS.toasts.alreadyDecided)
     } else if (decision === "approve") {
-      // Approve executed a real send — irreversible, so no undo offered.
-      toast.success(STRINGS.toasts.approvalSent)
+      // Approve executed for real, so no undo is offered. The toast says what the
+      // executor did for this kind of action; only a message says it was sent.
+      const type = serverItemsRef.current.find((i) => i.id === id)?.action_type
+      toast.success(type ? A.done[type] : STRINGS.toasts.saved, {
+        action: { label: A.viewResult, onClick: () => router.push(`/approvals/${id}`) },
+      })
     } else {
       // Drop is reversible: undo restores the card to the queue.
       toast.success(STRINGS.toasts.approvalDropped, {
@@ -350,6 +372,8 @@ export function ApprovalsList({ items: serverItems }: { items: PendingActionRow[
                   <ApprovalCard
                     item={item}
                     meta={meta}
+                    reason={reasons[item.id] ?? null}
+                    preview={previews[item.id] ?? null}
                     isEditRequested={isEditRequested}
                     approveBusy={false}
                     rejectBusy={false}
@@ -382,6 +406,8 @@ export function ApprovalsList({ items: serverItems }: { items: PendingActionRow[
 const ApprovalCard = React.memo(function ApprovalCard({
   item,
   meta,
+  reason,
+  preview,
   isEditRequested,
   approveBusy,
   rejectBusy,
@@ -391,6 +417,8 @@ const ApprovalCard = React.memo(function ApprovalCard({
 }: {
   item: PendingActionRow
   meta: ActionMeta
+  reason: string | null
+  preview: QuotePreview | null
   isEditRequested: boolean
   approveBusy: boolean
   rejectBusy: boolean
@@ -436,13 +464,7 @@ const ApprovalCard = React.memo(function ApprovalCard({
             <Icon className="size-[18px]" aria-hidden />
           </div>
           <div className="min-w-0 space-y-0.5">
-            <p className="label-eyebrow flex items-center gap-1.5 text-muted-foreground">
-              {meta.label}
-              <HelpTip
-                label={meta.label}
-                text={STRINGS.help.approvals[item.action_type]}
-              />
-            </p>
+            <p className="label-eyebrow text-muted-foreground">{meta.label}</p>
             <div className="font-display text-lg leading-tight tracking-tight text-foreground">
               <ActionHeader item={item} />
             </div>
@@ -455,10 +477,25 @@ const ApprovalCard = React.memo(function ApprovalCard({
         </div>
       </header>
 
-      <div className="space-y-3 pl-[52px] sm:pl-[52px]">
-        <ActionBody item={item} />
+      <div className="space-y-3 sm:pl-[52px]">
+        <ActionBody item={item} preview={preview} />
         <CallerIdentityNote payload={item.payload as Record<string, unknown>} />
         {availability ? <ConflictWarning availability={availability} /> : null}
+        <dl className="space-y-1 text-xs">
+          {reason ? (
+            <div>
+              <dt className="inline font-medium text-foreground">{A.why}: </dt>
+              <dd className="inline text-muted-foreground">{reason}</dd>
+            </div>
+          ) : null}
+          <div>
+            <dt className="inline font-medium text-foreground">{A.ifApproved}: </dt>
+            <dd className="inline text-muted-foreground">
+              {/* Said before anyone decides, not hidden behind an icon. */}
+              {STRINGS.help.approvals[item.action_type]}
+            </dd>
+          </div>
+        </dl>
         <p className="text-xs text-muted-foreground">
           Caught {formatRelative(item.created_at)}
         </p>
@@ -491,7 +528,7 @@ const ApprovalCard = React.memo(function ApprovalCard({
             {approveBusy ? (
               <Loader2 className="size-4 animate-spin" aria-hidden />
             ) : null}
-            {ACTION_CTA[item.action_type] ?? "Send it"}
+            {A.cta[item.action_type]}
           </Button>
         )}
         <div className="grid grid-cols-2 gap-2 sm:contents">
@@ -504,7 +541,7 @@ const ApprovalCard = React.memo(function ApprovalCard({
             )}
           >
             <Pencil className="size-4" aria-hidden />
-            {isRecordAction(item.action_type) ? "Review details" : "Tweak it"}
+            {hasProposalEditor(item.action_type) ? "Tweak it" : A.reviewDetails}
           </Link>
           <Button
             onClick={() => onDecision(item.id, "reject")}
@@ -628,15 +665,6 @@ function ConflictWarning({
   )
 }
 
-const ACTION_CTA: Partial<Record<PendingActionType, string>> = {
-  update_customer: "Approve edit", resolve_customer: "Resolve customer", record_interaction: "Save reported history",
-  send_sms: "Send it",
-  send_email: "Send it",
-  book_appointment: "Book it",
-  create_lead: "Save the lead",
-  add_note: "Save the note",
-}
-
 function EmptyState() {
   return (
     <MotionCard
@@ -665,6 +693,15 @@ function EmptyState() {
 function ActionHeader({ item }: { item: PendingActionRow }) {
   if(isRecordAction(item.action_type))return <span>{ACTION_META[item.action_type].label}</span>
   switch (item.action_type) {
+    case "create_quote": {
+      const q = readQuoteProposal(item.payload)
+      return <PersonHeader name={q.customerName} phone={q.phone} />
+    }
+    case "reschedule_appointment":
+    case "cancel_appointment": {
+      const c = readAppointmentChange(item.payload)
+      return <PersonHeader name={c.customerName} phone={c.phone} />
+    }
     case "add_note":
       return <NoteHeader proposal={item.payload as unknown as NoteProposal} />
     case "book_appointment":
@@ -685,9 +722,14 @@ function ActionHeader({ item }: { item: PendingActionRow }) {
   }
 }
 
-function ActionBody({ item }: { item: PendingActionRow }) {
+function ActionBody({ item, preview }: { item: PendingActionRow; preview: QuotePreview | null }) {
   if(isRecordAction(item.action_type))return <RecordProposalDetails type={item.action_type} payload={item.payload as Record<string,unknown>}/>
   switch (item.action_type) {
+    case "create_quote":
+      return <QuoteBody item={item} preview={preview} />
+    case "reschedule_appointment":
+    case "cancel_appointment":
+      return <AppointmentChangeBody item={item} />
     case "add_note":
       return <NoteBody proposal={item.payload as unknown as NoteProposal} />
     case "book_appointment":
@@ -702,6 +744,74 @@ function ActionBody({ item }: { item: PendingActionRow }) {
     default:
       return <LeadBody proposal={item.payload as unknown as LeadProposal} />
   }
+}
+
+function PersonHeader({ name, phone }: { name: string | null; phone: string | null }) {
+  return (
+    <span>
+      {name || "Unknown customer"}
+      {phone ? (
+        <span className="ml-2 align-middle text-sm font-normal tabular-nums text-muted-foreground">
+          {phone}
+        </span>
+      ) : null}
+    </span>
+  )
+}
+
+/** The services asked for, and what the menu would price them at today. */
+function QuoteBody({ item, preview }: { item: PendingActionRow; preview: QuotePreview | null }) {
+  const q = readQuoteProposal(item.payload)
+  return (
+    <>
+      {preview && preview.lines.length > 0 ? (
+        <ul className="space-y-0.5 text-sm">
+          {preview.lines.map((line) => (
+            <li key={line.name} className="flex flex-wrap items-baseline justify-between gap-x-3">
+              <span className="font-medium text-foreground">{line.name}</span>
+              <span className="font-data text-foreground">{formatPriceUsd(line.cents)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm font-medium text-foreground">
+          {q.services.length ? q.services.join(", ") : "No services named"}
+        </p>
+      )}
+      {q.vehicle ? <p className="text-sm text-muted-foreground">{q.vehicle}</p> : null}
+      <p className="text-xs text-muted-foreground">
+        {!preview
+          ? A.quote.pricedOnApproval
+          : preview.lines.length === 0
+            ? A.quote.noneMatched
+            : A.quote.priceToday(preview.size)}
+      </p>
+      {preview && preview.unmatched.length > 0 && preview.lines.length > 0 ? (
+        <p className="text-xs text-status-warning-fg">{A.quote.unmatched(preview.unmatched.join(", "))}</p>
+      ) : null}
+      {q.notes ? <p className="text-sm text-muted-foreground">{q.notes}</p> : null}
+    </>
+  )
+}
+
+/** A requested move or cancellation: which booking, and the customer's own words. */
+function AppointmentChangeBody({ item }: { item: PendingActionRow }) {
+  const c = readAppointmentChange(item.payload)
+  return (
+    <>
+      <p className="text-sm text-foreground/90">
+        <span className="font-medium text-foreground">{c.service ?? "Booking"}</span>
+        {c.currentAt ? ` — ${formatWhen(c.currentAt)}` : null}
+      </p>
+      {item.action_type === "reschedule_appointment" && (c.requestedAt || c.requestedText) ? (
+        <p className="text-sm text-muted-foreground">
+          {A.review.requestedTime}:{" "}
+          {c.requestedAt ? formatWhen(c.requestedAt) : c.requestedText}
+        </p>
+      ) : null}
+      {c.reason ? <p className="text-sm text-muted-foreground">{c.reason}</p> : null}
+    </>
+  )
 }
 
 function LeadHeader({ proposal }: { proposal: LeadProposal }) {

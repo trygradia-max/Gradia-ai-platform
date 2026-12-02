@@ -19,6 +19,31 @@ merged, deployed, or changed production.
 ## Entries
 
 [AI: claude-code] [DATE: 2026-12-01] [AREA: platform] [STATUS: done]
+Investor-demo readiness, one coherent synthetic story (`claude/investor-demo-readiness`, base `479daa7`; one local commit, not pushed, no PR, no deploy). The story: new lead → context → what Gradia proposes → approval → draft quote → result.
+Method: the exact base commit, run as a production build (`next start`) under OS-level egress denial against the idle, empty `gradia-release-acceptance` stack (134/134, same ledger). Owner created through the real onboarding UI; Chrome at 1280 and 390. Every fix below was a blocker seen in that walk first. Evidence and before/after: `docs/demo/DEMO_READINESS_2026-12-01.md`.
+Fixed:
+(1) Every approval toasted "Sent — it's on its way.", including a lead and a draft quote. Now a per-type result; only a text or email says sent.
+(2) The draft-quote button said "Send it" (also reschedule and cancel), and the card showed no service or price. Now "Create draft quote", plus a menu-price preview built from the executor's own matching (`matchMenuServices` and `matchCustomerVehicle`, extracted and shared; behaviour unchanged).
+(3) Review on a quote, reschedule or cancellation opened a note editor that could never save. Now reviewed as shown, Approve or Drop.
+(4) "2 replies need your review" for a lead and a quote.
+(5) Home and Activity said "Handled…" or "Logged…" for undecided work and "Texted…" for dropped work.
+(6) The decided record said "nothing more for us to do"; it now shows the result and links it, and an approval without a result is "unconfirmed".
+(7) The customer record had no vehicle or quotes; added both and "Waiting on you".
+(8) With reduced motion, the Approvals queue, timelines, Ask Gradia chips and `/how-it-works` stayed at opacity 0.
+(9) Widths: `mx-auto` pages without `w-full` shrank (Calendar 560 of 984 px), and auto grids clipped the 390 record and Activity.
+(10) Raw stage, status and UUID values in selects.
+(11) Demo data split the story across two people, contradicted itself, and showed SMOKE/[smoke-seed] text. Reseeded as one labelled story (Ada, `source: demo`, seeded decision-log reasons, `--timezone`). The seed and Settings → Clear demo data also remove what approving created.
+(12) "from a call" printed for non-call drafts.
+Home now shows why (decision log, else the stored note), what Gradia proposes, and the result.
+Unchanged: authority, approval and pre-effect gates, executors (apart from the shared matching and that note), tenancy, consent, billing, providers, schema.
+Verified (Node 24.15.0, sandboxed runner): unit 227 files / 3,667 passed / 4 intentional skips (+3 files, 36 new tests); types clean; lint 0 errors (3 existing warnings); `next build --webpack` exit 0. Restoring each fixed file to `479daa7` makes its new test fail (8 of 8 groups).
+Integration on the acceptance stack: create-quote, approvals, quote-acceptance, agent-records, call-copilot-proposals: 112/112 on rerun. The first run had 3 approvals failures, one a gateway 502 before the database; that file then passed 4/4 three times.
+Browser after: 13 story pages × 2 sizes with no overflow, clipping, console errors or outside requests; 23 routes at 390 unclipped; axe clean except an existing `nested-interactive` on mobile pipeline cards; reduced motion visible everywhere; story in 7 clicks at both sizes; Clear demo data left 0 rows.
+The synthetic owner and shop were removed afterwards. Release acceptance is per commit: run on this commit, result in the handoff.
+NOT done: hosted anything, real sign-in mail, providers, Stripe, model quality, Safari/Firefox, screen reader, 200% zoom, the full integration folder (CI is the authority).
+Residual: no owner time-zone setting (default `America/New_York`; Home and Calendar can disagree), a draft quote is not linked to its lead, the price preview is not a lock.
+
+[AI: claude-code] [DATE: 2026-12-01] [AREA: platform] [STATUS: done]
 Independent review of the inbound SMS opt-out fix; rebased onto `origin/main` `e7c8b7e` (`claude/security-release`; the 11-30 commit `807c53f` is now `99c8ef6`; local only, not pushed, no PR). The only conflict was this file; every entry from both sides is kept. The 11-30 entry below is history: its "not rebased" and "no integration test" lines are superseded here.
 Held up under review, unchanged: signature before claim, claim before write, record before acknowledge, tenant from the signed `To` (unique number; the RPC re-checks shop, customer and destination), ids-only page, START, short codes, `record_sms_keyword`, send policy. No SQL.
 Confirmed (probes failing before the fix, or the route's own code for the fourth) and fixed, each only more restrictive: (1) full-width, zero-width, non-breaking-hyphen and `_STOP_` forms and ARRET were missed, and Twilio's signed `OptOutType=STOP` (Advanced Opt-Out; a shop's own keyword) was ignored and answered 200. Only STOP is read from the verdict, and none of the folding reaches START.

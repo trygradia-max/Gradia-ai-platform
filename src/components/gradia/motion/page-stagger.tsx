@@ -31,9 +31,16 @@ const item: Variants = {
   },
 }
 
+/* Reduced motion starts from the SAME hidden state, because that is what the
+ * server renders before it can know the preference, then shows without movement. */
+const containerReduced: Variants = {
+  hidden: container.hidden,
+  show: { opacity: 1, transition: { duration: 0 } },
+}
+
 const itemReduced: Variants = {
-  hidden: { opacity: 0 },
-  show: { opacity: 1, transition: { duration: 0.2 } },
+  hidden: item.hidden,
+  show: { opacity: 1, y: 0, transition: { opacity: { duration: 0.2 }, y: { duration: 0 } } },
 }
 
 /**
@@ -54,11 +61,13 @@ export function PageStagger({
 }) {
   const reduce = useReducedMotion()
   const MotionTag = motion[as] as typeof motion.div
+  // Always animate to "show". Skipping it for reduced motion left the server's
+  // opacity: 0 markup in place for good, so the owner saw an empty queue.
   return (
     <MotionTag
-      variants={container}
-      initial={reduce ? undefined : "hidden"}
-      animate={reduce ? undefined : "show"}
+      variants={reduce ? containerReduced : container}
+      initial="hidden"
+      animate="show"
       className={cn(className)}
     >
       {children}

@@ -110,6 +110,18 @@ const chipItem: Variants = {
   },
 }
 
+/* Reduced motion starts from the same hidden state the server renders, then
+ * shows at once with no movement (see PageStagger). */
+const chipContainerReduced: Variants = {
+  hidden: chipContainer.hidden,
+  show: { opacity: 1, transition: { duration: 0 } },
+}
+
+const chipItemReduced: Variants = {
+  hidden: chipItem.hidden,
+  show: { opacity: 1, y: 0, transition: { duration: 0 } },
+}
+
 export function BiChat({
   initial,
   endpoint = "/api/bi/chat",
@@ -389,15 +401,15 @@ export function BiChat({
 
       {isEmpty ? (
         <motion.div
-          variants={reduce ? undefined : chipContainer}
-          initial={reduce ? undefined : "hidden"}
-          animate={reduce ? undefined : "show"}
+          variants={reduce ? chipContainerReduced : chipContainer}
+          initial="hidden"
+          animate="show"
           className="flex flex-wrap gap-2 px-4 pb-2 sm:px-6"
         >
           {SUGGESTED_QUESTIONS.map((q) => (
             <motion.button
               key={q}
-              variants={reduce ? undefined : chipItem}
+              variants={reduce ? chipItemReduced : chipItem}
               type="button"
               onClick={() => handleSuggestion(q)}
               disabled={pending}

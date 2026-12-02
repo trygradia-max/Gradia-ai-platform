@@ -3,7 +3,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 /** Skeleton, never a spinner, while the quote builder loads (UX-001; state matrix). */
 export default function NewQuoteLoading() {
   return (
-    <div className="mx-auto max-w-3xl space-y-8">
+    <div className="mx-auto w-full max-w-3xl space-y-8">
       <div className="space-y-2">
         <Skeleton className="h-3 w-20" />
         <Skeleton className="h-7 w-72 max-w-full" />

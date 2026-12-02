@@ -47,6 +47,24 @@ export function buildQuoteLineItem(
   }
 }
 
+/**
+ * Which menu services a proposal's names refer to (case-insensitive, exact or
+ * contained). The ONE matching rule: the create_quote executor prices with it at
+ * approval, and the approval card previews with it, so the two cannot disagree.
+ */
+export function matchMenuServices<T extends { name: string }>(
+  menu: T[],
+  names: readonly string[] | null | undefined
+): { matched: T[]; wanted: string[] } {
+  const wanted = (names ?? []).map((s) => s.trim().toLowerCase()).filter(Boolean)
+  return {
+    wanted,
+    matched: menu.filter((s) =>
+      wanted.some((w) => s.name.toLowerCase() === w || s.name.toLowerCase().includes(w))
+    ),
+  }
+}
+
 export function computeQuoteTotals(
   lineItems: QuoteLineItem[],
   discountCents = 0

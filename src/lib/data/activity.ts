@@ -1,6 +1,8 @@
+import { formatPriceUsd } from "@/lib/service-pricing"
 import { createClient } from "@/lib/supabase/server"
 import { getOptionalShop } from "@/lib/shop"
-import type { PendingActionType } from "@/lib/types/database"
+import { STRINGS } from "@/lib/strings"
+import type { PendingActionType, QuoteStatus } from "@/lib/types/database"
 
 /**
  * The glass-box Activity feed (spec §5.1, L4-lite): a reverse-chron
@@ -61,6 +63,9 @@ export type ActivityFeedItem = {
   outcome: ActivityOutcome
   /** Where to inspect it (call record page / approvals). */
   href: string | null
+  /** What the action produced, read from the record it created (a draft quote's
+   *  status and total). Absent when there is nothing recorded to read. */
+  result?: string | null
 }
 
 function truncate(s: string, n: number): string {
@@ -89,8 +94,35 @@ export function actionTitle(
         return `Reschedule for ${name} — result not confirmed`
       case "cancel_appointment":
         return `Cancellation for ${name} — result not confirmed`
+      case "create_lead":
+        return `Lead for ${name} — result not confirmed`
+      case "create_quote":
+        return `Draft quote for ${name} — result not confirmed`
       default:
         return `Action for ${name} — result not confirmed`
+    }
+  }
+  // A dropped proposal did nothing: never narrate it as done.
+  if (outcome === "dropped" || status === "rejected") {
+    switch (actionType) {
+      case "send_sms":
+        return `Dropped a text to ${name}`
+      case "send_email":
+        return `Dropped an email to ${name}`
+      case "create_lead":
+        return `Dropped a lead — ${name}`
+      case "create_quote":
+        return `Dropped a draft quote for ${name}`
+      case "book_appointment":
+        return `Dropped a booking for ${name}`
+      case "reschedule_appointment":
+        return `Dropped a reschedule — ${name}`
+      case "cancel_appointment":
+        return `Dropped a cancellation — ${name}`
+      case "add_note":
+        return "Dropped a note"
+      default:
+        return `Dropped a proposal for ${name}`
     }
   }
   switch (actionType) {
@@ -99,18 +131,34 @@ export function actionTitle(
     case "send_email":
       return staged ? `Staged an email to ${name}` : `Emailed ${name}`
     case "create_lead":
-      return `Logged a lead — ${name}`
+      return staged ? `Proposed a lead — ${name}` : `Logged a lead — ${name}`
+    case "create_quote":
+      return staged ? `Proposed a draft quote for ${name}` : `Created a draft quote for ${name}`
     case "add_note":
-      return "Saved a note to memory"
+      return staged ? "Proposed a note" : "Saved a note to memory"
     case "book_appointment":
       return staged ? `Proposed a booking for ${name}` : `Booked ${name}`
     case "reschedule_appointment":
-      return `Reschedule requested — ${name}`
+      return staged ? `Reschedule requested — ${name}` : `Moved ${name}'s booking`
     case "cancel_appointment":
-      return `Cancellation requested — ${name}`
+      return staged ? `Cancellation requested — ${name}` : `Canceled ${name}'s booking`
+    case "update_customer":
+      return staged ? "Proposed a customer record change" : "Updated a customer record"
+    case "resolve_customer":
+      return staged ? "Proposed a customer match" : "Resolved a customer record"
+    case "record_interaction":
+      return staged ? "Proposed reported history" : "Saved reported history"
     default:
-      return `Handled ${name}`
+      return staged ? `Proposed an action for ${name}` : `Handled ${name}`
   }
+}
+
+/** Activity shows the services a draft quote is for; everything else keeps its stored detail. */
+function quoteServices(payload: Record<string, unknown>): string | null {
+  const services = Array.isArray(payload.services)
+    ? payload.services.filter((s): s is string => typeof s === "string" && s.trim() !== "")
+    : []
+  return services.length ? truncate(services.join(", "), 140) : null
 }
 
 function actionDetail(payload: Record<string, unknown>): string | null {
@@ -230,6 +278,24 @@ export async function readActivityFeed(
     }
   }
 
+  // The draft quotes approved actions produced, so the feed can say what was made.
+  // A failed read only leaves the result line out.
+  const quoteById = new Map<string, { total_cents: number; is_range: boolean; status: QuoteStatus }>()
+  const quoteIds = actions
+    .filter((a) => a.action_type === "create_quote" && a.status === "approved" && a.result_id)
+    .map((a) => a.result_id as string)
+  if (quoteIds.length > 0) {
+    const { data: quotes, error } = await supabase
+      .from("quotes")
+      .select("id, total_cents, is_range, status")
+      .eq("shop_id", shop.id)
+      .in("id", quoteIds)
+    if (error) console.error("[data/activity] quotes query failed:", error)
+    for (const q of (quotes as { id: string; total_cents: number; is_range: boolean; status: QuoteStatus }[] | null) ?? []) {
+      quoteById.set(q.id, q)
+    }
+  }
+
   const items: ActivityFeedItem[] = []
 
   for (const a of actions) {
@@ -240,20 +306,28 @@ export async function readActivityFeed(
       claim: claimByAction.get(a.id) ?? null,
       claimsReadable,
     })
+    const message = a.action_type === "send_sms" || a.action_type === "send_email"
+    const quote = outcome === "handled" && a.result_id ? quoteById.get(a.result_id) : undefined
     items.push({
       id: `action:${a.id}`,
       kind: "action",
       at: a.decided_at ?? a.created_at,
       title: actionTitle(a.action_type, payload, a.status, outcome),
-      detail: actionDetail(payload),
+      detail: (a.action_type === "create_quote" ? quoteServices(payload) : null) ?? actionDetail(payload),
       because: decisionByAction.get(a.id) ?? null,
       outcome,
+      // A handled record change opens its decision record, which links what it created.
       href:
         outcome === "needs-you"
           ? "/approvals"
-          : outcome === "unresolved"
+          : outcome === "unresolved" || (outcome === "handled" && !message)
             ? `/approvals/${a.id}`
             : null,
+      result: quote
+        ? [STRINGS.pages.approvals.quote.status[quote.status] ?? quote.status, quote.is_range ? null : formatPriceUsd(quote.total_cents)]
+            .filter(Boolean)
+            .join(" · ")
+        : null,
     })
   }
 

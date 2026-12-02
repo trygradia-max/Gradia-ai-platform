@@ -17,7 +17,7 @@ export default async function ActivityPage() {
   const s = STRINGS.pages.activity
 
   return (
-    <div className="mx-auto max-w-3xl space-y-8">
+    <div className="mx-auto w-full max-w-3xl space-y-8">
       <SectionHeader
         level={1}
         eyebrow={s.eyebrow}

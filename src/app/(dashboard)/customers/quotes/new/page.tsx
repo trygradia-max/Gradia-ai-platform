@@ -40,7 +40,7 @@ export default async function NewQuotePage({
   const vehicles = preselectedId ? await getCustomerVehicles(preselectedId) : []
 
   return (
-    <div className="mx-auto max-w-3xl space-y-8">
+    <div className="mx-auto w-full max-w-3xl space-y-8">
       <SectionHeader
         level={1}
         eyebrow="New quote"

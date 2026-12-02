@@ -8,18 +8,29 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import { ArrowLeft } from "lucide-react"
 
-import { EmptyState } from "@/components/gradia/empty-state"
 import { CallerIdentityNote } from "@/components/gradia/caller-identity-note"
+import { DecidedRecord } from "@/components/gradia/decided-record"
 import { PendingProposalEditor } from "@/components/gradia/pending-proposal-editor"
+import { ProposalContext, ProposalFacts } from "@/components/gradia/proposal-details"
+import { ProposalReview } from "@/components/gradia/proposal-review"
 import { SectionHeader } from "@/components/gradia/section-header"
 import { SmsQuickReply } from "@/components/gradia/sms-quick-reply"
-import { buttonVariants } from "@/components/ui/button"
 import { normalizePhone } from "@/lib/customers"
 import { connectionStatus } from "@/lib/data/connections"
+import { readDecisionOutcome } from "@/lib/data/decision-result"
+import {
+  findProposalCustomer,
+  listDecisionReasons,
+  previewQuoteProposals,
+  readShopZone,
+} from "@/lib/data/proposal-context"
+import { hasProposalEditor } from "@/lib/proposal-view"
 import { requireShop } from "@/lib/shop"
+import { STRINGS } from "@/lib/strings"
 import { createClient } from "@/lib/supabase/server"
 import type { LeadStatus, PendingActionRow, ShopRow } from "@/lib/types/database"
-import { cn } from "@/lib/utils"
+
+const A = STRINGS.pages.approvals
 
 export const dynamic = "force-dynamic"
 
@@ -98,38 +109,59 @@ export default async function PendingProposalPage({
   const isMessage=pending.action_type === "send_sms" || pending.action_type === "send_email"
   if(isMessage){
     const review=await readMessageDeliveryReview(supabase,shop.id,pending.id)
-    if(review.state!=="unspent")return <div className="mx-auto max-w-3xl space-y-6"><BackLink/><MessageDeliveryReviewPanel review={review}/>{review.state!=="unavailable" && <DeliveryReconciliationHistory db={supabase} shopId={shop.id} actionId={pending.id} page={(await searchParams).reviewOffset}/>}</div>
-    if(pending.status==="approved"&&!pending.result_id)return <div className="mx-auto max-w-3xl space-y-6"><BackLink/><h1>Execution unconfirmed</h1><p role="alert">Approval is not proof of delivery. Review execution and provider evidence before taking any further action; do not resend automatically.</p></div>
+    if(review.state!=="unspent")return <div className="mx-auto w-full max-w-3xl space-y-6"><BackLink/><MessageDeliveryReviewPanel review={review}/>{review.state!=="unavailable" && <DeliveryReconciliationHistory db={supabase} shopId={shop.id} actionId={pending.id} page={(await searchParams).reviewOffset}/>}</div>
+    if(pending.status==="approved"&&!pending.result_id)return <div className="mx-auto w-full max-w-3xl space-y-6"><BackLink/><h1>Execution unconfirmed</h1><p role="alert">Approval is not proof of delivery. Review execution and provider evidence before taking any further action; do not resend automatically.</p></div>
   }
 
   if (pending.status === "approved" || pending.status === "rejected") {
+    // The decision record: what was decided and the record it produced. An
+    // approval without a recorded result is said to be unconfirmed.
+    const outcome = await readDecisionOutcome(pending)
     return (
-      <div className="mx-auto w-full max-w-3xl space-y-8">
+      <div className="mx-auto w-full max-w-3xl space-y-6">
         <BackLink />
-        <EmptyState
-          title="Already decided."
-          description={
-            pending.status === "approved"
-              ? "This one's been approved — nothing more for us to do here."
-              : "This one's been dropped — gone for good."
-          }
-          action={
-            <Link
-              href="/approvals"
-              className={cn(
-                buttonVariants({ size: "lg" }),
-                "inline-flex h-11 gap-2"
-              )}
-            >
-              Back to the queue
-            </Link>
-          }
-        />
+        <h1 className="sr-only">{A.decided.eyebrow}</h1>
+        <DecidedRecord kindLabel={A.review.kind[pending.action_type]} outcome={outcome} />
       </div>
     )
   }
 
-  if(isRecordAction(pending.action_type))return <div className="mx-auto max-w-3xl space-y-6"><BackLink/><h1 className="font-display text-2xl">Review record change</h1><RecordProposalReview id={pending.id} type={pending.action_type} payload={pending.payload as Record<string,unknown>}/></div>
+  if(isRecordAction(pending.action_type))return <div className="mx-auto w-full max-w-3xl space-y-6"><BackLink/><h1 className="font-display text-2xl">Review record change</h1><RecordProposalReview id={pending.id} type={pending.action_type} payload={pending.payload as Record<string,unknown>}/></div>
+
+  // Why it was staged (decision log only) and who it is about (one exact match only).
+  const [reasons, customer] = await Promise.all([
+    listDecisionReasons([pending.id]),
+    findProposalCustomer(pending.payload as Record<string, unknown>),
+  ])
+  const header = (
+    <header className="space-y-3">
+      <BackLink />
+      <SectionHeader
+        level={1}
+        eyebrow={A.review.eyebrow}
+        title={A.review.kind[pending.action_type]}
+        subhead={STRINGS.help.approvals[pending.action_type]}
+      />
+    </header>
+  )
+  const context = (
+    <ProposalContext type={pending.action_type} why={reasons?.[pending.id] ?? null} customer={customer} />
+  )
+
+  // A draft quote, a move or a cancellation has no editor: it is reviewed exactly as shown.
+  if (!hasProposalEditor(pending.action_type)) {
+    const [previews, zone] = await Promise.all([previewQuoteProposals([pending]), readShopZone()])
+    return (
+      <div className="mx-auto w-full max-w-3xl space-y-6">
+        {header}
+        <CallerIdentityNote payload={pending.payload as Record<string, unknown>} />
+        <ProposalReview id={pending.id} actionType={pending.action_type}>
+          <ProposalFacts item={pending} preview={previews[pending.id] ?? null} zone={zone} />
+        </ProposalReview>
+        {context}
+      </div>
+    )
+  }
 
   const editorProps = buildEditorProps(pending)
   const quickReplyTarget = await resolveQuickReplyTarget(
@@ -140,21 +172,10 @@ export default async function PendingProposalPage({
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-8">
-      <header className="space-y-3">
-        <BackLink />
-        <SectionHeader
-          level={1}
-          eyebrow="Review proposal"
-          title={
-            <>
-              One pass, then it&apos;s <span className="italic">live</span>.
-            </>
-          }
-          subhead="Tweak whatever's off, then save — or drop it if it's noise. Either way it comes off the queue."
-        />
-      </header>
+      {header}
 
       {isMessage?<WhisperReplyEvidence db={supabase} shopId={shop.id} actionId={pending.id}/>:null}
+      {context}
       <CallerIdentityNote payload={pending.payload as Record<string, unknown>} />
       <PendingProposalEditor {...editorProps} />
       {quickReplyTarget ? (
@@ -177,7 +198,7 @@ function BackLink() {
         className="size-3.5 transition-transform duration-200 group-hover:-translate-x-0.5"
         aria-hidden
       />
-      Back to the queue
+      {A.decided.backToQueue}
     </Link>
   )
 }

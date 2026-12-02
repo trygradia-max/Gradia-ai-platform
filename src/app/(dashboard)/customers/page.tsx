@@ -40,7 +40,7 @@ export default async function CustomersPage({
   const query = params.q?.trim() ?? ""
 
   return (
-    <div className="mx-auto max-w-6xl space-y-8">
+    <div className="mx-auto w-full max-w-6xl space-y-8">
       <SectionHeader
         level={1}
         eyebrow="Customers"

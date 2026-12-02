@@ -53,7 +53,7 @@ import { pushBookingToCrm, pushLeadToCrm } from "@/lib/crm-provider"
 import { recordInteraction } from "@/lib/memory"
 import { evaluateSmsSendPolicy, evaluateCustomerSendPolicy, type SendCategory } from "@/lib/send-policy"
 import { moveLeadToStage, stageFromLegacyStatus } from "@/lib/pipeline"
-import { buildQuoteLineItem, computeQuoteTotals } from "@/lib/quotes"
+import { buildQuoteLineItem, computeQuoteTotals, matchMenuServices } from "@/lib/quotes"
 import { parseVehicle } from "@/lib/vehicle"
 import { upsertCustomerVehicle, vehiclesByCustomerIds } from "@/lib/vehicles"
 import { draftBookingConfirmationSms } from "@/lib/sms-drafter"
@@ -1984,17 +1984,12 @@ async function executeCreateQuote(
     .select("*")
     .eq("shop_id", claimed.shop_id)
   const menu = (svcData as ServiceRow[] | null) ?? []
-  const wanted = (proposal.services ?? [])
-    .map((s) => s.trim().toLowerCase())
-    .filter(Boolean)
-  const matched = menu.filter((s) =>
-    wanted.some(
-      (w) => s.name.toLowerCase() === w || s.name.toLowerCase().includes(w)
-    )
-  )
+  const { matched, wanted } = matchMenuServices(menu, proposal.services)
 
   const lineItems = matched.map((s) => buildQuoteLineItem(s, sizeClass))
   const totals = computeQuoteTotals(lineItems)
+  // Only a proposal the receptionist staged from a call is recorded as one.
+  const fromCall = claimed.payload.source === "voice"
 
   const { data: quote, error: quoteErr } = await supabase
     .from("quotes")
@@ -2009,7 +2004,7 @@ async function executeCreateQuote(
         [
           proposal.notes,
           wanted.length > matched.length
-            ? `Unmatched services from the call: ${proposal.services.join(", ")}`
+            ? `Unmatched services${fromCall ? " from the call" : ""}: ${proposal.services.join(", ")}`
             : null,
         ]
           .filter(Boolean)
@@ -2038,12 +2033,12 @@ async function executeCreateQuote(
     customerId: customerResult.customer.id,
     channel: "note",
     role: "system",
-    content: `Draft quote created from a call — ${lineItems.length} item${lineItems.length === 1 ? "" : "s"}.`,
+    content: `Draft quote created${fromCall ? " from a call" : ""} — ${lineItems.length} item${lineItems.length === 1 ? "" : "s"}.`,
     metadata: {
       kind: "quote",
       quote_id: (quote as { id: string }).id,
       event: "drafted",
-      source: "voice",
+      source: fromCall ? "voice" : "proposal",
     },
   })
 

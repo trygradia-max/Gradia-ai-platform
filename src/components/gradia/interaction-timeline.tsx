@@ -199,7 +199,7 @@ function InteractionRowCard({ interaction }: { interaction: InteractionRow }) {
               <span className="text-sm font-medium text-foreground">
                 {meta.label}
               </span>
-              <span className="label-eyebrow !text-muted-foreground/70">
+              <span className="label-eyebrow !text-muted-foreground">
                 {roleLabel(interaction.role)}
               </span>
               {status ? (

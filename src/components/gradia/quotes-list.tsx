@@ -8,6 +8,7 @@ import { toast } from "sonner"
 import { sendQuote, type QuoteListEntry } from "@/app/actions/quotes"
 import { Button } from "@/components/ui/button"
 import { formatPriceUsd } from "@/lib/service-pricing"
+import { STRINGS } from "@/lib/strings"
 import { quotePath } from "@/lib/quotes"
 import type { QuoteStatus } from "@/lib/types/database"
 
@@ -111,7 +112,8 @@ export function QuotesList({ quotes }: { quotes: QuoteListEntry[] }) {
                       {(q.line_items ?? []).length === 1 ? "" : "s"}
                       {" · "}
                       {relTime(q.created_at)}
-                      {q.created_by === "agent" ? " · drafted from a call" : ""}
+                      {/* Who drafted it is on record; where the request came from is not. */}
+                      {q.created_by === "agent" ? ` · ${STRINGS.pages.customers.draftedByGradia}` : ""}
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">

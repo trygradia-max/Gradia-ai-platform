@@ -8,7 +8,8 @@ import { createClient } from "@/lib/supabase/server"
 /**
  * Demo-data hygiene (fix-pass 2026-07-13, P2). seed:smoke rows carry
  * explicit demo markers (SMOKE: names, [smoke-seed] notes, smoke metadata,
- * source='demo'); this deletes EXACTLY those rows and nothing else — the
+ * source='demo'); this deletes EXACTLY those rows, plus rows linked to a demo
+ * customer (the lead and jobs a demo approval created), and nothing else — the
  * founder's real pipeline stays untouched. Owner-confirmed, shop-scoped,
  * RLS-bound (runs as the owner's session).
  */
@@ -23,6 +24,16 @@ export async function clearDemoData(): Promise<ClearDemoResult> {
   const supabase = await createClient()
 
   const deleted: Record<string, number> = {}
+
+  // Customers the seed created. A lead or job linked to one of them is demo work
+  // too; deleting the customer would otherwise leave it behind unlinked.
+  const { data: demoCustomers, error: demoErr } = await supabase
+    .from("customers")
+    .select("id")
+    .eq("shop_id", shop.id)
+    .or("name.like.SMOKE:%,source.eq.demo")
+  if (demoErr) return { ok: false, error: "Demo rows could not be identified. Nothing was removed." }
+  const demoIds = ((demoCustomers as { id: string }[] | null) ?? []).map((c) => c.id)
 
   // Order matters for FKs; customers cascade vehicles/quotes/interactions.
   const steps: { table: string; run: () => PromiseLike<{ count: number | null; error: { message: string } | null }> }[] = [
@@ -45,6 +56,15 @@ export async function clearDemoData(): Promise<ClearDemoResult> {
           .eq("internal_note", "[smoke-seed]"),
     },
     {
+      table: "appointments",
+      run: () =>
+        supabase
+          .from("appointments")
+          .delete({ count: "exact" })
+          .eq("shop_id", shop.id)
+          .in("customer_id", demoIds),
+    },
+    {
       table: "quotes",
       run: () =>
         supabase
@@ -61,6 +81,15 @@ export async function clearDemoData(): Promise<ClearDemoResult> {
           .delete({ count: "exact" })
           .eq("shop_id", shop.id)
           .or("customer_name.like.SMOKE:%,source.eq.demo"),
+    },
+    {
+      table: "leads",
+      run: () =>
+        supabase
+          .from("leads")
+          .delete({ count: "exact" })
+          .eq("shop_id", shop.id)
+          .in("customer_id", demoIds),
     },
     {
       table: "interactions",
@@ -98,6 +127,15 @@ export async function clearDemoData(): Promise<ClearDemoResult> {
           .eq("shop_id", shop.id)
           .like("name", "SMOKE:%"),
     },
+    {
+      table: "services",
+      run: () =>
+        supabase
+          .from("services")
+          .delete({ count: "exact" })
+          .eq("shop_id", shop.id)
+          .like("description", "%[smoke-seed]%"),
+    },
   ]
 
   for (const step of steps) {
@@ -107,7 +145,7 @@ export async function clearDemoData(): Promise<ClearDemoResult> {
       console.warn(`[demo-data] ${step.table} skipped:`, error.message)
       continue
     }
-    if (n && n > 0) deleted[step.table] = n
+    if (n && n > 0) deleted[step.table] = (deleted[step.table] ?? 0) + n
   }
 
   revalidatePath("/dashboard")

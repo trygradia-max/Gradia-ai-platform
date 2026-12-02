@@ -115,6 +115,18 @@ function matchesExisting(existing: VehicleLite, v: ParsedVehicle): boolean {
 }
 
 /**
+ * The existing vehicle a parsed car string refers to, or null. A make-less parse
+ * (e.g. just "black") can't identify a vehicle, so it means the primary one.
+ */
+export function matchCustomerVehicle(
+  existing: VehicleLite[],
+  v: ParsedVehicle
+): VehicleLite | null {
+  if (!v.make && !v.model && !v.year && !v.color) return null
+  return (v.make ? existing.find((e) => matchesExisting(e, v)) : existing[0]) ?? null
+}
+
+/**
  * Find-or-create a customer's vehicle from a parsed car string. Reuses (and
  * back-fills the empty fields of) an existing row that matches on
  * year+make+model; creates a new row for a genuinely different vehicle.
@@ -158,11 +170,9 @@ export async function upsertCustomerVehicle(
   ])
   const existing = byCustomer.get(customerId) ?? []
 
-  // A make-less parse (e.g. just "black") can't identify a vehicle — attach
-  // to the primary vehicle's blanks if there is one, else create nothing.
-  const match = v.make
-    ? existing.find((e) => matchesExisting(e, v))
-    : existing[0]
+  // A make-less parse attaches to the primary vehicle's blanks if there is one,
+  // else creates nothing.
+  const match = matchCustomerVehicle(existing, v)
 
   if (match) {
     const fill: Record<string, unknown> = {}

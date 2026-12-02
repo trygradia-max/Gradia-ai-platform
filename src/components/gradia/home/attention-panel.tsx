@@ -23,6 +23,7 @@ function Row({ item }: { item: AttentionItem }) {
   return (
     <WorkRow
       title={item.title}
+      facts={[item.why, item.next].filter((f): f is { label: string; text: string } => f !== null)}
       detail={
         <>
           {item.detail}

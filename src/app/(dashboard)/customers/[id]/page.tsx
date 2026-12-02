@@ -4,6 +4,9 @@ import {
   ArrowLeft,
   Briefcase,
   CalendarDays,
+  Car,
+  ClipboardCheck,
+  FileText,
   Mail,
   Phone,
   type LucideIcon,
@@ -27,13 +30,21 @@ import {
   type StatusPillTone,
 } from "@/components/ui/status-pill"
 import { connectionStatus } from "@/lib/data/connections"
-import { getCustomerDetailForCurrentShop } from "@/lib/data/customers"
+import {
+  getCustomerDetailForCurrentShop,
+  type CustomerDetail,
+  type CustomerQuoteLine,
+} from "@/lib/data/customers"
+import { SIZE_CLASS_LABELS } from "@/lib/service-menu"
+import { formatPriceUsd } from "@/lib/service-pricing"
 import { requireShop } from "@/lib/shop"
+import { STRINGS } from "@/lib/strings"
 import { createClient } from "@/lib/supabase/server"
 import type {
   AppointmentRow,
   LeadRow,
   LeadStatus,
+  QuoteStatus,
   ShopRow,
 } from "@/lib/types/database"
 
@@ -69,7 +80,7 @@ export default async function CustomerDetailPage({
   const detail = await getCustomerDetailForCurrentShop(id)
   if (!detail) notFound()
 
-  const { customer, interactions, leads, appointments } = detail
+  const { customer, interactions, leads, appointments, vehicles, quotes, proposals } = detail
 
   // Determine if Quick Reply should appear: shop has Twilio number
   // AND customer has a phone we can text. Pulled separately so we
@@ -112,7 +123,7 @@ export default async function CustomerDetailPage({
             />
             Back to customers
           </Link>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Link
               href={`/customers/quotes/new?customer=${customer.id}`}
               className="inline-flex min-h-11 items-center rounded-sm bg-primary px-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover"
@@ -142,14 +153,17 @@ export default async function CustomerDetailPage({
         />
       </header>
 
-      <IdentityCard customer={customer} />
+      <WaitingOnYou proposals={proposals} />
+
+      <IdentityCard customer={customer} vehicles={vehicles} />
 
       {/* C6b — one-tap Whisper summary (metered, DB facts only). */}
       <CustomerSummaryCard customerId={customer.id} />
 
-      <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+      {/* minmax(0, …): long text wraps or truncates inside its column instead of widening the page. */}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <InteractionTimeline interactions={interactions} />
-        <PipelineCard leads={leads} appointments={appointments} />
+        <PipelineCard leads={leads} appointments={appointments} quotes={quotes} />
       </div>
 
       {canSms ? (
@@ -163,6 +177,43 @@ export default async function CustomerDetailPage({
   )
 }
 
+const R = STRINGS.pages.customers.record
+const RA = STRINGS.pages.approvals
+
+/** Proposals about this person that wait on the owner: the record's next step. */
+function WaitingOnYou({ proposals }: { proposals: CustomerDetail["proposals"] }) {
+  if (proposals === null) {
+    return (
+      <p role="alert" className="rounded-md bg-status-warning-bg px-4 py-3 text-sm text-status-warning-fg">
+        {R.waitingUnreadable}
+      </p>
+    )
+  }
+  if (proposals.length === 0) return null
+  return (
+    <section aria-labelledby="waiting-title" className="rounded-md bg-card ring-1 ring-border">
+      <h2 id="waiting-title" className="flex items-center gap-2 px-5 pt-4 text-base font-medium text-foreground">
+        <ClipboardCheck className="size-4 text-status-warning-fg" aria-hidden />
+        {R.waitingTitle}
+      </h2>
+      <ul className="px-5 pb-2">
+        {proposals.map((p) => (
+          <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-border py-3 last:border-0">
+            <span className="text-sm text-foreground">{STRINGS.pages.home.attention.approvalTitle[p.action_type]}</span>
+            <Link
+              href={`/approvals/${p.id}`}
+              className="inline-flex min-h-11 items-center rounded-sm border border-input px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent md:min-h-9"
+            >
+              {R.waitingReview}
+              <span className="sr-only">: {RA.review.kind[p.action_type]}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 type IdentityRow = {
   icon: LucideIcon
   label: string
@@ -171,17 +222,31 @@ type IdentityRow = {
 
 function IdentityCard({
   customer,
+  vehicles,
 }: {
   customer: {
     phone: string | null
     email: string | null
     jobber_client_id: string | null
   }
+  vehicles: CustomerDetail["vehicles"]
 }) {
   const rows: IdentityRow[] = [
     { icon: Phone, label: "Phone", value: customer.phone },
     { icon: Mail, label: "Email", value: customer.email },
   ]
+  // Vehicles are part of who this is: quotes are priced from the saved size.
+  for (const v of vehicles ?? []) {
+    const name = [v.year, v.make, v.model].filter(Boolean).join(" ")
+    rows.push({
+      icon: Car,
+      label: R.vehicle,
+      value: [name || "Vehicle", v.color?.toLowerCase(), v.size_class ? SIZE_CLASS_LABELS[v.size_class] : R.sizeUnknown]
+        .filter(Boolean)
+        .join(" · "),
+    })
+  }
+  if (vehicles === null) rows.push({ icon: Car, label: R.vehicle, value: R.unreadable })
   if (customer.jobber_client_id) {
     rows.push({
       icon: Briefcase,
@@ -205,7 +270,7 @@ function IdentityCard({
           time they call, text, or DM us.
         </p>
       ) : (
-        <ul className="grid gap-2 sm:grid-cols-2">
+        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {filledRows.map((r) => {
             const Icon = r.icon
             return (
@@ -220,7 +285,7 @@ function IdentityCard({
                   <p className="label-eyebrow text-muted-foreground">
                     {r.label}
                   </p>
-                  <p className="truncate font-data text-sm font-medium text-foreground">
+                  <p className="font-data text-sm font-medium break-words text-foreground">
                     {r.value}
                   </p>
                 </div>
@@ -233,12 +298,65 @@ function IdentityCard({
   )
 }
 
+const QUOTE_TONE: Record<QuoteStatus, StatusPillTone> = {
+  draft: "muted",
+  sent: "accent",
+  viewed: "accent",
+  accepted: "good",
+  booked: "good",
+  declined: "muted",
+  expired: "muted",
+}
+
+function QuotesList({ quotes }: { quotes: CustomerQuoteLine[] | null }) {
+  return (
+    <div className="space-y-2.5 border-t border-border pt-5">
+      <div className="flex items-center justify-between gap-2">
+        <p className="label-eyebrow text-muted-foreground">{R.quotes}</p>
+        {quotes ? <p className="font-data text-xs text-muted-foreground">{quotes.length}</p> : null}
+      </div>
+      {quotes === null ? (
+        <p role="alert" className="text-sm text-status-warning-fg">{R.unreadable}</p>
+      ) : quotes.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{R.quotesNone}</p>
+      ) : (
+        <ul className="grid grid-cols-1 gap-2">
+          {quotes.map((q) => (
+            <li key={q.id}>
+              <Link
+                href="/customers?tab=quotes"
+                className="flex items-center gap-3 rounded-md bg-muted/15 px-3 py-2.5 ring-1 ring-border transition-colors hover:bg-accent"
+              >
+                <FileText className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                <span className="min-w-0 flex-1">
+                  <span className="font-data block text-sm text-foreground">
+                    {q.is_range ? "Range" : formatPriceUsd(q.total_cents)}
+                  </span>
+                  <span className="block text-xs text-muted-foreground">
+                    {formatAbsolute(q.created_at)}
+                    {q.created_by === "agent" ? ` · ${STRINGS.pages.customers.draftedByGradia}` : ""}
+                  </span>
+                </span>
+                <StatusPill tone={QUOTE_TONE[q.status]} className="shrink-0">
+                  {RA.quote.status[q.status] ?? q.status}
+                </StatusPill>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 function PipelineCard({
   leads,
   appointments,
+  quotes,
 }: {
   leads: LeadRow[]
   appointments: AppointmentRow[]
+  quotes: CustomerQuoteLine[] | null
 }) {
   const totalCount = leads.length + appointments.length
 
@@ -261,7 +379,7 @@ function PipelineCard({
           {leads.length === 0 ? (
             <p className="text-sm text-muted-foreground">No leads yet.</p>
           ) : (
-            <ul className="grid gap-2">
+            <ul className="grid grid-cols-1 gap-2">
               {leads.map((l) => (
                 <li
                   key={l.id}
@@ -279,6 +397,8 @@ function PipelineCard({
           )}
         </div>
 
+        <QuotesList quotes={quotes} />
+
         <div className="space-y-2.5 border-t border-border pt-5">
           <div className="flex items-center justify-between gap-2">
             <p className="label-eyebrow text-muted-foreground">Appointments</p>
@@ -289,7 +409,7 @@ function PipelineCard({
           {appointments.length === 0 ? (
             <p className="text-sm text-muted-foreground">None on the books.</p>
           ) : (
-            <ul className="grid gap-2">
+            <ul className="grid grid-cols-1 gap-2">
               {appointments.map((a) => (
                 <li
                   key={a.id}
