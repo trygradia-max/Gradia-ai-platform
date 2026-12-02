@@ -122,6 +122,7 @@ export function AddLeadDialog({ variant = "default" }: { variant?: "default" | "
             <Label htmlFor="lead-status-select">Status</Label>
             <Select
               value={status}
+              items={statusOptions}
               onValueChange={(value) => setStatus(value as LeadStatus)}
             >
               <SelectTrigger

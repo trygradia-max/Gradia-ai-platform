@@ -44,6 +44,8 @@ export function RecentPanel({ activity, zone }: { activity: OperatingHome["activ
                     ) : (
                       item.title
                     )}
+                    {/* What it produced, read from the record it created. */}
+                    {item.result ? <span className="font-data block text-muted-foreground">{item.result}</span> : null}
                   </span>
                   <time dateTime={item.at} className="font-data text-xs text-muted-foreground">
                     {formatShortDate(item.at, zone)}, {formatTime(item.at, zone)}

@@ -1,4 +1,5 @@
 import { readAutonomy } from "@/lib/autonomy"
+import { proposalNote, readQuoteProposal } from "@/lib/proposal-view"
 import type { ChannelReadiness } from "@/lib/channel-readiness"
 import { hasPackage2 } from "@/lib/entitlements"
 import type { OperationsQueueItem } from "@/lib/operations-queue"
@@ -29,6 +30,12 @@ export type AttentionItem = {
   /** Another source record for the same work (an intake behind an approval). */
   also: { label: string; href: string } | null
   observedAt: string
+  /** Why it matters: the decision log's own sentence ("why"), else what was written
+   *  down with the proposal ("noted"). Null when neither exists; never generated. */
+  why: { label: string; text: string } | null
+  /** What Gradia proposes, or the next step for an exception. Derived from the
+   *  action type and its stored fields only. */
+  next: { label: string; text: string } | null
 }
 
 /** Only the columns the attention list needs; the payload stays server-side. */
@@ -63,6 +70,7 @@ function actionDetail(action: AttentionAction, zone: string): string {
       text(p.customer_name, 40),
       text(p.car_info, 40),
       text(p.service, 40),
+      action.action_type === "create_quote" ? text(readQuoteProposal(p).services.join(", "), 48) : null,
       at,
       action.action_type === "send_email" ? text(p.subject, 48) : null,
     ]
@@ -71,7 +79,31 @@ function actionDetail(action: AttentionAction, zone: string): string {
   )
 }
 
-function toAttention(item: OperationsQueueItem, actions: Map<string, AttentionAction> | null, zone: string): AttentionItem {
+const next = (text: string) => ({ label: T.attention.nextStep, text })
+
+/** The change approving would make, said plainly. A quote names its services. */
+function proposal(type: AttentionAction["action_type"], action: AttentionAction | null): { label: string; text: string } {
+  const services = type === "create_quote" && action ? readQuoteProposal(action.payload).services : []
+  return {
+    label: T.attention.proposes,
+    text: services.length ? T.attention.proposalQuote(text(services.join(", "), 80) ?? "") : T.attention.proposal[type],
+  }
+}
+
+function why(action: AttentionAction | null, reasons: Map<string, string> | null): AttentionItem["why"] {
+  if (!action) return null
+  const logged = text(reasons?.get(action.id), 160)
+  if (logged) return { label: T.attention.why, text: logged }
+  const noted = text(proposalNote(action.action_type, action.payload), 160)
+  return noted ? { label: T.attention.noted, text: noted } : null
+}
+
+function toAttention(
+  item: OperationsQueueItem,
+  actions: Map<string, AttentionAction> | null,
+  zone: string,
+  reasons: Map<string, string> | null
+): AttentionItem {
   const source = item.sources.find((s) => s.kind === "pending_action") ?? item.sources[0]
   const intake = item.sources.find((s) => s.kind === "intake_workflow")
   const base = { key: item.workKey, observedAt: item.observedAt, href: source.href }
@@ -79,19 +111,20 @@ function toAttention(item: OperationsQueueItem, actions: Map<string, AttentionAc
     intake && intake !== source ? { label: T.attention.alsoIntake, href: intake.href } : null
 
   if (source.kind === "intake_workflow") {
-    return { ...base, also, kind: "identity", title: T.attention.identityTitle, detail: T.attention.identityDetail, action: T.attention.open }
+    return { ...base, also, kind: "identity", title: T.attention.identityTitle, detail: T.attention.identityDetail, action: T.attention.open, why: null, next: next(T.attention.next.identity) }
   }
   const action = actions?.get(source.id) ?? null
   const detail = action ? actionDetail(action, zone) : T.attention.noDetail
+  const because = why(action, reasons)
   if (item.state === "outcome_unconfirmed") {
-    return { ...base, also, kind: "unconfirmed", title: T.attention.unconfirmedTitle[source.actionType], detail, action: T.attention.check }
+    return { ...base, also, kind: "unconfirmed", title: T.attention.unconfirmedTitle[source.actionType], detail, action: T.attention.check, why: because, next: next(T.attention.next.unconfirmed) }
   }
   const availability = action ? stagedAvailability(action) : null
   if (availability === "conflict") {
-    return { ...base, also, kind: "conflict", title: T.attention.conflictTitle, detail, action: T.attention.resolve }
+    return { ...base, also, kind: "conflict", title: T.attention.conflictTitle, detail, action: T.attention.resolve, why: because, next: next(T.attention.next.conflict) }
   }
   if (availability === "unchecked") {
-    return { ...base, also, kind: "unchecked", title: T.attention.uncheckedTitle, detail, action: T.attention.review }
+    return { ...base, also, kind: "unchecked", title: T.attention.uncheckedTitle, detail, action: T.attention.review, why: because, next: next(T.attention.next.unchecked) }
   }
   const draft = source.actionType === "send_sms" || source.actionType === "send_email"
   return {
@@ -101,6 +134,8 @@ function toAttention(item: OperationsQueueItem, actions: Map<string, AttentionAc
     title: T.attention.approvalTitle[source.actionType],
     detail,
     action: draft ? T.attention.reviewDraft : T.attention.review,
+    why: because,
+    next: proposal(source.actionType, action),
   }
 }
 
@@ -120,11 +155,13 @@ export type AttentionView =
 export function buildAttention(
   queue: OperationsQueuePage,
   actions: Map<string, AttentionAction> | null,
-  zone: string
+  zone: string,
+  /** Decision-log sentences by action id; null when they could not be read. */
+  reasons: Map<string, string> | null = null
 ): AttentionView {
   if (queue.status === "unavailable") return { status: "unavailable" }
   const items = queue.items
-    .map((item) => toAttention(item, actions, zone))
+    .map((item) => toAttention(item, actions, zone, reasons))
     .sort((a, b) => RANK[a.kind] - RANK[b.kind] || b.observedAt.localeCompare(a.observedAt) || a.key.localeCompare(b.key))
   const count = (...kinds: AttentionKind[]) => items.filter((i) => kinds.includes(i.kind)).length
   return {

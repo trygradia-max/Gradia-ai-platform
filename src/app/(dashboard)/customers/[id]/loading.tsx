@@ -3,7 +3,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 /** Skeleton, never a spinner, while a customer file loads (UX-001; state matrix). */
 export default function CustomerDetailLoading() {
   return (
-    <div className="mx-auto max-w-5xl space-y-8">
+    <div className="mx-auto w-full max-w-5xl space-y-8">
       <Skeleton className="h-4 w-32" />
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-2">

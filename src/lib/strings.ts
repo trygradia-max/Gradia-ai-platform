@@ -80,7 +80,6 @@ export const STRINGS = {
     saved: "Saved",
     couldntSave:
       "Couldn't save — check your connection. Your edits are still here.",
-    approvalSent: "Sent — it's on its way.",
     approvalDropped: "Dropped. Nothing went out.",
     approvalRestored: "Restored to the queue.",
     alreadyDecided: "Already decided.",
@@ -190,6 +189,33 @@ export const STRINGS = {
         seeAll: "See all in Approvals",
         noDetail: "Open the record for details",
         alsoIntake: "Review intake evidence",
+        /** The decision log's own sentence. Absent when nothing was logged. */
+        why: "Why",
+        /** What was written down with the proposal. Never a generated reason. */
+        noted: "Noted",
+        proposes: "Gradia proposes",
+        nextStep: "Next step",
+        /** The change that would happen, said before anyone approves it. */
+        proposal: {
+          update_customer: "Apply the record change shown. Nothing is sent.",
+          resolve_customer: "Match this person to one record. Nothing is sent.",
+          record_interaction: "Save this as reported history. Nothing is sent.",
+          create_lead: "Save this person as a lead. Nothing is sent.",
+          add_note: "Save the note. Nothing is sent.",
+          book_appointment: "Put this booking on the calendar.",
+          reschedule_appointment: "Move the booking to the requested time.",
+          cancel_appointment: "Remove the booking from the calendar.",
+          send_sms: "Send the drafted text once you have read it.",
+          send_email: "Send the drafted email once you have read it.",
+          create_quote: "Draft a quote from your menu. Nothing is sent.",
+        },
+        proposalQuote: (services: string) => `Draft a quote for ${services}, priced from your menu. Nothing is sent.`,
+        next: {
+          unconfirmed: "Check the evidence first. Do not send it again.",
+          conflict: "Pick another time, or record why you are booking over it.",
+          unchecked: "Check the calendar. Approving checks it again.",
+          identity: "Match the submitted details to a customer.",
+        },
         review: "Review",
         reviewDraft: "Review draft",
         resolve: "Resolve",
@@ -321,11 +347,6 @@ export const STRINGS = {
       kpiLeads: "Leads captured",
       kpiBooked: "Appointments booked",
       kpiNeedsReview: "Needs your review",
-      /** Real count. Approvals are drafted customer messages unless noted. */
-      repliesNeedReview: (count: number) =>
-        count === 1
-          ? "1 reply needs your review."
-          : `${count} replies need your review.`,
       nothingNeedsReview: "Nothing needs your review.",
       channelsConnected: (live: number, total: number) =>
         `${live} of ${total} channels connected`,
@@ -532,6 +553,20 @@ export const STRINGS = {
       /** PERF-001: a pipeline column past its cap says how many older cards
        *  it is not drawing — the count is real, the rows are one search away. */
       pipelineOlder: (n: number) => `${n} older — search in Customers`,
+      stageFor: (name: string) => `Stage for ${name}`,
+      openRecord: "Open customer record",
+      draftedByGradia: "drafted by Gradia",
+      record: {
+        waitingTitle: "Waiting on you",
+        waitingReview: "Review",
+        waitingUnreadable: "Open proposals for this person could not be read.",
+        vehicle: "Vehicle",
+        noVehicle: "No vehicle on file yet.",
+        sizeUnknown: "size not set",
+        quotes: "Quotes",
+        quotesNone: "No quotes yet.",
+        unreadable: "This could not be read. Refresh before relying on it.",
+      },
     },
     approvals: {
       eyebrow: "Approvals",
@@ -543,8 +578,120 @@ export const STRINGS = {
         `A quick yes or no before anything leaves the shop — ${pending} pending${
           edits > 0 ? ` · ${edits} need a tweak` : ""
         }.`,
+      /** Every kind of proposal. A lead or a quote is not a "reply". */
+      itemsNeedReview: (n: number) =>
+        n === 1 ? "1 item needs your review." : `${n} items need your review.`,
       /** PERF-001: the queue draws a page at a time; the count is exact. */
       showMore: (n: number) => `Show ${n} more`,
+      callReviewLead: "Calls Gradia listened to with both people's consent are reviewed with their quoted words in",
+      callReviewLink: "Call review",
+      /** The approve button names what approving does. Only a message says "Send". */
+      cta: {
+        update_customer: "Approve edit",
+        resolve_customer: "Resolve customer",
+        record_interaction: "Save reported history",
+        create_lead: "Save the lead",
+        add_note: "Save the note",
+        book_appointment: "Book it",
+        reschedule_appointment: "Move the booking",
+        cancel_appointment: "Cancel the booking",
+        send_sms: "Send it",
+        send_email: "Send it",
+        create_quote: "Create draft quote",
+      },
+      /** What the executor just confirmed. Only a message says it was sent. */
+      done: {
+        update_customer: "Record updated. Nothing was sent.",
+        resolve_customer: "Customer resolved. Nothing was sent.",
+        record_interaction: "History saved. Nothing was sent.",
+        create_lead: "Lead saved. Nothing was sent.",
+        add_note: "Note saved. Nothing was sent.",
+        book_appointment: "Booked. It's on the calendar.",
+        reschedule_appointment: "Booking moved.",
+        cancel_appointment: "Booking canceled.",
+        send_sms: "Sent — it's on its way.",
+        send_email: "Sent — it's on its way.",
+        create_quote: "Draft quote created. Nothing was sent.",
+      },
+      viewResult: "View result",
+      reviewDetails: "Review details",
+      why: "Why",
+      ifApproved: "If you approve",
+      openCustomer: "Open customer record",
+      noCustomer: "No record for this person yet.",
+      review: {
+        eyebrow: "Review proposal",
+        kind: {
+          update_customer: "Customer edit",
+          resolve_customer: "Customer match",
+          record_interaction: "Reported history",
+          create_lead: "New lead",
+          add_note: "Note",
+          book_appointment: "Booking",
+          reschedule_appointment: "Reschedule",
+          cancel_appointment: "Cancellation",
+          send_sms: "Text draft",
+          send_email: "Email draft",
+          create_quote: "Draft quote",
+        },
+        customer: "Customer",
+        phone: "Phone",
+        vehicle: "Vehicle",
+        services: "Services",
+        servicesNone: "None named",
+        note: "Note",
+        service: "Service",
+        currentTime: "Current time",
+        requestedTime: "Requested time",
+        changeHint: "To change the details, drop this one and request a fresh proposal.",
+        unverified: "The result could not be verified. Check Activity before trying again.",
+      },
+      /** A menu price is a preview. Approving prices the draft again from the menu. */
+      quote: {
+        priceToday: (size: string | null) =>
+          size ? `Menu price today for ${size}. Priced again when you approve.` : "Base menu price. No vehicle size on file. Priced again when you approve.",
+        pricedOnApproval: "Priced from your menu when you approve.",
+        unmatched: (names: string) => `Not on your menu, so not priced: ${names}`,
+        noneMatched: "None of these services are on your menu. The draft would have no prices.",
+        status: {
+          draft: "Draft, not sent",
+          sent: "Sent",
+          viewed: "Opened by the customer",
+          accepted: "Accepted",
+          booked: "Booked",
+          declined: "Declined",
+          expired: "Expired",
+        },
+      },
+      decided: {
+        eyebrow: "Decision",
+        approved: "Approved",
+        dropped: "Dropped",
+        droppedBody: "Nothing was created or sent.",
+        unconfirmed: "Approved, result not confirmed",
+        unconfirmedBody: "An approval is not a result, and nothing recorded confirms this ran. Check the record before trying again.",
+        resultHeading: "Result",
+        resultFallback: "The result is recorded.",
+        resultUnreadable: "The result could not be read. Refresh before relying on it.",
+        resultGone: "The record this created is no longer on file.",
+        at: (when: string) => `Decided ${when}`,
+        backToQueue: "Back to the queue",
+        openCalendar: "Open Calendar",
+        openQuotes: "Open Quotes",
+        done: {
+          update_customer: "Record updated",
+          resolve_customer: "Customer resolved",
+          record_interaction: "History saved",
+          create_lead: "Lead saved",
+          add_note: "Note saved",
+          book_appointment: "Booked",
+          reschedule_appointment: "Booking moved",
+          cancel_appointment: "Booking canceled",
+          send_sms: "Text approved",
+          send_email: "Email approved",
+          create_quote: "Draft quote created",
+        },
+      },
     },
     operationsBrief: {
       eyebrow: "Operations brief",
@@ -748,6 +895,7 @@ export const STRINGS = {
       outcome: { handled: "Handled", needsYou: "Needs you", dropped: "Dropped", unresolved: "Not confirmed" },
       viewCall: "View call",
       reviewResult: "Review what happened",
+      viewResult: "View result",
     },
     call: {
       eyebrow: "Call record",

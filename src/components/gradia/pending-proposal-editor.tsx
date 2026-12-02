@@ -98,6 +98,9 @@ export type PendingProposalEditorProps = {
     | EmailInitial
 }
 
+/** Select labels: Base UI shows the raw value unless it is given the items. */
+const LEAD_STATUS_ITEMS: Record<LeadStatus, string> = { new: "New", quoted: "Quoted", booked: "Booked" }
+
 function toLocalInputValue(iso: string): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return ""
@@ -125,7 +128,7 @@ type EditorMeta = {
   icon: LucideIcon
   eyebrow: string
   title: string
-  /** What the approve button reads as for this action type. */
+  /** The approve button: it saves the edits, then runs this action. */
   approveCta: string
   tone: "lead" | "booking" | "outbound" | "money" | "note"
 }
@@ -149,21 +152,21 @@ const EDITOR_META: Record<ProposalKind, EditorMeta> = {
     icon: Calendar,
     eyebrow: "Booking",
     title: "Tweak the booking",
-    approveCta: "Book it",
+    approveCta: "Save & book it",
     tone: "booking",
   },
   send_sms: {
     icon: MessageSquare,
     eyebrow: "SMS",
     title: "Tweak the text",
-    approveCta: "Send the text",
+    approveCta: "Save & send the text",
     tone: "outbound",
   },
   send_email: {
     icon: Mail,
     eyebrow: "Email",
     title: "Tweak the email",
-    approveCta: "Send the email",
+    approveCta: "Save & send the email",
     tone: "outbound",
   },
 }
@@ -337,7 +340,12 @@ export function PendingProposalEditor(props: PendingProposalEditorProps) {
       toast.error(result.error)
       return
     }
-    toast.success(result.alreadyDecided ? "Already decided." : "Approved and saved.")
+    toast.success(
+      result.alreadyDecided ? STRINGS.toasts.alreadyDecided : STRINGS.pages.approvals.done[kind],
+      result.alreadyDecided
+        ? undefined
+        : { action: { label: STRINGS.pages.approvals.viewResult, onClick: () => router.push(`/approvals/${props.pendingId}`) } }
+    )
     router.replace("/approvals")
   }
 
@@ -444,6 +452,7 @@ export function PendingProposalEditor(props: PendingProposalEditorProps) {
                 <Label htmlFor="status">Status</Label>
                 <Select
                   value={leadStatus}
+                  items={LEAD_STATUS_ITEMS}
                   onValueChange={(v) => setLeadStatus(v as LeadStatus)}
                 >
                   <SelectTrigger id="status">
@@ -731,7 +740,7 @@ export function PendingProposalEditor(props: PendingProposalEditorProps) {
             ) : (
               <Check className="size-4" aria-hidden />
             )}
-            Save &amp; {meta.approveCta.toLowerCase()}
+            {meta.approveCta}
           </Button>
           <Button
             type="button"

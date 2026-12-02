@@ -23,6 +23,18 @@ const item: Variants = {
   },
 }
 
+/* Reduced motion starts from the same hidden state the server renders, then
+ * shows at once with no movement (see PageStagger). */
+const containerReduced: Variants = {
+  hidden: container.hidden,
+  show: { opacity: 1, transition: { duration: 0 } },
+}
+
+const itemReduced: Variants = {
+  hidden: item.hidden,
+  show: { opacity: 1, y: 0, transition: { duration: 0 } },
+}
+
 /**
  * Same stagger language as PageStagger, but fires on scroll-into-view
  * instead of on mount. Used on long marketing pages where sections
@@ -44,12 +56,14 @@ export function RevealOnScroll({
   const reduce = useReducedMotion()
   const MotionTag = motion[as] as typeof motion.div
 
+  // The client must always have a "show" to reach: the server rendered "hidden".
   return (
     <MotionTag
-      variants={reduce ? undefined : container}
-      initial={reduce ? undefined : "hidden"}
-      whileInView={reduce ? undefined : "show"}
-      viewport={{ once: true, amount: 0.15 }}
+      variants={reduce ? containerReduced : container}
+      initial="hidden"
+      {...(reduce
+        ? { animate: "show" }
+        : { whileInView: "show", viewport: { once: true, amount: 0.15 } })}
       className={cn(className)}
     >
       {children}
@@ -67,7 +81,7 @@ export function RevealItem({
   const reduce = useReducedMotion()
   return (
     <motion.div
-      variants={reduce ? undefined : item}
+      variants={reduce ? itemReduced : item}
       className={cn(className)}
     >
       {children}

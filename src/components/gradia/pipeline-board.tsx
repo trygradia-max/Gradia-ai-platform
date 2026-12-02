@@ -81,6 +81,9 @@ const STAGE_EMPTY_COPY: Record<CrmStage, string> = {
   lost: "Drag here to close one out — we'll ask why.",
 }
 
+/** Select labels: Base UI shows the raw value unless it is given the items. */
+const STAGE_ITEMS = Object.fromEntries(PIPELINE_STAGES.map((s) => [s.key, s.label])) as Record<CrmStage, string>
+
 const LOST_REASON_LABELS: Record<LostReason, string> = {
   price: "Price",
   timing: "Timing",
@@ -322,10 +325,12 @@ export function PipelineBoard({ initial }: { initial: PipelineData }) {
                         stagePicker={
                           <Select
                             value={c.stage}
+                            items={STAGE_ITEMS}
                             onValueChange={(v) => v && requestMove(c.id, v as CrmStage)}
                           >
                             <SelectTrigger
                               className="h-7 w-28 text-xs"
+                              aria-label={STRINGS.pages.customers.stageFor(c.name)}
                               onClick={(e) => e.stopPropagation()}
                             >
                               <SelectValue />
@@ -531,7 +536,7 @@ function LostReasonDialog({
             The reason feeds your leak report — no card goes to Lost without one.
           </DialogDescription>
         </DialogHeader>
-        <Select value={reason} onValueChange={(v) => v && setReason(v as LostReason)}>
+        <Select value={reason} items={LOST_REASON_LABELS} onValueChange={(v) => v && setReason(v as LostReason)}>
           <SelectTrigger>
             <SelectValue />
           </SelectTrigger>
@@ -708,6 +713,15 @@ function LeadSlideOver({
                   Quote this
                 </Link>
               )}
+
+              {detail.customerId ? (
+                <Link
+                  href={`/customers/${detail.customerId}`}
+                  className="inline-flex min-h-11 items-center text-sm font-medium text-accent-text underline-offset-4 hover:underline md:min-h-9"
+                >
+                  {STRINGS.pages.customers.openRecord}
+                </Link>
+              ) : null}
 
               {detail.nextActionAt ? (
                 <p className="text-xs text-muted-foreground">

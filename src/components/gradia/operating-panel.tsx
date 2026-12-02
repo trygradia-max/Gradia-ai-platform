@@ -113,15 +113,18 @@ export function MetricCard({ label, value, detail, href }: { label: string; valu
   )
 }
 
-/** One decision waiting on the owner: copy, status, one action. */
+/** One decision waiting on the owner: copy, why it matters, what is proposed, status, one action. */
 export function WorkRow({
   title,
   detail,
+  facts,
   badge,
   children,
 }: {
   title: string
   detail: ReactNode
+  /** Short labelled lines under the detail ("Why", "Gradia proposes"). */
+  facts?: { label: string; text: string }[]
   badge: ReactNode
   children: ReactNode
 }) {
@@ -130,6 +133,16 @@ export function WorkRow({
       <div className="min-w-0 flex-1 space-y-0.5">
         <p className="text-base font-medium break-words text-foreground">{title}</p>
         <p className="text-xs break-words text-muted-foreground">{detail}</p>
+        {facts?.length ? (
+          <dl className="space-y-0.5 pt-1 text-xs">
+            {facts.map((fact) => (
+              <div key={fact.label}>
+                <dt className="inline font-medium text-foreground">{fact.label}: </dt>
+                <dd className="inline break-words text-muted-foreground">{fact.text}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : null}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
         {badge}

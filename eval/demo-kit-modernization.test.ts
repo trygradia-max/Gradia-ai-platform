@@ -3,6 +3,14 @@ import { describe, expect, it } from "vitest"
 
 const seed = readFileSync("scripts/seed-smoke.mjs", "utf8")
 const runbook = readFileSync("docs/demo/INVESTOR_DEMO_RUNBOOK.md", "utf8")
+const clearAction = readFileSync("src/app/actions/demo-data.ts", "utf8")
+
+/** The object literal passed to the insert that stages one pending action type. */
+function stagedPayload(actionType: string): string {
+  const start = seed.indexOf(`action_type: "${actionType}"`)
+  expect(start, actionType).toBeGreaterThan(-1)
+  return seed.slice(start, seed.indexOf(".select(", start))
+}
 
 describe("investor demo kit", () => {
   it("refuses accidental remote service-role writes", () => {
@@ -17,13 +25,64 @@ describe("investor demo kit", () => {
   })
 
   it("seeds one cleanable draft-quote proposal with no price of its own", () => {
-    const block = seed.slice(seed.indexOf('action_type: "create_quote"'), seed.indexOf("pending create_quote:"))
+    const block = stagedPayload("create_quote")
     expect(block).toContain("smoke: true")
-    expect(block).toContain('customer_name: "SMOKE: Ada Ceramic"')
-    expect(block).toContain('notes: "[smoke-seed]"')
+    expect(block).toContain('source: "demo"')
+    expect(block).toContain('customer_name: "Ada Rivera (Demo)"')
+    expect(block).toContain('services: ["Ceramic Coating (Demo)"]')
     expect(block).not.toMatch(/cents|price|discount/)
     expect(seed).toContain('.from("quotes").delete().eq("shop_id", shopId).eq("internal_note", "[smoke-seed]")')
     expect(runbook).toContain("Draft quote")
+  })
+
+  it("tells one story: the new lead and the draft quote are the same synthetic person, each with a logged reason", () => {
+    const lead = stagedPayload("create_lead")
+    const quote = stagedPayload("create_quote")
+    for (const block of [lead, quote]) {
+      expect(block).toContain('customer_name: "Ada Rivera (Demo)"')
+      expect(block).toContain('phone: "+15550000101"')
+      expect(block).toContain('car_info: "2022 Tesla Model Y, white"')
+    }
+    // She is a known customer whose vehicle size is on file, so the menu price is exact.
+    expect(seed).toMatch(/customer_id: ada, year: 2022, make: "Tesla", model: "Model Y", color: "White", size_class: "truck_suv"/)
+    expect(seed).toContain('name: "Ceramic Coating (Demo)"')
+    expect(seed).toMatch(/base_price_by_size: \{ sedan: 60000, truck_suv: 70000 \}/)
+    // Both proposals carry a decision-log row, labelled as seeded.
+    expect(seed).toMatch(/pending_action_id: pendingLead\.id, source: "demo"/)
+    expect(seed).toMatch(/pending_action_id: pendingQuote\.id, source: "demo"/)
+    // Her message is the evidence behind the lead.
+    expect(seed).toContain("What would ceramic coating cost?")
+  })
+
+  it("labels every person and service as synthetic without showing technical markers", () => {
+    for (const name of ["Ada Rivera (Demo)", "Cy Brooks (Demo)", "Bo Tran (Demo)", "Dee Walker (Demo)", "Eli Moss (Demo)"]) {
+      expect(seed).toContain(`"${name}"`)
+    }
+    // The old visible markers are cleanup-only now.
+    expect(seed).not.toMatch(/name: "SMOKE:|customer_name: "SMOKE:/)
+    expect(seed).not.toMatch(/(pin_notes|notes|content): "[^"]*\[smoke-seed\]/)
+    // Synthetic contact details only.
+    expect(seed.match(/\+1555000\d{4}/g)?.length).toBeGreaterThan(5)
+    expect(seed).not.toMatch(/@(?!example\.com)[a-z0-9-]+\.[a-z]+/i)
+  })
+
+  it("removes exactly the marked rows and the rows linked to a demo customer, in the seed and the Settings action alike", () => {
+    expect(seed).toContain('.or("name.like.SMOKE:%,source.eq.demo")')
+    expect(seed).toContain('.from("leads").delete().eq("shop_id", shopId).in("customer_id", demoIds)')
+    expect(seed).toContain('.from("appointments").delete().eq("shop_id", shopId).in("customer_id", demoIds)')
+    expect(seed).toContain('.like("description", `%${MARKER}%`)')
+    expect(clearAction).toContain('.or("name.like.SMOKE:%,source.eq.demo")')
+    expect(clearAction).toMatch(/from\("leads"\)[\s\S]{0,140}\.in\("customer_id", demoIds\)/)
+    expect(clearAction).toMatch(/from\("appointments"\)[\s\S]{0,140}\.in\("customer_id", demoIds\)/)
+    expect(clearAction).toContain('.like("description", "%[smoke-seed]%")')
+    // A failed lookup removes nothing rather than guessing.
+    expect(clearAction).toContain("Demo rows could not be identified. Nothing was removed.")
+  })
+
+  it("only changes the shop's time zone when asked, and only to a real zone", () => {
+    expect(seed).toContain('const TIMEZONE = valOf("--timezone")')
+    expect(seed).toContain('new Intl.DateTimeFormat("en-US", { timeZone: TIMEZONE }).format()')
+    expect(seed).toMatch(/if \(TIMEZONE && TIMEZONE !== shop\.timezone\)/)
   })
 
   it("uses the governed seven-step builder in the demo story", () => {

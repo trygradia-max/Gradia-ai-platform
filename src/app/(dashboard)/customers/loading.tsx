@@ -5,7 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton"
  *  this the whole page suspended on a blank screen (2026-07-13 audit). */
 export default function CustomersLoading() {
   return (
-    <div className="mx-auto max-w-6xl space-y-8">
+    <div className="mx-auto w-full max-w-6xl space-y-8">
       <div className="space-y-2">
         <Skeleton className="h-3 w-20" />
         <Skeleton className="h-7 w-64" />

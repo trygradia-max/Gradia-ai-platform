@@ -6,6 +6,7 @@ import {
   ArrowRight,
   Bot,
   Calendar,
+  FileText,
   Mail,
   MessageSquare,
   PhoneCall,
@@ -35,6 +36,7 @@ function itemIcon(item: ActivityFeedItem) {
   if (item.kind === "call") return PhoneCall
   if (item.kind === "agent_run") return Bot
   const t = item.title.toLowerCase()
+  if (t.includes("quote")) return FileText
   if (t.includes("email")) return Mail
   if (t.includes("book") || t.includes("resched") || t.includes("cancel"))
     return Calendar
@@ -149,6 +151,9 @@ export function ActivityFeed({ items }: { items: ActivityFeedItem[] }) {
                       {item.detail}
                     </p>
                   ) : null}
+                  {item.result ? (
+                    <p className="font-data text-sm text-foreground">{item.result}</p>
+                  ) : null}
                   {/* The decision log line (spec §5.1) — data, not decoration. */}
                   {item.because ? (
                     <p className="border-l-2 border-border pl-2.5 text-xs text-muted-foreground">
@@ -174,7 +179,9 @@ export function ActivityFeed({ items }: { items: ActivityFeedItem[] }) {
                           ? s.viewCall
                           : item.outcome === "unresolved"
                             ? s.reviewResult
-                            : s.filters.needsReview}
+                            : item.outcome === "handled"
+                              ? s.viewResult
+                              : s.filters.needsReview}
                         <ArrowRight className="size-3" aria-hidden />
                       </Link>
                     ) : null}

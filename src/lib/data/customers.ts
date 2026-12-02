@@ -1,3 +1,4 @@
+import { normalizePhone } from "@/lib/customers"
 import { createClient } from "@/lib/supabase/server"
 import { requireShop } from "@/lib/shop"
 import type {
@@ -5,6 +6,9 @@ import type {
   CustomerRow,
   InteractionRow,
   LeadRow,
+  PendingActionType,
+  QuoteStatus,
+  VehicleRow,
 } from "@/lib/types/database"
 
 export type CustomerWithCounts = CustomerRow & {
@@ -109,11 +113,27 @@ async function lastInteractionByCustomer(
   return out
 }
 
+export type CustomerQuoteLine = {
+  id: string
+  status: QuoteStatus
+  total_cents: number
+  is_range: boolean
+  created_by: "owner" | "agent" | "whisper"
+  created_at: string
+}
+
+/** An open proposal about this person, matched by exact id or canonical phone. */
+export type CustomerProposal = { id: string; action_type: PendingActionType; created_at: string }
+
 export type CustomerDetail = {
   customer: CustomerRow
   interactions: InteractionRow[]
   leads: LeadRow[]
   appointments: AppointmentRow[]
+  /** The record's operating context. Null: the read failed (never shown as none). */
+  vehicles: Pick<VehicleRow, "id" | "year" | "make" | "model" | "color" | "size_class">[] | null
+  quotes: CustomerQuoteLine[] | null
+  proposals: CustomerProposal[] | null
 }
 
 const INTERACTIONS_LIMIT = 50
@@ -139,7 +159,8 @@ export async function getCustomerDetailForCurrentShop(
   if (!customerRow) return null
   const customer = customerRow as CustomerRow
 
-  const [interactionsRes, leadsRes, appointmentsRes] = await Promise.all([
+  const phone = normalizePhone(customer.phone)
+  const [interactionsRes, leadsRes, appointmentsRes, vehiclesRes, quotesRes, proposalsRes] = await Promise.all([
     supabase
       .from("interactions")
       .select("*")
@@ -159,7 +180,41 @@ export async function getCustomerDetailForCurrentShop(
       .eq("shop_id", shop.id)
       .eq("customer_id", customerId)
       .order("scheduled_at", { ascending: false }),
+    supabase
+      .from("vehicles")
+      .select("id, year, make, model, color, size_class")
+      .eq("shop_id", shop.id)
+      .eq("customer_id", customerId)
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("quotes")
+      .select("id, status, total_cents, is_range, created_by, created_at")
+      .eq("shop_id", shop.id)
+      .eq("customer_id", customerId)
+      .order("created_at", { ascending: false })
+      .limit(20),
+    // Open proposals that name this person: the same identity rule the executor uses.
+    supabase
+      .from("pending_actions")
+      .select("id, action_type, created_at")
+      .eq("shop_id", shop.id)
+      .in("status", ["pending", "edit_requested"])
+      .or(
+        [`payload->>customer_id.eq.${customerId}`, phone ? `payload->>phone.eq.${phone}` : null]
+          .filter(Boolean)
+          .join(",")
+      )
+      .order("created_at", { ascending: false })
+      .limit(20),
   ])
+
+  const listOrNull = <T,>(label: string, res: { data: unknown; error: unknown }): T[] | null => {
+    if (res.error) {
+      console.error(`[data/customers] ${label} query failed:`, res.error)
+      return null
+    }
+    return (res.data as T[] | null) ?? []
+  }
 
   return {
     customer,
@@ -167,5 +222,8 @@ export async function getCustomerDetailForCurrentShop(
     leads: (leadsRes.data as LeadRow[] | null) ?? [],
     appointments:
       (appointmentsRes.data as AppointmentRow[] | null) ?? [],
+    vehicles: listOrNull("vehicles", vehiclesRes),
+    quotes: listOrNull("quotes", quotesRes),
+    proposals: listOrNull("proposals", proposalsRes),
   }
 }

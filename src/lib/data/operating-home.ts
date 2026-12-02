@@ -150,9 +150,13 @@ export async function loadOperatingHome(now: Date = new Date()): Promise<Operati
   const none = Promise.resolve({ data: [], error: null } as Result<unknown>)
 
   // One follow-up batch; every read stays tenant-scoped and bounded by the ids above.
-  const [queueActionsRes, linkedQuotesRes, callActionsRes, vehiclesRes, assignmentsRes, membersRes] = await Promise.all([
+  const [queueActionsRes, decisionsRes, linkedQuotesRes, callActionsRes, vehiclesRes, assignmentsRes, membersRes] = await Promise.all([
     queueActionIds.length
       ? settled("queue actions", db.from("pending_actions").select("id, action_type, status, payload").eq("shop_id", shop.id).in("id", queueActionIds))
+      : none,
+    // The decision log's "why" for exactly these proposals. Missing rows mean no line, never an invented one.
+    queueActionIds.length
+      ? settled("decisions", db.from("action_decisions").select("pending_action_id, because").eq("shop_id", shop.id).in("pending_action_id", queueActionIds))
       : none,
     quoteIds.length
       ? settled("linked quotes", db.from("quotes").select("id, total_cents, is_range").eq("shop_id", shop.id).in("id", quoteIds))
@@ -172,6 +176,7 @@ export async function loadOperatingHome(now: Date = new Date()): Promise<Operati
   ])
 
   const queueActions = rows<AttentionAction>("queue actions", queueActionsRes)
+  const decisions = rows<{ pending_action_id: string; because: string }>("decisions", decisionsRes)
   const linkedQuotes = rows<LinkedQuote>("linked quotes", linkedQuotesRes)
   const callActions = rows<{ id: string }>("call actions", callActionsRes)
 
@@ -199,7 +204,12 @@ export async function loadOperatingHome(now: Date = new Date()): Promise<Operati
     zone,
     zoneFallback: fallback,
     attention: queue
-      ? buildAttention(queue, queueActions && new Map(queueActions.map((a) => [a.id, a])), zone)
+      ? buildAttention(
+          queue,
+          queueActions && new Map(queueActions.map((a) => [a.id, a])),
+          zone,
+          decisions && new Map(decisions.map((d) => [d.pending_action_id, d.because]))
+        )
       : { status: "unavailable" },
     callsToday: countOf(callsRes),
     today: jobs && jobs.length < ROW_LIMIT ? buildToday(jobs, day, { vehicles, assignees }) : null,

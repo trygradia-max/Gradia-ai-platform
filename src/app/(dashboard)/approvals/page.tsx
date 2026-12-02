@@ -7,27 +7,33 @@ import {
   listOpenApprovalsForCurrentShop,
   listRecentAgentActivity,
 } from "@/lib/data/pending-actions"
+import { listDecisionReasons, previewQuoteProposals } from "@/lib/data/proposal-context"
 import { STRINGS } from "@/lib/strings"
 
 export const dynamic = "force-dynamic"
 
 export default async function ApprovalsPage() {
   const items = await listOpenApprovalsForCurrentShop()
-  const activity = await listRecentAgentActivity()
+  // Read-only context for the cards. A failed read leaves the line out; it never blocks the queue.
+  const [activity, reasons, previews] = await Promise.all([
+    listRecentAgentActivity(),
+    listDecisionReasons(items.map((i) => i.id)),
+    previewQuoteProposals(items),
+  ])
   const editCount = items.filter(
     (i) => i.status === "edit_requested"
   ).length
   const pendingCount = items.length - editCount
 
   return (
-    <div className="mx-auto max-w-3xl space-y-10">
+    <div className="mx-auto w-full max-w-3xl space-y-10">
       <SectionHeader
         level={1}
         eyebrow={STRINGS.pages.approvals.eyebrow}
         title={
           items.length === 0
             ? STRINGS.pages.home.nothingNeedsReview
-            : STRINGS.pages.home.repliesNeedReview(items.length)
+            : STRINGS.pages.approvals.itemsNeedReview(items.length)
         }
         subhead={
           items.length === 0
@@ -36,15 +42,16 @@ export default async function ApprovalsPage() {
         }
       />
 
+      <ApprovalsList items={items} reasons={reasons ?? {}} previews={previews} />
+
+      {/* A pointer, not the queue: it sits after the work that is waiting. */}
       <p className="text-sm text-muted-foreground">
-        Calls Gradia listened to with both people&apos;s consent are reviewed with their quoted words in{" "}
-        <Link href="/calls/copilot" className="inline-flex min-h-11 items-center text-accent-text underline-offset-4 hover:underline">
-          Call review
+        {STRINGS.pages.approvals.callReviewLead}{" "}
+        <Link href="/calls/copilot" className="text-accent-text underline underline-offset-4">
+          {STRINGS.pages.approvals.callReviewLink}
         </Link>
         .
       </p>
-
-      <ApprovalsList items={items} />
 
       {activity.length > 0 ? (
         <section className="space-y-3">

@@ -180,7 +180,11 @@ export function QuoteBuilder({
       <section className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1.5">
           <Label>Customer</Label>
-          <Select value={customerId ?? ""} onValueChange={pickCustomer}>
+          <Select
+            value={customerId ?? ""}
+            items={customers.map((c) => ({ value: c.id, label: c.name ?? c.phone ?? c.email ?? "Unnamed" }))}
+            onValueChange={pickCustomer}
+          >
             <SelectTrigger>
               <SelectValue placeholder="Who's this for?" />
             </SelectTrigger>
@@ -198,6 +202,10 @@ export function QuoteBuilder({
           {vehicles.length > 0 ? (
             <Select
               value={vehicleId ?? ""}
+              items={vehicles.map((v) => ({
+                value: v.id,
+                label: `${describeVehicle(v) ?? "Vehicle"}${v.size_class ? "" : " (size unknown)"}`,
+              }))}
               onValueChange={(v) => setVehicleId(v || null)}
             >
               <SelectTrigger>
