@@ -70,7 +70,21 @@ export function OperatingHomeView({
           </>
         }
       />
-      {home.zoneFallback ? <p className="text-xs text-status-warning-fg">{T.zoneFallback}</p> : null}
+      {home.zoneFallback ? (
+        <p className="text-xs text-status-warning-fg">{T.zoneFallback}</p>
+      ) : (
+        <p className="text-xs text-muted-foreground" data-testid="home-zone">
+          {STRINGS.timeZone.shownIn(home.zoneLabel)}
+          {home.zoneConfirmed ? null : (
+            <>
+              {" · "}
+              <Link href="/settings#time-zone" className="text-accent-text underline-offset-2 hover:underline">
+                {STRINGS.timeZone.unconfirmedHint}
+              </Link>
+            </>
+          )}
+        </p>
+      )}
 
       <section aria-label={M.label} className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <MetricCard label={M.review} value={needs ?? T.unavailable} detail={reviewDetail(home.attention)} href="/approvals" />

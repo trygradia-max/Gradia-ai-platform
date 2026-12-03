@@ -24,6 +24,7 @@ import { FEATURES } from "@/lib/features"
 import { advanceJobStatus } from "@/lib/jobs"
 import { recordInteraction } from "@/lib/memory"
 import { requireShop, requireUser } from "@/lib/shop"
+import { formatDateTime, resolveTimeZone } from "@/lib/shop-day"
 import { createClient } from "@/lib/supabase/server"
 import { createServiceClient } from "@/lib/supabase/service"
 import type {
@@ -366,25 +367,23 @@ export async function rescheduleJob(
     }
   }
 
+  // Words about the new time use the shop's clock (the server runs in UTC).
+  const { data: zoneRow } = await supabase.from("shops").select("timezone").eq("id", shop.id).maybeSingle()
+  const zone = resolveTimeZone((zoneRow as { timezone: string | null } | null)?.timezone).zone
+
   await recordInteraction(supabase, {
     shopId: shop.id,
     customerId: job.customer_id,
     channel: "note",
     role: "system",
-    content: `Job rescheduled to ${newStart.toLocaleString()}.`,
+    content: `Job rescheduled to ${formatDateTime(newStart, zone, { withZone: true })}.`,
     metadata: { kind: "job_reschedule", appointment_id: jobId, new_start: newStart.toISOString() },
   })
 
   // Customer heads-up: staged, never auto-sent (calendar-adjacent outbound).
   let notificationStaged = false
   if (job.customer?.phone && newStart.getTime() > Date.now()) {
-    const when = newStart.toLocaleString(undefined, {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-    })
+    const when = formatDateTime(newStart, zone, { withZone: true })
     const first = job.customer.name?.trim().split(/\s+/)[0]
     const { error: stageErr } = await supabase.from("pending_actions").insert({
       shop_id: shop.id,

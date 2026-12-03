@@ -102,3 +102,127 @@ export function formatTimeRange(startIso: string, minutes: number | null, zone: 
   return start.match(suffix)?.[1] === end.match(suffix)?.[1] ? `${start.replace(suffix, "")}–${end}` : `${start}–${end}`
 }
 
+
+// --- Wall-clock times and calendar dates in the shop's zone -----------------
+// Calendar, block time and drag-to-move read and write in the SHOP's zone so a
+// viewer on another device clock (or the UTC server) sees the same day and hour.
+// A stored instant never changes because the display zone does.
+
+const DAY_MS = 86_400_000
+
+/**
+ * The UTC instant for a wall-clock time (minutes after local midnight) on a
+ * calendar date in `zone`. A time skipped by a spring-forward gap moves forward
+ * by the gap (2:30 AM becomes 3:30 AM); an hour repeated in the fall resolves to
+ * its first occurrence. Day and minutes may overflow.
+ */
+export function zonedTimeToInstant(year: number, month: number, day: number, minutes: number, zone: string): Date {
+  const wall = Date.UTC(year, month - 1, day, 0, minutes)
+  const before = offsetMs(new Date(wall - DAY_MS), zone)
+  const after = offsetMs(new Date(wall + DAY_MS), zone)
+  const valid = [wall - before, wall - after].filter((t) => t + offsetMs(new Date(t), zone) === wall)
+  if (valid.length > 0) return new Date(Math.min(...valid))
+  return new Date(wall - before)
+}
+
+/** Minutes after local midnight in `zone` (0–1439). */
+export function minutesIntoDay(iso: string | Date, zone: string): number {
+  const p = parts(new Date(iso), zone)
+  return p.hour * 60 + p.minute
+}
+
+export type DateKey = string
+
+/** A strict YYYY-MM-DD calendar date, or null when it is not a real date. */
+export function parseDateKey(key: string | null | undefined): { year: number; month: number; day: number } | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key?.trim() ?? "")
+  if (!m) return null
+  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])]
+  const d = new Date(Date.UTC(year, month - 1, day))
+  if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) return null
+  return { year, month, day }
+}
+
+export function addDaysToKey(key: DateKey, days: number): DateKey {
+  const p = parseDateKey(key)
+  if (!p) throw new Error(`Not a calendar date: ${key}`)
+  return new Date(Date.UTC(p.year, p.month - 1, p.day + days)).toISOString().slice(0, 10)
+}
+
+/** 0 = Sunday … 6 = Saturday, for a calendar date (no zone involved). */
+export function weekdayOfKey(key: DateKey): number {
+  const p = parseDateKey(key)
+  if (!p) throw new Error(`Not a calendar date: ${key}`)
+  return new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCDay()
+}
+
+export type ShopCalendarDay = { key: DateKey; start: Date; end: Date }
+
+/** The shop-local day for a calendar date: [local midnight, next local midnight). */
+export function dayOfKey(key: DateKey, zone: string): ShopCalendarDay {
+  const p = parseDateKey(key)
+  if (!p) throw new Error(`Not a calendar date: ${key}`)
+  return {
+    key,
+    start: zonedMidnight(p.year, p.month, p.day, zone),
+    end: zonedMidnight(p.year, p.month, p.day + 1, zone),
+  }
+}
+
+/** Monday-to-Monday week containing `key`, as seven shop-local days. */
+export function weekOfKey(key: DateKey, zone: string): ShopCalendarDay[] {
+  const weekday = weekdayOfKey(key)
+  const monday = addDaysToKey(key, weekday === 0 ? -6 : 1 - weekday)
+  return Array.from({ length: 7 }, (_, i) => dayOfKey(addDaysToKey(monday, i), zone))
+}
+
+/** Formats a calendar date without letting any zone shift it. */
+export function formatDateKey(key: DateKey, options: Intl.DateTimeFormatOptions): string {
+  const p = parseDateKey(key)
+  if (!p) return key
+  return new Intl.DateTimeFormat("en-US", { ...options, timeZone: "UTC" }).format(new Date(Date.UTC(p.year, p.month - 1, p.day, 12)))
+}
+
+/** "YYYY-MM-DDTHH:mm" for an <input type="datetime-local">, in the shop's zone. */
+export function toZonedInputValue(iso: string | Date, zone: string): string {
+  const p = parts(new Date(iso), zone)
+  const pad = (n: number) => String(n).padStart(2, "0")
+  return `${p.year}-${pad(p.month)}-${pad(p.day)}T${pad(p.hour)}:${pad(p.minute)}`
+}
+
+/** Reads a datetime-local value as wall time in the shop's zone; null when malformed. */
+export function fromZonedInputValue(value: string, zone: string): Date | null {
+  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})$/.exec(value.trim())
+  if (!m) return null
+  const date = parseDateKey(m[1])
+  const hour = Number(m[2])
+  const minute = Number(m[3])
+  if (!date || hour > 23 || minute > 59) return null
+  return zonedTimeToInstant(date.year, date.month, date.day, hour * 60 + minute, zone)
+}
+
+/** "Mon, Dec 2, 6:00 PM" in the shop's zone; `withZone` adds "PST" for text that leaves the app. */
+export function formatDateTime(iso: string | Date, zone: string, options: { withZone?: boolean } = {}): string {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: zone,
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: options.withZone ? "short" : undefined,
+  }).format(new Date(iso))
+}
+
+/** "Pacific Time" (or the zone id when the runtime has no name for it). */
+export function zoneDisplayName(zone: string, at: Date = new Date()): string {
+  try {
+    const name = new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "longGeneric" })
+      .formatToParts(at)
+      .find((p) => p.type === "timeZoneName")?.value
+    if (name && !/^GMT[+-]/.test(name)) return name
+  } catch {
+    // fall through
+  }
+  return zone.replace(/_/g, " ")
+}

@@ -213,14 +213,17 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("owner journey release acceptance", {
   })
 
   stage("[onboarding] the wizard creates exactly one owned workspace, saving again edits it, and it stays closed until finished", async () => {
-    const saved = await saveShop({ name: "Acceptance Detailing (Demo)", location: "Testville, OR", phone: "+15555550100", businessKind: "detailing" })
+    const saved = await saveShop({ name: "Acceptance Detailing (Demo)", location: "Testville, OR", phone: "+15555550100", businessKind: "detailing", timezone: "America/Los_Angeles" })
     if (!saved.ok) throw new Error(saved.error)
     shopId = saved.shop.id
+    // The owner's confirmed zone is the canonical shops.timezone, not the column default.
+    expect(saved.shop.timezone).toBe("America/Los_Angeles")
+    expect((saved.shop.settings as Record<string, { zone?: string }>).timezone_confirmed?.zone).toBe("America/Los_Angeles")
     shops.push(shopId)
     expect((await requireShop()).id).toBe(shopId)
     expect(needsOnboarding(saved.shop.settings as Record<string, unknown>)).toBe(true)
     // Saving again edits the same workspace.
-    expect(await saveShop({ name: "Acceptance Detailing (Demo)", location: "Testville, OR", phone: "+15555550100", businessKind: "detailing" })).toMatchObject({ ok: true, shop: { id: shopId } })
+    expect(await saveShop({ name: "Acceptance Detailing (Demo)", location: "Testville, OR", phone: "+15555550100", businessKind: "detailing", timezone: "America/Los_Angeles" })).toMatchObject({ ok: true, shop: { id: shopId } })
     expect((await db.from("shops").select("id").eq("owner_id", ownerId)).data).toHaveLength(1)
     expect((await db.from("shop_memberships").select("role,active").eq("shop_id", shopId)).data).toEqual([{ role: "owner", active: true }])
     expect(await saveOnboardingProgress({ step: 3, numberSkipped: true })).toEqual({ ok: true })
@@ -362,7 +365,7 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("owner journey release acceptance", {
     const mine = new Map(h.jar)
     h.jar.clear()
     users.push(await signInByOneTimeLink(db, `acceptance-other-${uniq()}@example.test`))
-    const other = await saveShop({ name: "Other Shop (Demo)", businessKind: "detailing" })
+    const other = await saveShop({ name: "Other Shop (Demo)", businessKind: "detailing", timezone: "America/Chicago" })
     if (!other.ok) throw new Error(other.error)
     shops.push(other.shop.id)
     expect((await activateAgentDefinitionRevision({ agentId, revision, expectedHash: hash, expectedPointer: null })).ok).toBe(false)

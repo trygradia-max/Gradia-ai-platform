@@ -63,7 +63,9 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("the seeded demo's linked lead and dr
 
   /** Seed the demo, then approve its lead and then its quote as the owner: the presenter's order. */
   async function approvedDemo() {
-    seed("--timezone", "America/Los_Angeles")
+    // The presenter's zone is the shop's own setting (Settings -> Time zone); the seed never changes it.
+    expect((await db.from("shops").update({ timezone: "America/Los_Angeles" }).eq("id", shop.shopId)).error).toBeNull()
+    seed()
     const staged = (await db.from("pending_actions").select("id,action_type,payload").eq("shop_id", shop.shopId).eq("status", "pending").eq("payload->>smoke", "true")).data ?? []
     const lead = staged.find((a) => a.action_type === "create_lead")!
     const quote = staged.find((a) => a.action_type === "create_quote")!

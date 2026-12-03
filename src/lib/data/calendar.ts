@@ -7,6 +7,8 @@
 
 import { createClient } from "@/lib/supabase/server"
 import { requireShop } from "@/lib/shop"
+import { parseDateKey, shopDate, weekOfKey, type DateKey } from "@/lib/shop-day"
+import { readShopTimeZone } from "@/lib/shop-time-zone"
 import { readWorkingHours, type WorkingHours } from "@/lib/working-hours"
 import { describeVehicle, vehiclesByCustomerIds } from "@/lib/vehicles"
 import type {
@@ -39,14 +41,30 @@ export type CalendarJob = {
   confirmed: boolean
 }
 
+export type CalendarDay = { key: DateKey; startIso: string; endIso: string }
+
 export type CalendarWeek = {
   weekStartIso: string
+  /** Monday of the week, as a calendar date in the shop's zone. */
+  weekKey: DateKey
+  /** Seven shop-local days (23 or 25 hours on a DST change). */
+  days: CalendarDay[]
+  /** Today's date in the shop's zone when the page was read. */
+  todayKey: DateKey
+  /** Every day, time, drop and block on the page uses this zone. */
+  zone: string
+  zoneLabel: string
+  zoneConfirmed: boolean
+  /** No usable zone is stored, so UTC is used and said. */
+  zoneFallback: boolean
   jobs: CalendarJob[]
   /** Per-day working hours (shops.settings.calendar.working_hours) —
    *  drives the over-capacity warning; closed days = 0 capacity. */
   workingHours: WorkingHours
 }
 
+/** Server-local week start. Not used by the Calendar (which reads the shop's
+ *  zone, see loadCalendarWeek); kept for the legacy today-money reader. */
 export function startOfWeek(d: Date): Date {
   const out = new Date(d)
   out.setHours(0, 0, 0, 0)
@@ -60,9 +78,21 @@ export async function loadCalendarWeek(weekParam?: string): Promise<CalendarWeek
   const shop = await requireShop()
   const supabase = await createClient()
 
-  const anchor = weekParam ? new Date(weekParam) : new Date()
-  const weekStart = startOfWeek(Number.isNaN(anchor.getTime()) ? new Date() : anchor)
-  const weekEnd = new Date(weekStart.getTime() + 7 * 86_400_000)
+  // The shop's zone decides which instants make up "this week", so the server
+  // clock (UTC) and the viewer's device clock never change the window.
+  const { data: shopRow, error: shopError } = await supabase
+    .from("shops")
+    .select("timezone, settings")
+    .eq("id", shop.id)
+    .maybeSingle()
+  if (shopError) throw new Error(shopError.message)
+  const shopFields = shopRow as Pick<ShopRow, "timezone" | "settings"> | null
+  const tz = readShopTimeZone(shopFields)
+  const todayKey = shopDate(new Date(), tz.zone)
+  const anchorKey = parseDateKey(weekParam) ? weekParam!.trim() : todayKey
+  const week = weekOfKey(anchorKey, tz.zone)
+  const weekStart = week[0].start
+  const weekEnd = week[6].end
 
   const { data, error } = await supabase
     .from("appointments")
@@ -84,14 +114,7 @@ export async function loadCalendarWeek(weekParam?: string): Promise<CalendarWeek
     .filter((id): id is string => Boolean(id))
   const vehicles = await vehiclesByCustomerIds(supabase, shop.id, customerIds)
 
-  const { data: shopRow } = await supabase
-    .from("shops")
-    .select("settings")
-    .eq("id", shop.id)
-    .maybeSingle()
-  const workingHours = readWorkingHours(
-    (shopRow as Pick<ShopRow, "settings"> | null)?.settings
-  )
+  const workingHours = readWorkingHours(shopFields?.settings)
 
   const jobs: CalendarJob[] = rows.map((r) => ({
     id: r.id,
@@ -120,6 +143,13 @@ export async function loadCalendarWeek(weekParam?: string): Promise<CalendarWeek
 
   return {
     weekStartIso: weekStart.toISOString(),
+    weekKey: week[0].key,
+    days: week.map((d) => ({ key: d.key, startIso: d.start.toISOString(), endIso: d.end.toISOString() })),
+    todayKey,
+    zone: tz.zone,
+    zoneLabel: tz.label,
+    zoneConfirmed: tz.confirmed,
+    zoneFallback: tz.fallback,
     jobs,
     workingHours,
   }

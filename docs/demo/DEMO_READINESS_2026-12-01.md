@@ -72,7 +72,7 @@ Listed in the work log entry for this commit.
 
 ## Residual risks
 
-- **Shop time zone.** New shops default to `America/New_York` and owners cannot change it. Home uses the shop's zone and Calendar the viewer's, so the same job showed 4:30 PM on Home and 1:30 PM on Calendar for a Pacific viewer. The seed's `--timezone` aligns a demo shop; real shops still need an owner setting.
+- ~~**Shop time zone.**~~ Resolved on 2026-12-02 (`claude/shop-timezone`). Onboarding now requires the owner to confirm a named IANA zone, Settings can change it safely, and Home, Calendar, job details, rescheduling, Block time, working hours, and demo seeding use the same shop clock without changing stored appointment instants.
 - ~~**Quote not linked to the lead.**~~ Resolved on 2026-12-02 (`claude/quote-lead-continuity`, see the update below). Drafts from voice and Call Copilot proposals are still not linked: those paths do not name a lead yet.
 - **Price preview can change.** The preview and the draft can differ if the menu or the vehicle's size changes between reading and approving. The card says so.
 - **Outside script on Settings.** `/settings` and `/control-center` try to load an outside payments script.

@@ -18,12 +18,14 @@ import {
   NumberStep,
 } from "@/components/gradia/onboarding-launch-steps"
 import { FormField } from "@/components/gradia/form-field"
+import { TimeZoneField } from "@/components/gradia/time-zone-field"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { EASE_OUT_EXPO } from "@/components/gradia/motion/page-stagger"
 import { StartingPointExperience } from "@/components/gradia/starting-point/starting-point-experience"
 import { readBusinessKind, WIZARD_STEP_ORDER } from "@/lib/onboarding"
+import { readShopTimeZone } from "@/lib/shop-time-zone"
 import { STRINGS } from "@/lib/strings"
 import { cn } from "@/lib/utils"
 import type { ShopRow } from "@/lib/types/database"
@@ -323,26 +325,40 @@ function ShopStep({
   const [pending, setPending] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string[]>>({})
+  // A confirmed zone is shown as saved; otherwise the device zone is suggested
+  // and saving this step is the owner's confirmation (validated on the server).
+  const savedZone = shop ? readShopTimeZone(shop) : null
+  const [timezone, setTimezone] = React.useState<string | null>(null)
+  const submitting = React.useRef(false)
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (submitting.current) return
     setError(null)
     setFieldErrors({})
+    if (!timezone) {
+      setFieldErrors({ timezone: [STRINGS.timeZone.errors.invalid] })
+      return
+    }
     const fd = new FormData(e.currentTarget)
     const name = String(fd.get("name") ?? "").trim()
     const location = String(fd.get("location") ?? "").trim() || null
     const phone = String(fd.get("phone") ?? "").trim() || null
     const kind = fd.get("businessKind") === "general" ? "general" : "detailing"
 
+    submitting.current = true
     setPending(true)
     const result = await saveShop({
       name,
       location,
       phone,
       businessKind: kind,
+      timezone,
       createNew: forceCreate,
+    }).finally(() => {
+      submitting.current = false
+      setPending(false)
     })
-    setPending(false)
 
     if (!result.ok) {
       setError(result.error)
@@ -393,6 +409,20 @@ function ShopStep({
           className="h-11"
         />
       </FormField>
+      <div className="grid gap-1.5">
+        <TimeZoneField
+          id="shop-timezone"
+          initialZone={savedZone?.confirmed ? savedZone.stored : null}
+          preferDevice={!savedZone?.confirmed}
+          disabled={pending}
+          onZoneChange={setTimezone}
+        />
+        {fieldErrors.timezone?.[0] ? (
+          <p className="text-xs text-status-danger-fg" role="alert">
+            {fieldErrors.timezone[0]}
+          </p>
+        ) : null}
+      </div>
       <FormField
         id="shop-phone"
         label="Phone"

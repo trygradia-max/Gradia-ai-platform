@@ -144,7 +144,7 @@ describe("agent status never claims more than the settings prove", () => {
 })
 
 const blank: OperatingHome = {
-  observedAt: NOW.toISOString(), zone: ZONE, zoneFallback: false, attention: { status: "unavailable" }, callsToday: null,
+  observedAt: NOW.toISOString(), zone: ZONE, zoneFallback: false, zoneLabel: "Pacific Time", zoneConfirmed: true, attention: { status: "unavailable" }, callsToday: null,
   today: null, booked: null, openQuotes: null, channels: null, agent: null, activity: null,
 }
 const render = (home: OperatingHome) => renderToStaticMarkup(createElement(OperatingHomeView, { home }))

@@ -10,7 +10,8 @@ import { channelReadiness, type ChannelKey, type ReadinessShop, type ReadinessSt
 import { SIGNED_IN_PREFIXES } from "@/lib/supabase/middleware"
 import { buildSetupReadiness, type SetupFacts, type SetupShop, type SetupStepId } from "@/lib/setup-readiness"
 
-const hours = { calendar: { working_hours: { mon: { open: "09:00", close: "17:00" } } } }
+const confirmedZone = { timezone_confirmed: { zone: "America/Los_Angeles", at: "2026-11-01T17:00:00.000Z" } }
+const hours = { calendar: { working_hours: { mon: { open: "09:00", close: "17:00" } } }, ...confirmedZone }
 const EMPTY = {
   name: "Shop", location: null, timezone: "America/Los_Angeles", settings: {}, voice_config: {}, plan: "free", voice_addon: false, voice_live: false,
   vapi_stale: false, voice_test_called_at: null, vapi_assistant_id: null, vapi_phone_number_id: null, twilio_phone_number: null, gradia_number_e164: null,
@@ -44,6 +45,20 @@ describe("setup readiness derivation", () => {
     expect([r.complete, r.total, r.unknown]).toEqual([0, 9, 0])
     expect(r.next?.id).toBe("profile")
     expect(r.current).toBe("profile")
+  })
+  it("the default time zone is not the owner's choice: only a confirmed zone completes the profile", () => {
+    // Legacy shop: column default, never confirmed.
+    const legacy = step(facts({ ...FULL, timezone: "America/New_York", settings: { ...hours, timezone_confirmed: undefined } } as SetupShop), "profile")
+    expect(legacy.state).toBe("needs_you")
+    expect(legacy.detail).toBe("Missing: confirmed time zone")
+    expect(legacy.hold).toMatchObject({ action: "Confirm time zone", href: "/settings#time-zone" })
+    // Confirmed a different zone than the one stored now (changed outside the app): not confirmed.
+    expect(step(facts({ ...FULL, timezone: "America/Chicago" } as SetupShop), "profile").state).toBe("needs_you")
+    // An unusable stored value is never treated as confirmed.
+    expect(step(facts({ ...FULL, timezone: "Mars/Olympus", settings: { ...hours, timezone_confirmed: { zone: "Mars/Olympus", at: "x" } } } as SetupShop), "profile").state).toBe("needs_you")
+    expect(step(facts(FULL), "profile")).toMatchObject({ state: "complete", detail: "Name, location and confirmed time zone on file" })
+    // Missing more than the zone still sends the owner to the shop profile.
+    expect(step(facts(EMPTY), "profile").hold).toMatchObject({ href: "/onboarding?step=1" })
   })
   it("defaults are not evidence: unsaved hours and an unwritten greeting stay incomplete", () => {
     expect(step(facts({ ...FULL, settings: {} } as SetupShop), "hours_services").state).toBe("needs_you")

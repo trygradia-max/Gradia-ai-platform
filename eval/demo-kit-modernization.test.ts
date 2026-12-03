@@ -87,10 +87,15 @@ describe("investor demo kit", () => {
     expect(clearAction).toContain("Demo rows could not be identified. Nothing was removed.")
   })
 
-  it("only changes the shop's time zone when asked, and only to a real zone", () => {
-    expect(seed).toContain('const TIMEZONE = valOf("--timezone")')
-    expect(seed).toContain('new Intl.DateTimeFormat("en-US", { timeZone: TIMEZONE }).format()')
-    expect(seed).toMatch(/if \(TIMEZONE && TIMEZONE !== shop\.timezone\)/)
+  it("never changes the shop's time zone and places jobs in it (reversible: only marked rows are written)", () => {
+    // No write to shops.timezone anywhere in the seed; --clean-only could not undo one.
+    expect(seed).not.toMatch(/update\(\{\s*timezone/)
+    expect(seed).not.toContain('valOf("--timezone")')
+    expect(seed).toContain('if (has("--timezone"))')
+    // Tomorrow's job is 10:00 on the shop's clock, not the machine's.
+    expect(seed).toContain("const tomorrow = shopLocalInstant(Date.now(), shopZone, 1, 10)")
+    expect(seed).not.toMatch(/setHours\(/)
+    expect(runbook).not.toContain("--timezone")
   })
 
   it("uses the governed seven-step builder in the demo story", () => {
