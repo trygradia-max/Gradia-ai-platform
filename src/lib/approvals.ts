@@ -15,6 +15,7 @@ import { isRecordAction, type RecordCommand } from "@/lib/control-center/record-
 import { servicePayload, claimServiceExecution, completeServiceExecution, auditServiceActionRetry, serviceActionIsUnspent } from "@/lib/service-purpose"
 import { validTenantReferences } from "@/lib/tenant-references"
 import { recheckBeforeEffect } from "@/lib/approval-pre-effect"
+import { linkRefusalMessage, readLinkedDraftOutcome, resolveNamedQuoteLead, type QuoteLeadLink } from "@/lib/quote-lead-link"
 import type { SupabaseClient } from "@supabase/supabase-js"
 
 import { dispatchAgentEvent } from "@/lib/agent-events"
@@ -195,6 +196,8 @@ export type ApprovalSuccess =
       actionType: "create_quote"
       resultId: string
       proposal: Record<string, unknown>
+      /** Whether the draft is linked to the lead the proposal named, and if not, why. */
+      leadLink?: QuoteLeadLink
     }
   | { status: "already_decided" }
 
@@ -1931,6 +1934,9 @@ export type QuoteProposal = {
   /** Service names heard on the call, matched against the menu on approve. */
   services: string[]
   notes: string | null
+  /** Optional, one of: the lead this quote is for, or the create_lead proposal that saved it. */
+  lead_id?: string | null
+  lead_action_id?: string | null
 }
 
 /**
@@ -1938,6 +1944,12 @@ export type QuoteProposal = {
  * Creates a DRAFT quote priced through lib/service-pricing at approve time
  * (so a menu edit between call and approve prices correctly). NEVER sends —
  * sending is a separate explicit owner action from the quote surface.
+ *
+ * Lead continuity: when the proposal explicitly names its lead (lib/quote-lead-link)
+ * and the lead is this customer's, the draft is created already linked both ways by
+ * create_agent_lead_quote, in one transaction. Otherwise the draft is created as
+ * before, unlinked, and the reason is recorded. A lead that already has a quote, or
+ * a lead proposal still waiting on the owner, creates nothing. No stage moves.
  */
 async function executeCreateQuote(
   supabase: SupabaseClient,
@@ -1947,6 +1959,24 @@ async function executeCreateQuote(
   if (!proposal.customer_name?.trim() || !proposal.phone?.trim()) {
     await rollbackClaim(supabase, claimed)
     return { ok: false, error: "Quote proposal is missing the customer." }
+  }
+
+  // Replay of an approval whose draft is already on record: report it, write nothing.
+  if (claimed.result_id) {
+    return {
+      ok: true,
+      status: "executed",
+      actionType: "create_quote",
+      resultId: claimed.result_id,
+      proposal: proposal as unknown as Record<string, unknown>,
+    }
+  }
+
+  // Read-only: which lead, if any, the proposal explicitly names. Checked before any write.
+  const lead = await resolveNamedQuoteLead(supabase, claimed.shop_id, claimed.payload)
+  if (lead.kind === "refuse") {
+    await rollbackClaim(supabase, claimed)
+    return { ok: false, error: lead.error }
   }
 
   // Call Copilot proposals: re-verify immediately before the first domain write (customer resolution, then the draft).
@@ -1990,43 +2020,98 @@ async function executeCreateQuote(
   const totals = computeQuoteTotals(lineItems)
   // Only a proposal the receptionist staged from a call is recorded as one.
   const fromCall = claimed.payload.source === "voice"
+  const internalNote =
+    [
+      proposal.notes,
+      wanted.length > matched.length
+        ? `Unmatched services${fromCall ? " from the call" : ""}: ${proposal.services.join(", ")}`
+        : null,
+    ]
+      .filter(Boolean)
+      .join(" — ") || null
 
-  const { data: quote, error: quoteErr } = await supabase
-    .from("quotes")
-    .insert({
-      shop_id: claimed.shop_id,
-      customer_id: customerResult.customer.id,
-      vehicle_id: vehicleId,
-      status: "draft", // locked: agent quotes are ALWAYS draft
-      line_items: lineItems,
-      ...totals,
-      internal_note:
-        [
-          proposal.notes,
-          wanted.length > matched.length
-            ? `Unmatched services${fromCall ? " from the call" : ""}: ${proposal.services.join(", ")}`
-            : null,
-        ]
-          .filter(Boolean)
-          .join(" — ") || null,
-      created_by: "agent",
+  let quoteId: string
+  let leadLink: QuoteLeadLink | undefined
+  if (lead.kind === "lead" && lead.customerId === customerResult.customer.id) {
+    // Draft, lead link, quote link and result in one transaction. The function checks the
+    // approval, the named lead, the customer and the lead's quote again under row locks.
+    const { data, error } = await supabase.rpc("create_agent_lead_quote", {
+      p_shop: claimed.shop_id,
+      p_action: claimed.id,
+      p_lead: lead.leadId,
+      p_quote: {
+        customer_id: customerResult.customer.id,
+        vehicle_id: vehicleId,
+        line_items: lineItems,
+        ...totals,
+        internal_note: internalNote,
+      },
     })
-    .select("id")
-    .single()
+    const outcome = error ? null : readLinkedDraftOutcome(data)
+    if (!outcome || outcome.status === "refused") {
+      // Nothing was written. An approval someone else already moved is left as it is.
+      if (outcome?.reason !== "action") await rollbackClaim(supabase, claimed)
+      return {
+        ok: false,
+        error: outcome ? linkRefusalMessage(outcome.reason) : (error?.message ?? "Quote insert failed."),
+      }
+    }
+    if (outcome.status === "replayed") {
+      // Another run of this approval already created the draft: report it, write nothing more.
+      return {
+        ok: true,
+        status: "executed",
+        actionType: "create_quote",
+        resultId: outcome.quoteId,
+        proposal: proposal as unknown as Record<string, unknown>,
+        ...(outcome.linked ? { leadLink: { status: "linked", leadId: lead.leadId } as const } : {}),
+      }
+    }
+    quoteId = outcome.quoteId
+    leadLink = { status: "linked", leadId: lead.leadId }
+  } else {
+    const { data: quote, error: quoteErr } = await supabase
+      .from("quotes")
+      .insert({
+        shop_id: claimed.shop_id,
+        customer_id: customerResult.customer.id,
+        vehicle_id: vehicleId,
+        status: "draft", // locked: agent quotes are ALWAYS draft
+        line_items: lineItems,
+        ...totals,
+        internal_note: internalNote,
+        created_by: "agent",
+      })
+      .select("id")
+      .single()
 
-  if (quoteErr || !quote) {
-    await rollbackClaim(supabase, claimed)
-    return {
-      ok: false,
-      error: quoteErr?.message ?? "Quote insert failed (is the C1 migration applied?)",
+    if (quoteErr || !quote) {
+      await rollbackClaim(supabase, claimed)
+      return {
+        ok: false,
+        error: quoteErr?.message ?? "Quote insert failed (is the C1 migration applied?)",
+      }
+    }
+    quoteId = (quote as { id: string }).id
+
+    await supabase
+      .from("pending_actions")
+      .update({ result_id: quoteId })
+      .eq("id", claimed.id)
+      .eq("shop_id", claimed.shop_id)
+
+    leadLink = {
+      status: "not_linked",
+      reason: lead.kind === "not_linked" ? lead.reason : "customer_mismatch",
+    }
+    // A proposal that named a lead says on the record why this draft is not linked to it.
+    if (leadLink.reason !== "no_reference") {
+      await recordPayloadReconciliation(supabase, claimed, {
+        lead_link: "not_linked",
+        lead_link_reason: leadLink.reason,
+      })
     }
   }
-
-  await supabase
-    .from("pending_actions")
-    .update({ result_id: (quote as { id: string }).id })
-    .eq("id", claimed.id)
-    .eq("shop_id", claimed.shop_id)
 
   await recordInteraction(supabase, {
     shopId: claimed.shop_id,
@@ -2036,9 +2121,10 @@ async function executeCreateQuote(
     content: `Draft quote created${fromCall ? " from a call" : ""} — ${lineItems.length} item${lineItems.length === 1 ? "" : "s"}.`,
     metadata: {
       kind: "quote",
-      quote_id: (quote as { id: string }).id,
+      quote_id: quoteId,
       event: "drafted",
       source: fromCall ? "voice" : "proposal",
+      ...(leadLink?.status === "linked" ? { lead_id: leadLink.leadId } : {}),
     },
   })
 
@@ -2046,8 +2132,9 @@ async function executeCreateQuote(
     ok: true,
     status: "executed",
     actionType: "create_quote",
-    resultId: (quote as { id: string }).id,
+    resultId: quoteId,
     proposal: proposal as unknown as Record<string, unknown>,
+    ...(leadLink ? { leadLink } : {}),
   }
 }
 
@@ -2483,6 +2570,14 @@ function decisionFromClaim(claimed: ClaimedAction): DecisionResult {
         status: "claimed",
         actionType: "send_email",
         proposal: claimed.payload as unknown as EmailProposal,
+      }
+    case "create_quote":
+      // Dropping a quote proposal: the claim above is the whole decision. No draft, no lead link.
+      return {
+        ok: true,
+        status: "claimed",
+        actionType: "create_quote",
+        proposal: claimed.payload,
       }
     default:
       return {

@@ -34,13 +34,15 @@ Press **Review** on "New lead ready for approval". The proposal states why, what
 
 From **Waiting on you**, review the lead and press **Save the lead**. The confirmation says "Lead saved. Nothing was sent." The lead now exists in the CRM; before approval it did not.
 
+Save the lead first. The quote proposal names the lead proposal it came from, so **Create draft quote** before the lead is saved is refused with "Save or drop the lead first. Nothing was created." and nothing changes. That refusal is safe to show: Gradia does not guess which lead a quote belongs to.
+
 ### 4. Draft quote — 60 seconds
 
 On Approvals, the **Draft quote** card shows Ceramic Coating (Demo) at $700, labelled as today's menu price for her saved size, and says approving creates a draft and sends nothing. Press **Create draft quote**. The confirmation says "Draft quote created. Nothing was sent."
 
 ### 5. Outcome recorded — 60 seconds
 
-Press **View result**. The decision record shows "$700 · Draft, not sent" with **Open customer record** and **Open Quotes**. On her record, Quotes shows the $700 draft "drafted by Gradia", the lead is in the pipeline, and the timeline says "Draft quote created — 1 item." Activity and Home now list what was created, with the result and the reason. Sending is a separate owner action: do not press Send in a demo.
+Press **View result**. The decision record shows "$700 · Draft, not sent · Linked to the lead for Ada Rivera (Demo)" with **Open customer record**, **Open pipeline** and **Open Quotes**. In the pipeline her card shows "Draft $700" and stays in New: a draft is not a sent quote. Her card's panel says "Draft quote, not sent", "Review it, then send it from Quotes." and offers **Open Quotes** instead of "Quote this". On her record, Quotes shows the $700 draft "drafted by Gradia" and the timeline says "Draft quote created — 1 item." Activity and Home now list what was created, with the result and the reason. Sending is a separate owner action: do not press Send in a demo.
 
 ## Twelve-minute story
 
@@ -48,7 +50,7 @@ Run the five minutes above, then:
 
 ### CRM through completed work — 2 minutes
 
-Open Customers. The pipeline shows Ada's new lead, Cy's quote waiting on a reply and Eli booked. Today's job (Dee, a mobile interior job in progress) is on Home and Calendar. Eli's job tomorrow came from an accepted quote. Cy was quoted and then texted STOP.
+Open Customers. The pipeline shows Ada's new lead with its $700 draft, Cy's quote waiting on a reply and Eli booked. Today's job (Dee, a mobile interior job in progress) is on Home and Calendar. Eli's job tomorrow came from an accepted quote. Cy was quoted and then texted STOP.
 
 ### Build a governed agent — 4 minutes
 
@@ -78,6 +80,7 @@ Show the revision history, reviewed memory, activity evidence, and billing/usage
 - The current Test step is an offline governance-contract evaluation, not an answer-quality score or live-audience simulation.
 - The one runnable agent playbook stages approval drafts and never sends. It is off unless the server switch is set for that environment. Every other saved agent is configuration only.
 - No agent yet chooses and stages a quote by itself. Quote proposals come from the voice and Call Copilot paths; the seeded one stands in for them.
+- An approved draft is linked to a lead only when its proposal names that lead (the lead itself, or the lead proposal that saved it), in the same shop and for the same customer. It is never matched by name or phone. Voice and Call Copilot quote proposals do not name a lead yet, so their drafts are not linked, and the decision record says so.
 - A vehicle with no saved size is quoted at the service's base price until the owner sets the size. The card says which applies.
 - Billing is test mode and activation is disabled. “Contact Gradia to activate” is the honest state, not a checkout.
 - Channels read "Unavailable" in a demo environment with no provider credentials. That is the honest state, not a fault.

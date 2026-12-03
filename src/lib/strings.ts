@@ -556,6 +556,16 @@ export const STRINGS = {
       stageFor: (name: string) => `Stage for ${name}`,
       openRecord: "Open customer record",
       draftedByGradia: "drafted by Gradia",
+      /** The quote linked to a pipeline lead. A draft is priced, not sent. */
+      leadQuote: {
+        draftBadge: "Draft",
+        draftTitle: "Draft quote, not sent",
+        draftNext: "Review it, then send it from Quotes.",
+        openQuotes: "Open Quotes",
+        title: (status: string) => `Quote · ${status}`,
+        open: "Open",
+        quoteThis: "Quote this",
+      },
       record: {
         waitingTitle: "Waiting on you",
         waitingReview: "Review",
@@ -646,6 +656,15 @@ export const STRINGS = {
         changeHint: "To change the details, drop this one and request a fresh proposal.",
         unverified: "The result could not be verified. Check Activity before trying again.",
       },
+      /** Why approving a quote proposal that names its lead did nothing. */
+      quoteLeadRefused: {
+        waiting: "Save or drop the lead first. Nothing was created.",
+        quoted: "This lead already has a quote. No new quote was created.",
+        unreadable: "The lead could not be checked. Nothing was created.",
+        notFound: "Action reference not found in this shop.",
+        changed: "The lead changed while this ran. No quote was created.",
+        approvalChanged: "The approval changed while this ran. No quote was created.",
+      },
       /** A menu price is a preview. Approving prices the draft again from the menu. */
       quote: {
         priceToday: (size: string | null) =>
@@ -678,6 +697,21 @@ export const STRINGS = {
         backToQueue: "Back to the queue",
         openCalendar: "Open Calendar",
         openQuotes: "Open Quotes",
+        openPipeline: "Open pipeline",
+        /** Whether a draft quote is linked to the lead it was proposed for. */
+        quoteLead: {
+          linked: (name: string) => `Linked to the lead for ${name}`,
+          notLinked: "Not linked to a lead in your pipeline.",
+          reason: {
+            no_reference: "The proposal did not name a lead.",
+            ambiguous: "The proposal named its lead more than one way.",
+            reference_not_found: "The lead proposal it named was not found.",
+            lead_not_saved: "The lead was not saved.",
+            lead_unconfirmed: "Saving the lead was not confirmed.",
+            lead_gone: "The lead is no longer on file.",
+            customer_mismatch: "The lead is not on this customer's record.",
+          },
+        },
         done: {
           update_customer: "Record updated",
           resolve_customer: "Customer resolved",

@@ -1,6 +1,7 @@
 import "server-only"
 
 import { readShopZone } from "@/lib/data/proposal-context"
+import { namesLead, recordedLeadLinkReason } from "@/lib/quote-lead-link"
 import { formatPriceUsd } from "@/lib/service-pricing"
 import { formatShortDate, formatTime } from "@/lib/shop-day"
 import { requireShop } from "@/lib/shop"
@@ -56,17 +57,34 @@ export async function readDecisionOutcome(pending: Decided): Promise<DecisionOut
   if (pending.action_type === "create_quote") {
     const { data, error } = await db
       .from("quotes")
-      .select("id, customer_id, total_cents, is_range, status")
+      .select("id, customer_id, lead_id, total_cents, is_range, status")
       .eq("shop_id", shop.id)
       .eq("id", pending.result_id)
       .maybeSingle()
     const quotes: DecisionLink = { label: D.openQuotes, href: "/customers?tab=quotes" }
     if (error) return result([], [quotes], D.resultUnreadable)
-    const q = data as { customer_id: string; total_cents: number; is_range: boolean; status: QuoteStatus } | null
+    const q = data as { id: string; customer_id: string; lead_id: string | null; total_cents: number; is_range: boolean; status: QuoteStatus } | null
     if (!q) return result([], [quotes], D.resultGone)
+    // Linked only when the draft and the lead point at each other, in this shop.
+    const lead = q.lead_id
+      ? await db
+          .from("leads")
+          .select("id, customer_name, quote_id")
+          .eq("shop_id", shop.id)
+          .eq("id", q.lead_id)
+          .maybeSingle()
+      : null
+    if (lead?.error) return result([], [...customerLink(q.customer_id), quotes], D.resultUnreadable)
+    const onLead = lead?.data as { customer_name: string; quote_id: string | null } | null | undefined
+    const bothWays = Boolean(onLead && onLead.quote_id === q.id)
+    // Why not: only what the approval recorded, or that the proposal named no lead. Never guessed.
+    const reason = bothWays ? null : recordedLeadLinkReason(payload) ?? (namesLead(payload) ? null : "no_reference")
+    const linkFact = bothWays && onLead
+      ? D.quoteLead.linked(onLead.customer_name)
+      : reason ? `${D.quoteLead.notLinked} ${D.quoteLead.reason[reason]}` : D.quoteLead.notLinked
     return result(
-      [...(q.is_range ? [] : [formatPriceUsd(q.total_cents)]), Q.status[q.status] ?? q.status],
-      [...customerLink(q.customer_id), quotes]
+      [...(q.is_range ? [] : [formatPriceUsd(q.total_cents)]), Q.status[q.status] ?? q.status, linkFact],
+      [...customerLink(q.customer_id), ...(bothWays ? [{ label: D.openPipeline, href: "/customers" }] : []), quotes]
     )
   }
 

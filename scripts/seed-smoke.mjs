@@ -341,30 +341,8 @@ async function main() {
   // The same shapes the receptionist stages from a conversation, marked smoke=true
   // and source='demo' so nothing pretends to be a live channel. The lead is
   // staged a moment after the quote so the queue (newest first) reads in story
-  // order: lead, then quote.
-  const pendingQuote = must(
-    "pending create_quote",
-    await db
-      .from("pending_actions")
-      .insert({
-        shop_id: shop.id,
-        action_type: "create_quote",
-        status: "pending",
-        requested_by: owner,
-        created_at: minutesAgo(121),
-        payload: {
-          smoke: true,
-          source: "demo",
-          customer_name: "Ada Rivera (Demo)",
-          phone: "+15550000101",
-          car_info: "2022 Tesla Model Y, white",
-          services: ["Ceramic Coating (Demo)"],
-          notes: "Wants it done before the holidays.",
-        },
-      })
-      .select("id")
-      .single()
-  )
+  // order: lead, then quote. The quote names the lead proposal it belongs to
+  // (lead_action_id), so approving both links the draft to the saved lead.
   const pendingLead = must(
     "pending create_lead",
     await db
@@ -383,6 +361,30 @@ async function main() {
           car_info: "2022 Tesla Model Y, white",
           pin_notes: "Asked by text what ceramic coating costs. Wants it before the holidays.",
           status: "new",
+        },
+      })
+      .select("id")
+      .single()
+  )
+  const pendingQuote = must(
+    "pending create_quote",
+    await db
+      .from("pending_actions")
+      .insert({
+        shop_id: shop.id,
+        action_type: "create_quote",
+        status: "pending",
+        requested_by: owner,
+        created_at: minutesAgo(121),
+        payload: {
+          smoke: true,
+          source: "demo",
+          customer_name: "Ada Rivera (Demo)",
+          phone: "+15550000101",
+          car_info: "2022 Tesla Model Y, white",
+          services: ["Ceramic Coating (Demo)"],
+          notes: "Wants it done before the holidays.",
+          lead_action_id: pendingLead.id,
         },
       })
       .select("id")
@@ -422,6 +424,7 @@ async function main() {
   console.log("    story: Ada Rivera (Demo) texted about ceramic coating; her Model Y is on file as Truck / SUV")
   console.log(`    pending: save the lead (${pendingLead.id}) and a draft quote (${pendingQuote.id}), each with a "why"`)
   console.log("            approving the quote creates a $700 DRAFT from the menu and sends nothing")
+  console.log("            save the lead first: the draft is then linked to Ada's lead in the pipeline")
   console.log("    cast: Cy (quoted, then STOP), Bo (stale), Dee (on the bay today), Eli (booked tomorrow)")
   console.log("    menu: Ceramic Coating (Demo) $600 sedan / $700 truck-SUV, Full Interior Detail (Demo) $220 / $260")
   console.log("    governed agent: create live in /agents/build (no legacy row seeded)")
