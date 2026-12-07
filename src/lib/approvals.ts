@@ -15,7 +15,7 @@ import { isRecordAction, type RecordCommand } from "@/lib/control-center/record-
 import { servicePayload, claimServiceExecution, completeServiceExecution, auditServiceActionRetry, serviceActionIsUnspent } from "@/lib/service-purpose"
 import { validTenantReferences } from "@/lib/tenant-references"
 import { recheckBeforeEffect } from "@/lib/approval-pre-effect"
-import { linkRefusalMessage, readLinkedDraftOutcome, resolveNamedQuoteLead, type QuoteLeadLink } from "@/lib/quote-lead-link"
+import { linkRefusalMessage, namesLead, readLinkedDraftOutcome, resolveNamedQuoteLead, type QuoteLeadLink } from "@/lib/quote-lead-link"
 import type { SupabaseClient } from "@supabase/supabase-js"
 
 import { dispatchAgentEvent } from "@/lib/agent-events"
@@ -326,8 +326,14 @@ async function rollbackClaim(
  * a draft quote and a text run AFTER that transaction committed. Ask the database again immediately before the effect;
  * anything but an explicit yes releases the claim and does nothing. Every other action answers yes unchanged.
  */
-async function denyBeforeEffect(supabase: SupabaseClient, claimed: ClaimedAction): Promise<ApprovalResult | null> {
+async function denyBeforeEffect(
+  supabase: SupabaseClient,
+  claimed: ClaimedAction,
+  /** Optional: told whether the database confirmed this action is a Call Copilot proposal. */
+  seen?: { callProposal: boolean }
+): Promise<ApprovalResult | null> {
   const check = await recheckBeforeEffect(supabase, claimed)
+  if (check.allowed && seen) seen.callProposal = check.callProposal
   if (check.allowed) return null
   await rollbackClaim(supabase, claimed)
   return { ok: false, error: check.message }
@@ -338,6 +344,12 @@ async function executeCreateLead(
   claimed: ClaimedAction
 ): Promise<ApprovalResult> {
   const proposal = claimed.payload as unknown as LeadProposal
+
+  // Call Copilot proposals: re-verify immediately before the first domain write. Every other lead answers yes unchanged.
+  {
+    const denied = await denyBeforeEffect(supabase, claimed)
+    if (denied) return denied
+  }
 
   const customerResult = await findOrCreateCustomer(supabase, claimed.shop_id, {
     name: proposal.customer_name,
@@ -551,6 +563,11 @@ export async function executeApproval(
         call_crm_state_changed: "The customer record changed since this proposal was made. Review it again.",
         call_proposal_expired: "The proposed appointment time has passed. Create a fresh proposal from the call.",
         call_proposal_unknown: "This call proposal could not be found. Nothing ran.",
+        // Call Copilot quotes that name a lead: the lead must be saved, this customer's, and not already quoted.
+        call_lead_pending: "Approve the lead from this call first. The quote waits for it; nothing was created.",
+        call_lead_unconfirmed: "The lead from this call has not been confirmed as saved. Nothing was created. Check the lead, then try again.",
+        call_lead_unavailable: "The lead this quote is for was not saved or no longer matches this customer. Nothing was created.",
+        call_lead_quoted: "The lead this quote is for already has a quote. Nothing was created.",
       }
       return { ok: false, error: reasons[String(data.denied)] ?? "Execution status could not be verified. Review action history before retrying." }
     }
@@ -1980,8 +1997,9 @@ async function executeCreateQuote(
   }
 
   // Call Copilot proposals: re-verify immediately before the first domain write (customer resolution, then the draft).
+  const check = { callProposal: false }
   {
-    const denied = await denyBeforeEffect(supabase, claimed)
+    const denied = await denyBeforeEffect(supabase, claimed, check)
     if (denied) return denied
   }
 
@@ -1992,6 +2010,17 @@ async function executeCreateQuote(
   if (!customerResult.ok) {
     await rollbackClaim(supabase, claimed)
     return { ok: false, error: `Customer resolution failed: ${customerResult.error}` }
+  }
+
+  // A Call Copilot quote that names a lead links to exactly that lead or creates nothing: it never falls back to an
+  // unlinked draft (the database rechecks above already refused a waiting, dismissed, unconfirmed or quoted lead).
+  if (
+    check.callProposal &&
+    namesLead(claimed.payload) &&
+    !(lead.kind === "lead" && lead.customerId === customerResult.customer.id)
+  ) {
+    await rollbackClaim(supabase, claimed)
+    return { ok: false, error: linkRefusalMessage("changed") }
   }
 
   const vehicle = parseVehicle(proposal.car_info)

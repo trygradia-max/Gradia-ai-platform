@@ -30,9 +30,12 @@ import { groundDuration, groundStart } from "./timing-grounding"
  *
  *   * a proposal is EXECUTABLE only when an existing guarded operation fits its contract
  *     (resolve_customer, update_customer, record_interaction, create_quote, book_appointment,
- *     send_sms). It is then staged as an ordinary APPROVAL-REQUIRED pending action and the existing
+ *     send_sms, and create_lead for the call's resolved customer when no lead was named). It is then staged as an ordinary APPROVAL-REQUIRED pending action and the existing
  *     executor runs it only after a human approves.
- *   * everything else (lead stage/owner/next action, follow-up task, customer memory, and anything
+ *   * a quote names its lead one explicit way only: the lead trusted server code said the call is about
+ *     (`lead_id`), or the create_lead proposal from this same plan (`depends_on`: its position; the database
+ *     substitutes that proposal's own action id). A lead is never found by name, phone, e-mail or recency.
+ *   * everything else (changes to an existing lead's stage/owner/next action, follow-up task, customer memory, and anything
  *     ambiguous, conflicting, low-confidence, ungrounded or unverifiable) is REVIEW-ONLY with a reason.
  *   * identity, vehicle, price, availability and consent are never guessed: an exact canonical match
  *     links, several matches are ambiguity, a conflict with a CRM value is shown, not overwritten.
@@ -59,7 +62,7 @@ export type PlannedField = {
   confidence: Confidence
   citations: { segment_index: number; start: number; end: number }[]
 }
-export type ActionType = "resolve_customer" | "update_customer" | "record_interaction" | "create_quote" | "book_appointment" | "send_sms"
+export type ActionType = "resolve_customer" | "update_customer" | "record_interaction" | "create_quote" | "book_appointment" | "send_sms" | "create_lead"
 export type PlannedProposal = {
   kind: ProposalKind
   route: "pending_action" | "review_only"
@@ -72,6 +75,11 @@ export type PlannedProposal = {
   vehicle_id?: string
   /** Identity fields of the CRM customer this proposal used. The database snapshots exactly these and re-checks them at approval. */
   bind?: ("name" | "phone" | "email")[]
+  /**
+   * Position (in this same plan) of the create_lead proposal this quote is for. The database replaces it with that
+   * proposal's own pending action id (`lead_action_id`); the planner never writes an action id itself.
+   */
+  depends_on?: number
   confidence: Confidence
 }
 export type PlanResult = {
@@ -396,7 +404,14 @@ const carInfo = (vehicles: CrmVehicle[]): string | null => {
   return s || null
 }
 
-function planQuote(b: Built, customer: CrmCustomer | undefined, ctx: PlanContext): PlannedProposal {
+/** How a quote from this call names its lead. Decided once per plan, never by matching. */
+type LeadLink =
+  | { kind: "none" }
+  | { kind: "lead_id"; leadId: string }
+  | { kind: "depends" }
+  | { kind: "refuse"; reason: "lead_unverified" | "lead_customer_mismatch" | "lead_already_quoted" | "lead_unavailable" }
+
+function planQuote(b: Built, customer: CrmCustomer | undefined, ctx: PlanContext, link: LeadLink = { kind: "none" }): PlannedProposal {
   if (!customer) return review(b, "customer_unresolved")
   const bad = ungrounded(b)
   if (bad.length) return review(b, "unsupported_value", { ambiguity: { ungrounded_fields: bad }, customerId: customer.id })
@@ -412,7 +427,47 @@ function planQuote(b: Built, customer: CrmCustomer | undefined, ctx: PlanContext
     notes: val(b, "notes") ?? null,
   }
   if (!quotePayload.safeParse(payload).success) return review(b, "unsupported_value", { ambiguity: { invalid_payload: true }, customerId: customer.id })
+  // The call names a lead it cannot be linked to: never fall back to an unlinked draft.
+  if (link.kind === "refuse") return review(b, link.reason, { customerId: customer.id })
+  if (link.kind === "lead_id") {
+    if (ctx.crm.knownLead?.id !== link.leadId || ctx.crm.knownLead.customerId !== customer.id) {
+      return review(b, "lead_customer_mismatch", { customerId: customer.id })
+    }
+    return staged(b, "create_quote", { ...payload, lead_id: link.leadId }, { customerId: customer.id, bind: ["name", "phone"] })
+  }
   return staged(b, "create_quote", payload, { customerId: customer.id, bind: ["name", "phone"] })
+}
+
+// ---------------------------------------------------------------------------
+// lead
+// ---------------------------------------------------------------------------
+const leadPayload = z
+  .object({
+    customer_name: z.string().trim().min(1).max(200),
+    phone: z.string().refine((v) => normalizeDestination("sms", v) === v),
+    car_info: z.null(),
+    pin_notes: z.null(),
+    status: z.literal("new"),
+  })
+  .strict()
+
+/**
+ * A heard lead becomes an executable create_lead ONLY when no lead was named for the call, exactly one lead was heard,
+ * and the call's customer is resolved with a name and a verified phone. The new lead is plain: status "new", no vehicle
+ * text, no note, no stage, owner or next action from the call (those stay as cited fields for the reviewer).
+ */
+function planLead(b: Built, customer: CrmCustomer | undefined, ctx: PlanContext, heardLeads: number): PlannedProposal {
+  if (ctx.crm.knownLeadUnavailable) return review(b, "lead_unverified", customer ? { customerId: customer.id } : {})
+  // A named lead exists already: changing its source, stage, owner or next action has no guarded executor.
+  if (ctx.crm.knownLead) return review(b, "no_guarded_executor", customer ? { customerId: customer.id } : {})
+  if (!customer) return review(b, "customer_unresolved")
+  if (heardLeads > 1) return review(b, "ambiguous_lead", { customerId: customer.id })
+  if (lowConfidence(b)) return review(b, "low_confidence", { customerId: customer.id })
+  if (!customer.phoneCanonical) return review(b, "no_verified_phone", { customerId: customer.id })
+  if (!customer.name) return review(b, "customer_name_missing", { customerId: customer.id })
+  const payload = { customer_name: customer.name, phone: customer.phoneCanonical, car_info: null, pin_notes: null, status: "new" as const }
+  if (!leadPayload.safeParse(payload).success) return review(b, "unsupported_value", { ambiguity: { invalid_payload: true }, customerId: customer.id })
+  return staged(b, "create_lead", payload, { customerId: customer.id, bind: ["name", "phone"] })
 }
 
 const mcp = <T extends "send_sms" | "book_appointment">(type: T) => mcpProposalSchemas.find((s) => s.shape.type.value === type)!
@@ -516,6 +571,38 @@ export function planProposals(output: ExtractorOutput, ctx: PlanContext): PlanRe
     identityConflict = true
   }
 
+  // 2. leads, then how every quote from this call names its lead. Never by matching: a named lead, or the one lead
+  //    proposal this plan stages, or none at all (unchanged behaviour). Anything else makes the quote review-only.
+  const who = identityConflict ? undefined : callCustomer
+  const withReason = (pl: PlannedProposal): PlannedProposal =>
+    identityConflict && pl.review_reason === "customer_unresolved" ? { ...pl, review_reason: "identity_conflict" } : pl
+  const heardLeads = prepared.filter((b) => b.p.kind === "lead")
+  const leadPlans = new Map<Built, PlannedProposal>()
+  for (const b of heardLeads) leadPlans.set(b, withReason(planLead(b, who, ctx, heardLeads.length)))
+  const stagedLead = heardLeads.find((b) => leadPlans.get(b)!.route === "pending_action")
+  const known = ctx.crm.knownLead
+  const link: LeadLink = ctx.crm.knownLeadUnavailable
+    ? { kind: "refuse", reason: "lead_unverified" }
+    : known
+      ? !who || known.customerId !== who.id
+        ? { kind: "refuse", reason: "lead_customer_mismatch" }
+        : known.quoteId
+          ? { kind: "refuse", reason: "lead_already_quoted" }
+          : { kind: "lead_id", leadId: known.id }
+      : heardLeads.length === 0
+        ? { kind: "none" }
+        : stagedLead
+          ? { kind: "depends" }
+          : { kind: "refuse", reason: "lead_unavailable" }
+  const pushed = new Map<Built, number>()
+  const pushLead = (b: Built): number => {
+    const at = pushed.get(b)
+    if (at !== undefined) return at
+    planned.push(leadPlans.get(b)!)
+    pushed.set(b, planned.length - 1)
+    return planned.length - 1
+  }
+
   for (const b of prepared) {
     if (b.p.kind === "customer") {
       const pl = customerPlans.get(b)!.proposal
@@ -523,9 +610,6 @@ export function planProposals(output: ExtractorOutput, ctx: PlanContext): PlanRe
       else planned.push(pl)
       continue
     }
-    const who = identityConflict ? undefined : callCustomer
-    const withReason = (pl: PlannedProposal): PlannedProposal =>
-      identityConflict && pl.review_reason === "customer_unresolved" ? { ...pl, review_reason: "identity_conflict" } : pl
     switch (b.p.kind) {
       case "vehicle": {
         const pl = planVehicle(b, who, ctx)
@@ -537,9 +621,12 @@ export function planProposals(output: ExtractorOutput, ctx: PlanContext): PlanRe
       case "timing":
         planned.push(withReason(planNote(b, who, ctx)))
         break
-      case "quote_draft":
-        planned.push(withReason(planQuote(b, who, ctx)))
+      case "quote_draft": {
+        const pl = withReason(planQuote(b, who, ctx, link))
+        // The lead it depends on is recorded first, so the database can substitute that exact proposal's action id.
+        planned.push(pl.route === "pending_action" && link.kind === "depends" && stagedLead ? { ...pl, depends_on: pushLead(stagedLead) } : pl)
         break
+      }
       case "appointment_draft":
         planned.push(withReason(planAppointment(b, who, ctx)))
         break
@@ -547,8 +634,7 @@ export function planProposals(output: ExtractorOutput, ctx: PlanContext): PlanRe
         planned.push(withReason(planMessage(b, who)))
         break
       case "lead":
-        // Source, stage, owner and next action have no guarded executor: a human sets them from the review.
-        planned.push(review(b, "no_guarded_executor", who ? { customerId: who.id } : {}))
+        pushLead(b)
         break
       case "followup_task":
         planned.push(review(b, "no_guarded_executor", who ? { customerId: who.id } : {}))

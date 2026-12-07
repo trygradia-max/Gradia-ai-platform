@@ -3449,3 +3449,24 @@ shop-timezone change. Kept the production expiry behavior unchanged and moved on
 pinned planner/appointment fixture to Friday December 4, 2099; the shared unit fixture and product code are untouched.
 TypeScript and touched-file ESLint pass. A local real-Postgres rerun could not start because Docker Desktop did not
 answer the CLI; GitHub's clean integration job is the authority. No deploy, provider call, shared database or live data.
+
+[AI: claude-code] [DATE: 2026-12-07] [AREA: platform] [STATUS: partial — real-Postgres evidence not run]
+Call Copilot quote -> lead continuity (`claude/call-copilot-lead-continuity`, base `790e1aa`, one local commit; not pushed, no PR, no deploy).
+Gap: a Call Copilot `create_quote` never named a lead (every call draft was unlinked `no_reference`). A heard lead could not be staged
+at all (always review-only). PR #171's generic `lead_action_id` path makes an unlinked draft rather than failing closed.
+Fix:
+- Migration `20261207120000_call_copilot_lead_continuity.sql` lets the recorder stage a plain `create_lead` (own customer's name and
+  phone, bound, status `new`). A quote may name `lead_id`, which trusted server code passes as `knownLeadId`. The recorder checks it is
+  this customer's unquoted lead in the shop.
+- Or a quote declares `depends_on` = an earlier staged `create_lead` from the SAME extraction. The database substitutes that proposal's
+  own action id as `lead_action_id` and records `depends_on_proposal_id`. A caller-supplied `lead_action_id` is refused.
+- `call_copilot_lead_dependency` (no grants) runs in the claim recheck, pre-effect recheck and review freshness. A pending, dismissed,
+  unconfirmed, gone, moved or already-quoted lead refuses the quote with zero effect.
+- The executor refuses an unlinked fallback for a Call Copilot quote that names a lead. `executeCreateLead` gained the pre-effect recheck.
+- Review order puts lead before quote. No name, phone or latest-lead search exists anywhere. No autonomy or approval floor changed.
+Verified (Node 24.15.0): unit 234 files / 3,762 passed / 4 skipped; new unit file 22 tests (14 fail on base src = gap proof).
+`tsc` clean; touched-file ESLint 0 problems; `next build --webpack` exit 0.
+NOT verified: Docker Desktop never answered (no VM process; Mac disk 1–2.5 GB free), so the new real-Postgres suite
+`eval/integration/call-copilot-lead-continuity.int.test.ts`, the adapted proposals/review integration cases, and the migration from zero
+and as an upgrade have NOT run. The SQL is unexecuted. Docker was not restarted. Resume: `docs/handoffs/CALL_COPILOT_LEAD_CONTINUITY_RESUME.md`.
+Docs: `docs/architecture/CALL_COPILOT_PROPOSALS.md` "Lead continuity" plus limitation 13.

@@ -128,10 +128,11 @@ decides the route:
 | Create / link customer | staged `resolve_customer` | exact canonical phone/e-mail only. Several matches = ambiguity, a conflicting heard value = review, a name alone = review, a phone without `+country` = unsupported (never guessed) |
 | Create / link vehicle | staged `update_customer` (vehicle block) | exact customer + vehicle snapshot. Fill-only; a different make is a conflict / second-vehicle review |
 | Requested service / condition / location; timing / constraints | staged `record_interaction` (note) | needs one resolved customer; lineage (call id, evidence revision) in the note metadata |
-| Quote draft | staged `create_quote` | service **names** only; the existing executor prices a draft from the menu at approval and never sends. No price is ever extracted |
+| Quote draft | staged `create_quote` | service **names** only; the existing executor prices a draft from the menu at approval and never sends. No price is ever extracted. Names its lead explicitly when there is one (see Lead continuity) |
 | Appointment draft | staged `book_appointment` | only with a **grounded** start and duration (below), a future start and high confidence; availability is re-checked by the booking executor. Unsupported or ambiguous timing is review-only |
 | Message draft | staged `send_sms` | to the CRM's own number, strictest category (`marketing`: needs the destination's own consent at send time); links, numbers, e-mails and sensitive data make it review-only |
-| Lead source / stage / owner / next action | **review-only** `no_guarded_executor` | no guarded operation updates an existing lead |
+| New lead (no lead named, one heard, one resolved customer, verified phone and name, high confidence) | staged `create_lead` | a plain `status: "new"` lead with the customer's own name and phone (bound). Several heard leads = `ambiguous_lead` |
+| Lead source / stage / owner / next action on an existing lead | **review-only** `no_guarded_executor` | no guarded operation updates an existing lead |
 | Follow-up task | **review-only** `no_guarded_executor` | there is no task table or executor |
 | Customer-specific memory candidate | **review-only** `customer_memory_review_only` | never staged, never handed to the shop-wide reviewed-memory store (the table refuses an executable one) |
 
@@ -158,6 +159,34 @@ proposal made under different authority, for a different subject or against a di
 
 Citations are re-resolved **by the database**
 against the stored transcript (speaker, captured time, exact-span digest), never trusted from the caller.
+
+## Lead continuity (migration `20261207120000_call_copilot_lead_continuity.sql`)
+
+An approved quote from a reviewed call is linked to its lead through PR #171's atomic `create_agent_lead_quote`, or nothing
+is created. The lead is named one explicit way only; it is never searched for or guessed by name, phone, e-mail, latest lead
+or fuzzy match.
+
+* **Known existing lead.** Trusted server code passes `knownLeadId` to `proposeFromCall`. The CRM snapshot reads that row
+  shop-scoped. The quote carries `lead_id` only if the lead belongs to the proposal's customer and has no quote; otherwise the
+  quote is review-only (`lead_unverified`, `lead_customer_mismatch`, `lead_already_quoted`). The recorder re-checks the same
+  facts (`42501 Lead unavailable`). The named lead (or `unavailable`) is part of the CRM context digest only when a lead is
+  named, so runs without one keep their existing keys.
+* **New lead from the same call.** The planner stages `create_lead` first and the quote declares `depends_on` = that
+  proposal's input position. The **database** resolves it: only a staged `create_lead` earlier in the same extraction, for
+  the same customer, is accepted, and the recorder writes that proposal's own pending-action id into the quote as
+  `lead_action_id` and stores `depends_on_proposal_id`. A caller-supplied `lead_action_id`, a forward or self reference, a
+  dependency that is not a lead, or `lead_id` combined with `depends_on` is refused (`22023`). If the lead fell back to
+  review-only, the quote is recorded review-only `lead_dependency_unavailable` and is never queued.
+* **Approval.** `call_copilot_lead_dependency` runs in the claim recheck, the pre-effect recheck and the review freshness.
+  The quote is refused (and stays pending, zero effect) while the lead action is pending/edit-requested
+  (`call_lead_pending`), when it was dismissed (`call_lead_unavailable`), when it is approved with no recorded result
+  (`call_lead_unconfirmed`), when the saved lead is gone or on another customer (`call_lead_unavailable`), or when the lead
+  already has another quote (`call_lead_quoted`). For a Call Copilot quote that names a lead, the executor also refuses an
+  unlinked fallback after customer resolution, so the generic "create it unlinked" path of PR #171 never applies here.
+  `executeCreateLead` now runs the same pre-effect recheck before it writes.
+* **Review UI.** `lead` sits before `quote_draft` in the approval order and is a quote prerequisite; a waiting lead shows
+  the quote as blocked, not stale.
+* A call that names no lead and hears none is unchanged: the draft is created unlinked (`no_reference`).
 
 ## Appointment timing is grounded, not trusted
 
@@ -263,7 +292,8 @@ customer-scoped retrieval exist end to end** (and the review UI shows the scope)
 2. **No extractor output cache.** A repeated request for the same evidence re-invokes the extractor and is then
    deduplicated in the database (identical proposals are not duplicated). Unknown outcomes are never re-invoked. A live
    seam must add a result cache keyed by evidence digest + extractor identity before activation.
-3. **Review-only kinds.** Lead stage/owner/next action and follow-up tasks need guarded executors (and a task table).
+3. **Review-only kinds.** Changes to an existing lead (stage/owner/next action) and follow-up tasks need guarded executors
+   (and a task table). Only a brand-new plain lead is staged.
 4. **Customer-dependent ordering.** Approving a customer or vehicle command changes the customer version; the vehicle
    command carries the customer's exact snapshot and must run first (the reverse is refused, writes nothing, and the
    proposal can be re-created). Proposals bind only the identity fields they used, so a note or quote is not staled by
@@ -284,3 +314,7 @@ customer-scoped retrieval exist end to end** (and the review UI shows the scope)
 11. **Approving unknown extraction outcomes** has no UI: a human reconciliation path for an `unknown_outcome` run is not
    built (the run is visible in `call_copilot_extraction_runs`).
 12. Segment limits (600 / 120,000 chars) refuse a very long call rather than chunking it.
+13. **Lead continuity limits.** `knownLeadId` has no production caller yet (`proposeFromCall` itself has none). One lead
+    feeds at most one quote: a second dependent quote is refused `call_lead_quoted`. Approving the staged `create_lead` still
+    runs the existing executor's best-effort CRM push and pipeline placement for a new lead (unchanged behaviour); it never
+    sends, books or writes memory. The real-Postgres suites for this were written but not run locally (see the work log).

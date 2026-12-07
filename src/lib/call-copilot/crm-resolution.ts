@@ -35,6 +35,16 @@ export type CrmVehicle = {
   color: string | null
   updatedAt: string
 }
+/**
+ * A lead that trusted server code said this call is about (never looked up by name, phone or recency).
+ * `customerId` and `quoteId` are what the lead row says right now.
+ */
+export type CrmLead = {
+  id: string
+  customerId: string | null
+  quoteId: string | null
+  updatedAt: string
+}
 export type CrmSnapshot = {
   byPhone: Record<string, CrmCustomer[]>
   byEmail: Record<string, CrmCustomer[]>
@@ -43,6 +53,13 @@ export type CrmSnapshot = {
   /** The customer this call is already linked to, as supplied by trusted server code. */
   known: CrmCustomer | null
   vehiclesByCustomer: Record<string, CrmVehicle[]>
+  /** The lead this call is already about, as supplied by trusted server code and read from this shop. */
+  knownLead?: CrmLead | null
+  /**
+   * True when trusted server code named a lead that could not be read in this shop (forged, another shop, deleted).
+   * The call then claims a lead Gradia cannot verify, so nothing is linked or created for it.
+   */
+  knownLeadUnavailable?: boolean
 }
 
 export const emptyCrmSnapshot = (): CrmSnapshot => ({ byPhone: {}, byEmail: {}, byName: {}, known: null, vehiclesByCustomer: {} })
@@ -74,7 +91,7 @@ const escapeLike = (v: string): string => v.replace(/[\\%_]/g, (c) => `\\${c}`)
 
 export async function loadCrmSnapshot(
   db: SupabaseClient,
-  input: { shopId: string; output: ExtractorOutput; knownCustomerId?: string | null },
+  input: { shopId: string; output: ExtractorOutput; knownCustomerId?: string | null; knownLeadId?: string | null },
 ): Promise<CrmSnapshot> {
   const scoped = forShop(db, input.shopId)
   const snap = emptyCrmSnapshot()
@@ -117,6 +134,17 @@ export async function loadCrmSnapshot(
       wanted.add(snap.known.id)
     }
   }
+  if (input.knownLeadId) {
+    const { data, error } = await scoped.select("leads", "id,customer_id,quote_id,updated_at").eq("id", input.knownLeadId).maybeSingle()
+    if (error) throw fail("known lead", error.code)
+    const row = data as unknown as { id: string; customer_id: string | null; quote_id: string | null; updated_at: string } | null
+    // A forged, deleted or cross-shop id finds nothing: the call names a lead Gradia cannot verify.
+    if (row && row.id === input.knownLeadId) {
+      snap.knownLead = { id: row.id, customerId: row.customer_id, quoteId: row.quote_id, updatedAt: row.updated_at }
+    } else {
+      snap.knownLeadUnavailable = true
+    }
+  }
   for (const group of [snap.byPhone, snap.byEmail]) {
     for (const list of Object.values(group)) if (list.length === 1) wanted.add(list[0].id)
   }
@@ -147,5 +175,11 @@ export function crmContextDigest(snap: CrmSnapshot, shop: { timezone?: string | 
     ]),
   }
   // The shop's timezone decides whether an appointment start is verifiable, so it is part of what a plan was built from.
-  return createHash("sha256").update(JSON.stringify(["crm-context-v2", norm, shop.timezone ?? null])).digest("hex")
+  const parts: unknown[] = ["crm-context-v2", norm, shop.timezone ?? null]
+  // A named lead decides whether a quote links, so it is part of the plan too. Appended only when one was named, so a
+  // call that names no lead keeps exactly the identity (and replay) it had before.
+  if (snap.knownLead || snap.knownLeadUnavailable) {
+    parts.push(["lead", snap.knownLead ? [snap.knownLead.id, snap.knownLead.customerId, snap.knownLead.quoteId, snap.knownLead.updatedAt] : "unavailable"])
+  }
+  return createHash("sha256").update(JSON.stringify(parts)).digest("hex")
 }

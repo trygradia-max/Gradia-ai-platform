@@ -22,7 +22,8 @@ import type { SupabaseClient } from "@supabase/supabase-js"
  * before the provider accepts the request is not caught by this check.
  */
 
-export type PreEffectCheck = { allowed: true } | { allowed: false; reason: string; message: string }
+/** `callProposal` is true only when the database confirmed the action is a Call Copilot proposal. */
+export type PreEffectCheck = { allowed: true; callProposal: boolean } | { allowed: false; reason: string; message: string }
 
 const MESSAGES: Record<string, string> = {
   call_action_not_claimed: "This call proposal was not approved by a person. Nothing was changed.",
@@ -34,6 +35,10 @@ const MESSAGES: Record<string, string> = {
   call_definition_inactive: "The agent revision behind this proposal is no longer active. Nothing was changed.",
   call_crm_state_changed: "The customer record changed since this proposal was made. Nothing was changed.",
   call_proposal_expired: "The proposed appointment time has passed. Nothing was changed.",
+  call_lead_pending: "Approve the lead from this call first. Nothing was created.",
+  call_lead_unconfirmed: "The lead from this call has not been confirmed as saved. Nothing was created.",
+  call_lead_unavailable: "The lead this quote is for was not saved or no longer matches this customer. Nothing was created.",
+  call_lead_quoted: "The lead this quote is for already has a quote. Nothing was created.",
 }
 const UNVERIFIED = "The call evidence could not be verified just before this ran. Nothing was changed."
 
@@ -51,8 +56,8 @@ export async function recheckBeforeEffect(
   }
   const answer = typeof data === "string" ? safeParse(data) : data
   if (answer && typeof answer === "object" && !Array.isArray(answer)) {
-    const a = answer as { ok?: unknown; denied?: unknown }
-    if (a.ok === true) return { allowed: true }
+    const a = answer as { ok?: unknown; denied?: unknown; call_proposal?: unknown }
+    if (a.ok === true) return { allowed: true, callProposal: a.call_proposal === true }
     if (a.ok === false && typeof a.denied === "string") {
       return { allowed: false, reason: a.denied, message: MESSAGES[a.denied] ?? UNVERIFIED }
     }

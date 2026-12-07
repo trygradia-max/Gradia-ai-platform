@@ -24,7 +24,7 @@ export const PROPOSAL_KINDS = [
 ] as const
 export type ProposalKind = (typeof PROPOSAL_KINDS)[number]
 
-export const ACTION_TYPES = ["resolve_customer", "update_customer", "record_interaction", "create_quote", "book_appointment", "send_sms"] as const
+export const ACTION_TYPES = ["resolve_customer", "update_customer", "record_interaction", "create_quote", "book_appointment", "send_sms", "create_lead"] as const
 export type ProposalActionType = (typeof ACTION_TYPES)[number]
 
 const confidence = z.enum(["low", "medium", "high"])

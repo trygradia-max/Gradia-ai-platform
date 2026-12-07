@@ -11,16 +11,25 @@ const client = (reply: () => unknown) => ({ rpc: vi.fn(async () => reply()) }) a
 describe("recheckBeforeEffect fails closed", () => {
   it("allows only an explicit ok:true, for the exact action and shop", async () => {
     const db = client(() => ({ data: { ok: true, call_proposal: true }, error: null }))
-    expect(await recheckBeforeEffect(db, ACTION)).toEqual({ allowed: true })
+    expect(await recheckBeforeEffect(db, ACTION)).toEqual({ allowed: true, callProposal: true })
     expect(db.rpc).toHaveBeenCalledWith("call_copilot_pre_effect_recheck", { p_shop: ACTION.shop_id, p_action: ACTION.id })
-    expect(await recheckBeforeEffect(client(() => ({ data: { ok: true, call_proposal: false }, error: null })), ACTION)).toEqual({ allowed: true })
-    expect(await recheckBeforeEffect(client(() => ({ data: JSON.stringify({ ok: true }), error: null })), ACTION)).toEqual({ allowed: true })
+    expect(await recheckBeforeEffect(client(() => ({ data: { ok: true, call_proposal: false }, error: null })), ACTION)).toEqual({ allowed: true, callProposal: false })
+    // Only an explicit call_proposal:true says "Call Copilot proposal"; anything else is not one.
+    expect(await recheckBeforeEffect(client(() => ({ data: JSON.stringify({ ok: true }), error: null })), ACTION)).toEqual({ allowed: true, callProposal: false })
+    expect(await recheckBeforeEffect(client(() => ({ data: { ok: true, call_proposal: "true" }, error: null })), ACTION)).toEqual({ allowed: true, callProposal: false })
   })
   it("maps every database denial to a plain message and never allows it", async () => {
     for (const reason of ["call_consent_unavailable", "call_evidence_changed", "call_crm_state_changed", "call_definition_inactive", "call_requester_revoked", "call_proposal_edited", "call_action_not_claimed", "call_proposal_expired"]) {
       const r = await recheckBeforeEffect(client(() => ({ data: { ok: false, denied: reason }, error: null })), ACTION)
       expect(r).toMatchObject({ allowed: false, reason })
       expect((r as { message: string }).message).toMatch(/Nothing was changed/)
+    }
+  })
+  it("maps every lead-dependency denial to a plain message and never allows it", async () => {
+    for (const reason of ["call_lead_pending", "call_lead_unconfirmed", "call_lead_unavailable", "call_lead_quoted"]) {
+      const r = await recheckBeforeEffect(client(() => ({ data: { ok: false, denied: reason }, error: null })), ACTION)
+      expect(r).toMatchObject({ allowed: false, reason })
+      expect((r as { message: string }).message).toMatch(/Nothing was created/)
     }
   })
   it("treats an error, a throw, nothing, a null, a string or an ambiguous answer as a denial", async () => {
@@ -65,6 +74,21 @@ describe("approvals.ts asks again immediately before every effect that runs afte
     expect(b.indexOf("denyBeforeEffect(")).toBeGreaterThan(0)
     expect(b.indexOf("denyBeforeEffect(")).toBeLessThan(b.indexOf("findOrCreateCustomer("))
     expect(b.indexOf("denyBeforeEffect(")).toBeLessThan(b.indexOf('.from("quotes")'))
+  })
+  it("lead: before customer resolution, the vehicle upsert and the lead insert", () => {
+    const b = body("executeCreateLead")
+    expect(b.indexOf("denyBeforeEffect(")).toBeGreaterThan(0)
+    expect(b.indexOf("denyBeforeEffect(")).toBeLessThan(b.indexOf("findOrCreateCustomer("))
+    expect(b.indexOf("denyBeforeEffect(")).toBeLessThan(b.indexOf("upsertCustomerVehicle("))
+    expect(b.indexOf("denyBeforeEffect(")).toBeLessThan(b.indexOf('.from("leads")'))
+  })
+  it("quote draft from a call that names a lead: links to exactly that lead or creates nothing", () => {
+    const b = body("executeCreateQuote")
+    const strict = b.indexOf("check.callProposal &&")
+    expect(strict).toBeGreaterThan(b.indexOf("findOrCreateCustomer("))
+    expect(strict).toBeLessThan(b.indexOf('.from("quotes")'))
+    expect(strict).toBeLessThan(b.indexOf("create_agent_lead_quote"))
+    expect(b.slice(strict, strict + 400)).toMatch(/namesLead\(claimed\.payload\)[\s\S]*await rollbackClaim\(supabase, claimed\)/)
   })
   it("text: after the send policy, before any proof is consumed and before the provider is asked", () => {
     const b = body("executeSendSms")
