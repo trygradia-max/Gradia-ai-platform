@@ -13,7 +13,7 @@ import type { ReviewDetail, ReviewProposal } from "@/lib/call-copilot/review-dto
 import { approveSelected, dismissProposal, type DecideDeps } from "@/lib/call-review/decide"
 import { INTEGRATION_WITH_SESSION, anonClient, assertDisposableTarget, cleanup, seedShop, type Seeded } from "./_db"
 import { PW, resilientService, transient } from "./_governed-run-fixture"
-import { FixtureExtractor, SEGMENTS, cite, f, fullOutput, type FixtureSegment } from "../_call-copilot-fixtures"
+import { FixtureExtractor, SEGMENTS, cite, f, fullOutput as baseFullOutput, type FixtureSegment } from "../_call-copilot-fixtures"
 
 /**
  * Call Copilot PR F, against a real (disposable) Postgres: the review read boundary (tenant, role, redaction, bounds),
@@ -33,7 +33,11 @@ vi.mock("@/lib/sms-drafter", () => ({ draftBookingConfirmationSms: vi.fn(async (
 vi.mock("@/lib/crm-provider", () => ({ pushBookingToCrm: vi.fn(async () => undefined), pushLeadToCrm: vi.fn(async () => undefined) }))
 vi.mock("@/lib/agent-events", () => ({ dispatchAgentEvent: vi.fn(async () => undefined) }))
 
-const PLAN_NOW = new Date("2026-11-20T12:00:00Z")
+// Keep the planner deterministic while leaving the database and approval lifecycle on the real clock.
+// The appointment remains in the future for the lifetime of this fixture instead of expiring each December.
+const PLAN_NOW = new Date("2099-11-20T12:00:00Z")
+const FIXTURE_APPOINTMENT_ISO = "2099-12-04T09:00:00-08:00"
+const fullOutput = (segments: FixtureSegment[] = SEGMENTS) => baseFullOutput(segments, FIXTURE_APPOINTMENT_ISO)
 const BASE = Date.now() - 30 * 60 * 1000
 const at = (s: number) => new Date(BASE + s * 1000).toISOString()
 const newProviderCall = () => `CA${randomBytes(16).toString("hex")}`

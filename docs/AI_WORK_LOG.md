@@ -3441,3 +3441,11 @@ Commercial period-close environment contract completion (`claude/billing-acceler
 blank/default-off, explicitly TEST-only, requires the separately enabled commercial worker and test Stripe key, and
 is forbidden in production. Updated the resume handoff without rewriting the earlier Claude evidence. No flag was
 enabled and no Stripe, provider, deploy, shared database, production secret, charge or production-data action occurred.
+
+[AI: codex] [DATE: 2026-12-07] [AREA: platform] [STATUS: done]
+PR #172 CI follow-up: the real approval clock correctly rejected the Call Copilot integration fixture's fixed
+December 4, 2026 appointment after it passed, producing `call_proposal_expired` in nine tests unrelated to the
+shop-timezone change. Kept the production expiry behavior unchanged and moved only the two real-Postgres suites'
+pinned planner/appointment fixture to Friday December 4, 2099; the shared unit fixture and product code are untouched.
+TypeScript and touched-file ESLint pass. A local real-Postgres rerun could not start because Docker Desktop did not
+answer the CLI; GitHub's clean integration job is the authority. No deploy, provider call, shared database or live data.
