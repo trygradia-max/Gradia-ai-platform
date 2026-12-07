@@ -278,10 +278,15 @@ export function describeChange(p: ReviewProposal): ChangeSummary {
       if (typeof s.duration_minutes === "number") lines.push({ label: "Length (minutes)", value: String(s.duration_minutes) })
       if (str(s.service)) lines.push({ label: "Service", value: str(s.service)! })
       if (str(s.car_info)) lines.push({ label: "Vehicle", value: str(s.car_info)! })
+      if (str(s.lead_action_id)) lines.push({ label: "Lead", value: "The new lead proposed from this call" })
+      else if (str(s.lead_id)) lines.push({ label: "Lead", value: "The lead this call is about" })
       return {
         headline: "Book an appointment",
         lines,
-        binding: "Availability is checked again when you approve. A conflict stops it.",
+        binding:
+          "Availability is checked again when you approve. A conflict stops it." +
+          (str(s.lead_action_id) ? " Approve the lead first. The booking is added to that lead, or nothing is booked."
+            : str(s.lead_id) ? " The booking is added to that lead, or nothing is booked." : ""),
       }
     }
     case "send_sms":
@@ -315,7 +320,7 @@ export const PREREQUISITES: Record<ProposalKind, readonly ProposalKind[]> = {
   service_request: ["vehicle", "customer"],
   timing: ["vehicle", "customer"],
   quote_draft: ["vehicle", "customer", "lead"],
-  appointment_draft: ["vehicle", "customer"],
+  appointment_draft: ["vehicle", "customer", "lead"],
   message_draft: ["vehicle", "customer", "quote_draft", "appointment_draft"],
   lead: [], followup_task: [], memory_candidate: [],
 }

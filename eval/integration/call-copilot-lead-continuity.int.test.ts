@@ -23,6 +23,16 @@ import { FixtureExtractor, SEGMENTS, fullOutput as baseFullOutput } from "../_ca
  * create_agent_lead_quote, or creates nothing. Every person, phone number and shop is fictional; shops are deleted after.
  */
 
+// Provider boundaries only (no live vendor): bookings need a calendar seam and a confirmation drafter.
+vi.mock("@/lib/aurinko", async (original) => ({
+  ...(await original<typeof import("@/lib/aurinko")>()),
+  getAccessTokenForShop: vi.fn(async () => "int-test-token"),
+  listCalendarEvents: vi.fn(async () => []),
+  createCalendarEvent: vi.fn(async () => ({ id: "ev-int", subject: "x", start: null, end: null, location: null })),
+  updateCalendarEventTime: vi.fn(async () => undefined),
+  deleteCalendarEvent: vi.fn(async () => undefined),
+}))
+vi.mock("@/lib/sms-drafter", () => ({ draftBookingConfirmationSms: vi.fn(async () => { throw new Error("drafter skipped in integration test") }) }))
 vi.mock("@/lib/crm-provider", () => ({ pushBookingToCrm: vi.fn(async () => undefined), pushLeadToCrm: vi.fn(async () => undefined) }))
 vi.mock("@/lib/agent-events", () => ({ dispatchAgentEvent: vi.fn(async () => undefined) }))
 
@@ -199,11 +209,20 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("Call Copilot quote -> lead continuit
         [foreign.id, "lead_unverified", "b"],
         [crypto.randomUUID(), "lead_unverified", "c"],
       ]
-      for (const [leadId, , version] of cases) {
-        expect(await propose(w, only("quote_draft"), { knownLeadId: leadId, version })).toMatchObject({ status: "recorded" })
-      }
+      const outcomes: ProposeOutcome[] = []
+      for (const [leadId, , version] of cases) outcomes.push(await propose(w, only("quote_draft"), { knownLeadId: leadId, version }))
+      // every request is recorded as its own run (different extractor version) ...
+      for (const o of outcomes) expect(o).toMatchObject({ status: "recorded" })
+      const idsOf = (o: ProposeOutcome) => (o.status === "recorded" || o.status === "replayed" ? o.proposalIds : [])
+      // ... and the two unreadable ids (another shop's, forged) are the SAME safe outcome: the snapshot records only
+      // "unavailable", never the id, so the second deduplicates onto the first's lead_unverified proposal.
+      expect(outcomes[2]).toMatchObject({ counts: { deduplicated: 1 } })
+      expect(idsOf(outcomes[2])).toEqual(idsOf(outcomes[1]))
+      expect(idsOf(outcomes[0]).filter((id) => idsOf(outcomes[1]).includes(id))).toEqual([])
       const quotes = (await proposalsOf(w)).filter((p) => p.kind === "quote_draft")
-      expect(quotes.map((p) => [p.route, p.review_reason]).sort()).toEqual(cases.map(([, r]) => ["review_only", r]).sort())
+      expect(quotes.map((p) => [p.route, p.review_reason]).sort()).toEqual([["review_only", "lead_customer_mismatch"], ["review_only", "lead_unverified"]])
+      for (const q of quotes) expect(q).toMatchObject({ action_type: null, staged_payload: null, pending_action_id: null })
+      expect(JSON.stringify(quotes)).not.toContain(foreign.id)
       expect(await count("pending_actions", w.shop.shopId)).toBe(0)
       expect(await effects(w)).toMatchObject({ quotes: 0 })
       // the other shop is untouched
@@ -441,6 +460,110 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("Call Copilot quote -> lead continuit
   })
 
   // -------------------------------------------------------------------------------------------
+  describe("the appointment from the same call books onto the same lead, never a second one", () => {
+    /** A shop with a (mocked) calendar connection; the call heard a lead, a quote and a grounded appointment. */
+    async function bookingWorld(knownLead = false) {
+      const w = await newWorld()
+      expect((await db.from("shops").update({ aurinko_account_id: 1_000_000 + Math.floor(Math.random() * 900_000_000), quiet_hours_start: 0, quiet_hours_end: 0 }).eq("id", w.shop.shopId)).error).toBeNull()
+      const lead = knownLead ? await existingLead(w) : null
+      expect(await propose(w, only("lead", "quote_draft", "appointment_draft"), { knownLeadId: lead?.id })).toMatchObject({ status: "recorded" })
+      return { w, existing: lead, lead: await kind(w, "lead"), quote: await kind(w, "quote_draft"), appt: await kind(w, "appointment_draft") }
+    }
+    const booked = async (w: World) => (await db.from("appointments").select("id,lead_id,customer_id").eq("shop_id", w.shop.shopId)).data!
+
+    it("lead -> quote -> appointment: one lead, one quote linked to it, one appointment on that same lead; replays add nothing", async () => {
+      const { w, lead, quote, appt } = await bookingWorld()
+      expect(appt).toMatchObject({ route: "pending_action", action_type: "book_appointment", depends_on_proposal_id: lead.id })
+      expect(appt.staged_payload!.lead_action_id).toBe(lead.pending_action_id)
+      expect(appt.staged_payload).not.toHaveProperty("lead_id")
+      const leadId = ((await approve(w, lead.pending_action_id)) as { resultId: string }).resultId
+      expect(await approve(w, quote.pending_action_id)).toMatchObject({ ok: true, status: "executed", leadLink: { status: "linked", leadId } })
+      expect(await approve(w, appt.pending_action_id)).toMatchObject({ ok: true, status: "executed", actionType: "book_appointment" })
+      expect(await booked(w)).toEqual([{ id: expect.any(String), lead_id: leadId, customer_id: w.customerId }])
+      const leads = (await db.from("leads").select("id,quote_id").eq("shop_id", w.shop.shopId)).data!
+      const quotes = (await db.from("quotes").select("id,lead_id").eq("shop_id", w.shop.shopId)).data!
+      expect(leads).toEqual([{ id: leadId, quote_id: quotes[0].id }])
+      expect(quotes).toEqual([{ id: leads[0].quote_id, lead_id: leadId }])
+      for (const id of [lead.pending_action_id, quote.pending_action_id, appt.pending_action_id]) {
+        expect(await approve(w, id)).toMatchObject({ ok: true, status: "already_decided" })
+      }
+      expect(await effects(w)).toEqual({ quotes: 1, leads: 1, appointments: 1, linked: 1 })
+    })
+
+    it("the appointment approved before the quote still books onto the lead; the quote then links to it (one lead)", async () => {
+      const { w, lead, quote, appt } = await bookingWorld()
+      const leadId = ((await approve(w, lead.pending_action_id)) as { resultId: string }).resultId
+      expect(await approve(w, appt.pending_action_id)).toMatchObject({ ok: true, status: "executed" })
+      expect(await approve(w, quote.pending_action_id)).toMatchObject({ ok: true, status: "executed", leadLink: { status: "linked", leadId } })
+      expect((await booked(w)).map((a) => a.lead_id)).toEqual([leadId])
+      expect(await effects(w)).toEqual({ quotes: 1, leads: 1, appointments: 1, linked: 1 })
+    })
+
+    it("a waiting, dismissed or unconfirmed lead refuses the booking before anything is booked, and no lead is created", async () => {
+      for (const state of ["pending", "dismissed", "unconfirmed"] as const) {
+        const { w, lead, appt } = await bookingWorld()
+        if (state === "dismissed") expect(await executeRejection(db, lead.pending_action_id, w.shop.shopId, { userId: w.shop.ownerId })).toMatchObject({ ok: true })
+        if (state === "unconfirmed") {
+          expect((await db.from("pending_actions").update({ status: "approved", decided_at: new Date().toISOString(), decided_by_user: w.shop.ownerId }).eq("id", lead.pending_action_id)).error).toBeNull()
+        }
+        const r = await approve(w, appt.pending_action_id)
+        expect(r, state).toMatchObject({ ok: false })
+        if (state === "pending") expect(r).toMatchObject({ error: expect.stringMatching(/Approve the lead from this call first/) })
+        expect(await pending(appt.pending_action_id), state).toMatchObject({ status: "pending", result_id: null })
+        expect(await effects(w), state).toMatchObject({ appointments: 0, leads: 0 })
+        const audit = (await db.from("control_execution_decisions").select("allowed,reason").eq("action_id", appt.pending_action_id)).data!
+        const reason = { pending: "call_lead_pending", dismissed: "call_lead_unavailable", unconfirmed: "call_lead_unconfirmed" }[state]
+        expect(audit, state).toContainEqual({ allowed: false, reason })
+      }
+    })
+
+    it("a saved lead moved to another customer refuses the booking; nothing is booked and no replacement lead appears", async () => {
+      const { w, lead, appt } = await bookingWorld()
+      const leadId = ((await approve(w, lead.pending_action_id)) as { resultId: string }).resultId
+      const { data: c2 } = await db.from("customers").insert({ shop_id: w.shop.shopId, name: "Casey Morgan", phone: "+1 555 014 3001" }).select("id").single()
+      expect((await db.from("leads").update({ customer_id: (c2 as { id: string }).id }).eq("id", leadId)).error).toBeNull()
+      expect(await approve(w, appt.pending_action_id)).toMatchObject({ ok: false })
+      expect(await effects(w)).toMatchObject({ appointments: 0, leads: 1 })
+    })
+
+    it("concurrent approvals of the dependent booking book once, on the one lead", async () => {
+      const { w, lead, appt } = await bookingWorld()
+      const leadId = ((await approve(w, lead.pending_action_id)) as { resultId: string }).resultId
+      const rs = await Promise.all(Array.from({ length: 5 }, () => approve(w, appt.pending_action_id)))
+      expect(rs.filter((r) => r.ok && r.status === "executed")).toHaveLength(1)
+      expect((await booked(w)).map((a) => a.lead_id)).toEqual([leadId])
+      expect(await count("leads", w.shop.shopId)).toBe(1)
+    })
+
+    it("a known existing lead: quote and appointment carry the same lead_id and both land on it; no new lead", async () => {
+      const { w, existing, quote, appt } = await bookingWorld(true)
+      expect(quote.staged_payload).toMatchObject({ lead_id: existing!.id })
+      expect(appt.staged_payload).toMatchObject({ lead_id: existing!.id })
+      expect(appt.depends_on_proposal_id).toBeNull()
+      expect(await approve(w, quote.pending_action_id)).toMatchObject({ ok: true, status: "executed", leadLink: { status: "linked", leadId: existing!.id } })
+      expect(await approve(w, appt.pending_action_id)).toMatchObject({ ok: true, status: "executed" })
+      expect((await booked(w)).map((a) => a.lead_id)).toEqual([existing!.id])
+      expect(await effects(w)).toEqual({ quotes: 1, leads: 1, appointments: 1, linked: 1 })
+    })
+
+    it("the recorder refuses a caller-supplied lead_action_id on a booking, and a booking depending on a non-lead", async () => {
+      const w = await newWorld()
+      const { planned, digest } = await plannedFor(w, only("lead", "appointment_draft"))
+      const at = planned.findIndex((p) => p.action_type === "book_appointment")
+      expect(planned[at].depends_on).toBe(planned.findIndex((p) => p.action_type === "create_lead"))
+      const forged = planned.map((p, i) => {
+        if (i !== at) return p
+        const { depends_on: _d, ...rest } = p
+        void _d
+        return { ...rest, payload: { ...p.payload, lead_action_id: crypto.randomUUID() } }
+      })
+      expect((await record(w, forged, digest)).error?.code).toBe("22023")
+      expect((await record(w, [planned[at]].map((p) => ({ ...p, depends_on: 0 })), digest)).error?.code).toBe("22023")
+      expect(await count("pending_actions", w.shop.shopId)).toBe(0)
+    })
+  })
+
+  // -------------------------------------------------------------------------------------------
   describe("backward compatibility", () => {
     it("a call that names no lead and hears none creates the draft unlinked, exactly as before", async () => {
       const w = await newWorld()
@@ -451,6 +574,20 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("Call Copilot quote -> lead continuit
       const r = await approve(w, q.pending_action_id)
       expect(r).toMatchObject({ ok: true, status: "executed", actionType: "create_quote", leadLink: { status: "not_linked", reason: "no_reference" } })
       expect(await effects(w)).toMatchObject({ quotes: 1, leads: 0, linked: 0 })
+    })
+
+    it("a booking that names no lead and hears none is staged and executed exactly as before (its own new lead)", async () => {
+      const w = await newWorld()
+      expect((await db.from("shops").update({ aurinko_account_id: 1_000_000 + Math.floor(Math.random() * 900_000_000), quiet_hours_start: 0, quiet_hours_end: 0 }).eq("id", w.shop.shopId)).error).toBeNull()
+      await propose(w, only("appointment_draft"))
+      const a = await kind(w, "appointment_draft")
+      expect(a.staged_payload).not.toHaveProperty("lead_id")
+      expect(a.staged_payload).not.toHaveProperty("lead_action_id")
+      expect(a.depends_on_proposal_id).toBeNull()
+      expect(await approve(w, a.pending_action_id)).toMatchObject({ ok: true, status: "executed", actionType: "book_appointment" })
+      const leads = (await db.from("leads").select("id").eq("shop_id", w.shop.shopId)).data!
+      expect(leads).toHaveLength(1)
+      expect((await db.from("appointments").select("lead_id").eq("shop_id", w.shop.shopId)).data).toEqual([{ lead_id: leads[0].id }])
     })
   })
 })

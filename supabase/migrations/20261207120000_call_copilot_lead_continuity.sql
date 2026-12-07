@@ -1,11 +1,12 @@
 BEGIN;
 
--- Call Copilot -> lead -> draft quote continuity.
+-- Call Copilot -> lead -> draft quote / appointment continuity.
 --
 -- Before this migration a Call Copilot quote proposal could never name a lead: the planner had no lead reference to
 -- give it and Call Copilot could not propose creating a lead at all, so every draft quote from a call was created
 -- unlinked. This migration lets a reviewed call carry an EXPLICIT lead reference into the existing atomic
--- draft-quote path (create_agent_lead_quote), in exactly two ways:
+-- draft-quote path (create_agent_lead_quote) and into the booking executor's existing lead reuse, in exactly two ways
+-- (the same for a quote proposal and an appointment proposal):
 --
 --   lead_id         an existing lead that trusted server code said this call is about. Recorded only when the lead
 --                   is in this shop, belongs to the proposal's own customer and has no quote yet.
@@ -14,8 +15,9 @@ BEGIN;
 --                   dependency's own pending action id. The lineage is kept in depends_on_proposal_id.
 --
 -- Nothing is matched by name, phone, e-mail, latest lead or similarity. At approval (claim and pre-effect recheck) a
--- quote that names a lead is refused, writing nothing, unless that lead is saved, in this shop, for the same customer
--- and still without a quote. A dependency that is waiting, dismissed, failed, unconfirmed or gone fails closed.
+-- quote or appointment that names a lead is refused, writing nothing, unless that lead is saved, in this shop, for the
+-- same customer (and, for a quote, still without another quote). A dependency that is waiting, dismissed, failed,
+-- unconfirmed or gone fails closed, so an approved booking can never fall back to creating a second lead.
 -- A Call Copilot create_lead is an ordinary APPROVAL REQUIRED create_lead for the proposal's own resolved customer.
 --
 -- Changed objects: one CHECK on call_copilot_proposals (adds 'create_lead'), one nullable column + FK + CHECK, one new
@@ -33,15 +35,15 @@ ALTER TABLE public.call_copilot_proposals ADD CONSTRAINT call_copilot_proposals_
 ALTER TABLE public.call_copilot_proposals ADD CONSTRAINT call_copilot_proposals_lead_action_check
   CHECK ((coalesce(action_type, '-') = 'create_lead') = (kind = 'lead' AND route = 'pending_action'));
 
--- The exact proposal a quote depends on (same shop; the recorder enforces same call, run and evidence revision).
+-- The exact proposal a quote or appointment depends on (same shop; the recorder enforces same call, run and evidence revision).
 ALTER TABLE public.call_copilot_proposals ADD COLUMN depends_on_proposal_id uuid;
 ALTER TABLE public.call_copilot_proposals ADD CONSTRAINT call_copilot_proposals_depends_on_fk
   FOREIGN KEY (shop_id, depends_on_proposal_id) REFERENCES public.call_copilot_proposals(shop_id, id) ON DELETE CASCADE;
 ALTER TABLE public.call_copilot_proposals ADD CONSTRAINT call_copilot_proposals_depends_on_check
-  CHECK (depends_on_proposal_id IS NULL OR (kind = 'quote_draft' AND depends_on_proposal_id <> id));
+  CHECK (depends_on_proposal_id IS NULL OR (kind IN ('quote_draft', 'appointment_draft') AND depends_on_proposal_id <> id));
 
 -- ---------------------------------------------------------------------------
--- Lead state for a quote proposal that names a lead. NULL when the proposal names none (unchanged behaviour) or when
+-- Lead state for a quote or appointment proposal that names a lead. NULL when the proposal names none (unchanged behaviour) or when
 -- the named lead is usable; otherwise a stable denial. Read-only. Shared by the claim recheck, the pre-effect recheck
 -- (through call_copilot_recheck) and the review freshness, so the three cannot disagree.
 -- ---------------------------------------------------------------------------
@@ -52,7 +54,7 @@ DECLARE prop public.call_copilot_proposals; dep public.call_copilot_proposals; l
 BEGIN
   SELECT * INTO prop FROM public.call_copilot_proposals WHERE shop_id = p_shop AND id = p_proposal;
   IF NOT FOUND THEN RETURN 'call_proposal_unknown'; END IF;
-  IF prop.action_type IS DISTINCT FROM 'create_quote' THEN RETURN NULL; END IF;
+  IF prop.action_type IS NULL OR prop.action_type NOT IN ('create_quote', 'book_appointment') THEN RETURN NULL; END IF;
   IF prop.staged_payload ? 'lead_action_id' THEN
     -- Only through the exact dependency recorded with this proposal, never through any other create_lead.
     SELECT * INTO dep FROM public.call_copilot_proposals WHERE shop_id = p_shop AND id = prop.depends_on_proposal_id;
@@ -80,7 +82,8 @@ BEGIN
   IF NOT FOUND OR l.customer_id IS NULL OR l.customer_id IS DISTINCT FROM prop.customer_id THEN
     RETURN 'call_lead_unavailable';
   END IF;
-  IF l.quote_id IS NOT NULL THEN
+  -- An appointment books the named lead whatever quote it has (normally the draft from this same call).
+  IF prop.action_type = 'create_quote' AND l.quote_id IS NOT NULL THEN
     -- Only this very approval's own draft may already be on the lead (a replay); any other quote wins.
     SELECT result_id INTO v_own FROM public.pending_actions WHERE shop_id = p_shop AND id = prop.pending_action_id;
     IF v_own IS DISTINCT FROM l.quote_id THEN RETURN 'call_lead_quoted'; END IF;
@@ -226,7 +229,9 @@ BEGIN
         RAISE EXCEPTION 'Invalid dependency' USING ERRCODE = '22023';
       END IF;
       v_dep_pos := (p ->> 'depends_on')::integer;
-      IF v_dep_pos >= v_ord OR p ->> 'kind' <> 'quote_draft' OR v_atype IS DISTINCT FROM 'create_quote' OR v_cust IS NULL THEN
+      IF v_dep_pos >= v_ord OR v_cust IS NULL
+         OR NOT ((p ->> 'kind' = 'quote_draft' AND v_atype IS NOT DISTINCT FROM 'create_quote')
+              OR (p ->> 'kind' = 'appointment_draft' AND v_atype IS NOT DISTINCT FROM 'book_appointment')) THEN
         RAISE EXCEPTION 'Invalid dependency' USING ERRCODE = '22023';
       END IF;
     END IF;
@@ -234,12 +239,13 @@ BEGIN
       RAISE EXCEPTION 'Invalid lead reference' USING ERRCODE = '22023';
     END IF;
     IF v_payload IS NOT NULL AND v_payload ? 'lead_id' THEN
-      IF v_atype IS DISTINCT FROM 'create_quote' OR v_cust IS NULL OR jsonb_typeof(v_payload -> 'lead_id') <> 'string'
+      IF v_atype IS NULL OR v_atype NOT IN ('create_quote', 'book_appointment') OR v_cust IS NULL
+         OR jsonb_typeof(v_payload -> 'lead_id') <> 'string'
          OR (v_payload ->> 'lead_id') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
         RAISE EXCEPTION 'Invalid lead reference' USING ERRCODE = '22023';
       END IF;
       IF NOT EXISTS (SELECT 1 FROM public.leads l WHERE l.shop_id = p_shop AND l.id = (v_payload ->> 'lead_id')::uuid
-                       AND l.customer_id = v_cust AND l.quote_id IS NULL) THEN
+                       AND l.customer_id = v_cust AND (l.quote_id IS NULL OR v_atype = 'book_appointment')) THEN
         RAISE EXCEPTION 'Lead unavailable' USING ERRCODE = '42501';
       END IF;
     END IF;
@@ -252,8 +258,8 @@ BEGIN
       IF dep.route = 'pending_action' AND dep.action_type = 'create_lead' AND dep.customer_id = v_cust THEN
         v_payload := v_payload || jsonb_build_object('lead_action_id', dep.pending_action_id);
       ELSE
-        -- The lead it needs cannot be created from this call (for example the policy kept it review-only): the quote
-        -- is not staged at all, so it can never become an unlinked draft.
+        -- The lead it needs cannot be created from this call (for example the policy kept it review-only): the quote or
+        -- appointment is not staged at all, so it can never become an unlinked draft or a booking with a second lead.
         v_route := 'review_only'; v_atype := NULL; v_payload := NULL; v_reason := 'lead_dependency_unavailable';
       END IF;
     END IF;

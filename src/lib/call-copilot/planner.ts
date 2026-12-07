@@ -32,7 +32,7 @@ import { groundDuration, groundStart } from "./timing-grounding"
  *     (resolve_customer, update_customer, record_interaction, create_quote, book_appointment,
  *     send_sms, and create_lead for the call's resolved customer when no lead was named). It is then staged as an ordinary APPROVAL-REQUIRED pending action and the existing
  *     executor runs it only after a human approves.
- *   * a quote names its lead one explicit way only: the lead trusted server code said the call is about
+ *   * a quote or appointment names its lead one explicit way only: the lead trusted server code said the call is about
  *     (`lead_id`), or the create_lead proposal from this same plan (`depends_on`: its position; the database
  *     substitutes that proposal's own action id). A lead is never found by name, phone, e-mail or recency.
  *   * everything else (changes to an existing lead's stage/owner/next action, follow-up task, customer memory, and anything
@@ -472,7 +472,7 @@ function planLead(b: Built, customer: CrmCustomer | undefined, ctx: PlanContext,
 
 const mcp = <T extends "send_sms" | "book_appointment">(type: T) => mcpProposalSchemas.find((s) => s.shape.type.value === type)!
 
-function planAppointment(b: Built, customer: CrmCustomer | undefined, ctx: PlanContext): PlannedProposal {
+function planAppointment(b: Built, customer: CrmCustomer | undefined, ctx: PlanContext, link: LeadLink = { kind: "none" }): PlannedProposal {
   if (!customer) return review(b, "customer_unresolved")
   if (b.fields.some((f) => f.confidence !== "high")) return review(b, "needs_high_confidence", { customerId: customer.id })
   const start = val(b, "start")
@@ -508,6 +508,14 @@ function planAppointment(b: Built, customer: CrmCustomer | undefined, ctx: PlanC
   }
   if (!mcp("book_appointment").safeParse({ type: "book_appointment", payload }).success) {
     return review(b, "unsupported_value", { ambiguity: { invalid_payload: true }, customerId: customer.id })
+  }
+  // The call names a lead the booking cannot be tied to: never let the executor create a second lead instead.
+  if (link.kind === "refuse") return review(b, link.reason, { customerId: customer.id })
+  if (link.kind === "lead_id") {
+    if (ctx.crm.knownLead?.id !== link.leadId || ctx.crm.knownLead.customerId !== customer.id) {
+      return review(b, "lead_customer_mismatch", { customerId: customer.id })
+    }
+    return staged(b, "book_appointment", { ...payload, lead_id: link.leadId }, { customerId: customer.id, bind: ["name", "phone", "email"] })
   }
   return staged(b, "book_appointment", payload, { customerId: customer.id, bind: ["name", "phone", "email"] })
 }
@@ -594,6 +602,18 @@ export function planProposals(output: ExtractorOutput, ctx: PlanContext): PlanRe
         : stagedLead
           ? { kind: "depends" }
           : { kind: "refuse", reason: "lead_unavailable" }
+  // An appointment names the same lead the quote does. Differences: booking a lead that already has a quote is normal
+  // (no lead_already_quoted refusal), and a heard lead that could not be staged leaves the booking as it always was
+  // (no reference: the executor creates the booking's lead, and no other lead from this call can ever be saved).
+  const apptLink: LeadLink = ctx.crm.knownLeadUnavailable
+    ? { kind: "refuse", reason: "lead_unverified" }
+    : known
+      ? !who || known.customerId !== who.id
+        ? { kind: "refuse", reason: "lead_customer_mismatch" }
+        : { kind: "lead_id", leadId: known.id }
+      : stagedLead
+        ? { kind: "depends" }
+        : { kind: "none" }
   const pushed = new Map<Built, number>()
   const pushLead = (b: Built): number => {
     const at = pushed.get(b)
@@ -627,9 +647,12 @@ export function planProposals(output: ExtractorOutput, ctx: PlanContext): PlanRe
         planned.push(pl.route === "pending_action" && link.kind === "depends" && stagedLead ? { ...pl, depends_on: pushLead(stagedLead) } : pl)
         break
       }
-      case "appointment_draft":
-        planned.push(withReason(planAppointment(b, who, ctx)))
+      case "appointment_draft": {
+        const pl = withReason(planAppointment(b, who, ctx, apptLink))
+        // Same exact dependency as the quote: the lead is recorded first and the database substitutes its action id.
+        planned.push(pl.route === "pending_action" && apptLink.kind === "depends" && stagedLead ? { ...pl, depends_on: pushLead(stagedLead) } : pl)
         break
+      }
       case "message_draft":
         planned.push(withReason(planMessage(b, who)))
         break

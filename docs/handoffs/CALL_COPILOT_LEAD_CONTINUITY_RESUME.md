@@ -1,6 +1,16 @@
 # Call Copilot lead continuity — resume handoff (2026-12-07)
 
-Branch `claude/call-copilot-lead-continuity` (base `origin/main` `790e1aa`), one local commit. Not pushed, no PR, no deploy.
+> **Follow-up, same day (CI findings).** CI showed a second lead after approving lead + quote + appointment. Cause: the
+> appointment proposal carried no lead reference, so `executeBookAppointment` created its own lead. Fix: the appointment
+> now depends on the same `create_lead`, or carries the same known `lead_id`, through the same database substitution and
+> recheck. The booking executor resolves `lead_action_id` only through that exact approved action and never creates a
+> fallback lead when a lead is named. Also, one integration expectation was wrong: two unreadable lead ids correctly
+> deduplicate to one `lead_unverified` proposal. Unit 234 files / 3,771 passed / 4 skipped; tsc and touched-file ESLint
+> clean. The real-Postgres suites still ran only in CI, not locally (Docker still unavailable).
+
+
+Branch `claude/call-copilot-lead-continuity` (base `origin/main` `790e1aa`). `7c43af9` is on the remote and has run in CI.
+The CI follow-up is one further local commit on top of it (not pushed). No deploy by any AI session.
 Design and claims: `docs/architecture/CALL_COPILOT_PROPOSALS.md`, section "Lead continuity".
 
 ## What is verified

@@ -395,6 +395,10 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("Call Copilot proposals (PR E), real 
       expect(quoteP.depends_on_proposal_id).toBe(leadP.id)
       expect((quoteP.staged_payload as Record<string, unknown>).lead_action_id).toBe(leadP.pending_action_id)
       expect((await pendingOf(quoteP.pending_action_id)).payload.lead_action_id).toBe(leadP.pending_action_id)
+      // the appointment names the same lead action, so approving it can never create a second lead
+      const apptP = props.find((p) => p.kind === "appointment_draft")!
+      expect(apptP.depends_on_proposal_id).toBe(leadP.id)
+      expect((await pendingOf(apptP.pending_action_id)).payload.lead_action_id).toBe(leadP.pending_action_id)
       expect(await count("leads", w.shop.shopId)).toBe(0)
       const after = { customers: await count("customers", w.shop.shopId), vehicles: await count("vehicles", w.shop.shopId), interactions: await count("interactions", w.shop.shopId), quotes: await count("quotes", w.shop.shopId), appointments: await count("appointments", w.shop.shopId), leads: await count("leads", w.shop.shopId) }
       expect(after).toEqual(before)
@@ -962,7 +966,13 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("Call Copilot proposals (PR E), real 
       const r = await executeApproval(db, by(action).pending_action_id, w.shop.shopId, { userId: w.shop.ownerId })
       expect(r, JSON.stringify(r)).toMatchObject({ ok: true, status: "executed", actionType: action })
       const e = await effects(w.shop.shopId)
-      if (action === "book_appointment") expect(e).toMatchObject({ appointments: 1, calendarEvents: 1, texts: 0 })
+      if (action === "book_appointment") {
+        expect(e).toMatchObject({ appointments: 1, calendarEvents: 1, texts: 0 })
+        // the booking is on the lead approved from the same call: still exactly one lead
+        const leads = (await db.from("leads").select("id").eq("shop_id", w.shop.shopId)).data!
+        expect(leads).toHaveLength(1)
+        expect((await db.from("appointments").select("lead_id").eq("shop_id", w.shop.shopId)).data).toEqual([{ lead_id: leads[0].id }])
+      }
       if (action === "create_quote") expect(e).toMatchObject({ quotes: 1, appointments: 0, texts: 0 })
       if (action === "send_sms") expect(e).toMatchObject({ texts: 1, appointments: 0, quotes: 0 })
       expect((await db.from("control_execution_decisions").select("allowed,reason").eq("action_id", by(action).pending_action_id)).data!.every((d) => d.allowed)).toBe(true)

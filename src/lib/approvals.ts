@@ -112,6 +112,11 @@ export type BookingProposal = {
    *  payloads — those keep the create-lead behavior unchanged. */
   quote_id?: string | null
   lead_id?: string | null
+  /** Call Copilot only: the create_lead action staged from the same reviewed
+   *  call, substituted by the database (never by a caller). Resolved ONLY to
+   *  that exact approved action's recorded result; when it does not resolve,
+   *  no fallback lead is ever created. */
+  lead_action_id?: string | null
 }
 
 export type SmsProposal = {
@@ -1175,7 +1180,10 @@ type QuoteLeadRefs = {
   leadId: string | null
   /** The payload carried refs at all (voice bookings don't). */
   hadRefs: boolean
-  fallbackReason: "quote_not_found" | "lead_not_found" | null
+  fallbackReason: "quote_not_found" | "lead_not_found" | "lead_action_unresolved" | null
+  /** The payload named a create_lead action: a lead that does not resolve must
+   *  never be replaced by a new one (it would duplicate that action's lead). */
+  noFallback: boolean
   /** A quote/lead lookup returned a genuine ERROR (not a clean not-found).
    *  `.maybeSingle()` reports error:null for zero rows, so a non-null error
    *  is a real fault — the caller must FAIL CLOSED rather than create a
@@ -1204,14 +1212,37 @@ async function resolveQuoteLeadRefs(
     typeof proposal.quote_id === "string" && proposal.quote_id ? proposal.quote_id : null
   const rawLeadId =
     typeof proposal.lead_id === "string" && proposal.lead_id ? proposal.lead_id : null
-  if (!rawQuoteId && !rawLeadId) {
-    return { quoteId: null, leadId: null, hadRefs: false, fallbackReason: null, readError: false }
+  const rawLeadActionId =
+    typeof proposal.lead_action_id === "string" && proposal.lead_action_id ? proposal.lead_action_id : null
+  if (!rawQuoteId && !rawLeadId && !rawLeadActionId) {
+    return { quoteId: null, leadId: null, hadRefs: false, fallbackReason: null, noFallback: false, readError: false }
+  }
+  const noFallback = rawLeadActionId !== null
+  // A lead is named one way only; two at once is never resolved (and never replaced).
+  if (rawLeadActionId && (rawLeadId || rawQuoteId)) {
+    return { quoteId: null, leadId: null, hadRefs: true, fallbackReason: "lead_action_unresolved", noFallback, readError: false }
   }
 
   let quoteId: string | null = null
   let candidateLeadId = rawLeadId
   let fallbackReason: QuoteLeadRefs["fallbackReason"] = null
   let readError = false
+  if (rawLeadActionId) {
+    // Only that exact create_lead action, in this shop, approved, through its
+    // recorded result. Never by name, phone, e-mail or recency.
+    const { data, error } = await supabase
+      .from("pending_actions")
+      .select("result_id")
+      .eq("id", rawLeadActionId)
+      .eq("shop_id", shopId)
+      .eq("action_type", "create_lead")
+      .eq("status", "approved")
+      .maybeSingle()
+    const resultId = (data as { result_id: string | null } | null)?.result_id ?? null
+    if (error) readError = true
+    else if (resultId) candidateLeadId = resultId
+    else fallbackReason = "lead_action_unresolved"
+  }
   if (rawQuoteId) {
     const { data, error } = await supabase
       .from("quotes")
@@ -1248,7 +1279,7 @@ async function resolveQuoteLeadRefs(
     fallbackReason = "lead_not_found"
   }
 
-  return { quoteId, leadId, hadRefs: true, fallbackReason, readError }
+  return { quoteId, leadId, hadRefs: true, fallbackReason, noFallback, readError }
 }
 
 /** Outcome of quote/lead bookkeeping. `createFallback` tells the caller
@@ -1271,10 +1302,27 @@ async function applyQuoteBookingBookkeeping(
   claimed: ClaimedAction,
   proposal: BookingProposal,
   appointmentId: string,
-  opts: { vehicleId?: string | null } = {}
+  opts: { vehicleId?: string | null; strictLead?: boolean } = {}
 ): Promise<QuoteBookkeepingOutcome> {
   const refs = await resolveQuoteLeadRefs(supabase, claimed.shop_id, proposal)
   if (!refs.hadRefs) return { leadId: null, createFallback: true }
+
+  // A named create_lead action (or a Call Copilot booking that names a lead)
+  // never falls back to a fresh lead: that would be a second lead for the
+  // same call. The appointment stands; record reconciliation instead.
+  if (!refs.leadId && !refs.readError && (refs.noFallback || opts.strictLead)) {
+    console.error(
+      `[approvals] booking lead reference did not resolve (${refs.fallbackReason ?? "unknown"}) — action ${claimed.id} shop ${claimed.shop_id}; appointment ${appointmentId} stands, NOT creating a second lead`
+    )
+    await recordPayloadReconciliation(supabase, claimed, {
+      reconciliation: {
+        kind: "lead_reference_unresolved",
+        appointment_id: appointmentId,
+        at: new Date().toISOString(),
+      },
+    })
+    return { leadId: null, createFallback: false }
+  }
 
   // Fail closed on a genuine read error: the payload carried a quote/lead
   // reference that may still be valid, so DON'T create a replacement lead
@@ -1456,8 +1504,9 @@ async function executeBookAppointment(
   }
 
   // Call Copilot proposals: re-verify immediately before the first domain write (customer resolution).
+  const callCheck = { callProposal: false }
   {
-    const denied = await denyBeforeEffect(supabase, claimed)
+    const denied = await denyBeforeEffect(supabase, claimed, callCheck)
     if (denied) return denied
   }
 
@@ -1583,7 +1632,7 @@ async function executeBookAppointment(
     claimed,
     proposal,
     appointmentId,
-    { vehicleId }
+    { vehicleId, strictLead: callCheck.callProposal && namesLead(proposal as unknown as Record<string, unknown>) }
   )
   let leadId = bookkeeping.leadId
   if (!leadId && bookkeeping.createFallback) {

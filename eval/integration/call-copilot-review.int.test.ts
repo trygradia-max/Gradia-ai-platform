@@ -490,6 +490,9 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("Call Copilot review (PR F), real Pos
       expect(lead).toHaveLength(1)
       expect(draft).toEqual([{ id: lead[0].quote_id, lead_id: lead[0].id }])
       expect(lead[0].customer_id).toBe(cust.id)
+      // ... and the booking is on that same lead: no second, fallback lead was created for it
+      expect((await db.from("appointments").select("lead_id,customer_id").eq("shop_id", w.shop.shopId)).data).toEqual([{ lead_id: lead[0].id, customer_id: cust.id }])
+      expect(kindOf(d, "appointment_draft").staged).toMatchObject({ lead_action_id: kindOf(d, "lead").action_id })
       expect((await db.from("vehicles").select("make,year").eq("customer_id", cust.id)).data).toEqual([{ make: "Tesla", year: 2021 }])
       const callNotes = async () => (await db.from("interactions").select("*", { count: "exact", head: true }).eq("shop_id", w.shop.shopId).eq("metadata->reported_metadata->>origin", "call_copilot")).count
       const effects = async () => ({ notes: await callNotes(), interactions: await count("interactions", w.shop.shopId), quotes: await count("quotes", w.shop.shopId), appointments: await count("appointments", w.shop.shopId) })

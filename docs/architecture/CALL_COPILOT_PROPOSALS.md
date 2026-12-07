@@ -129,7 +129,7 @@ decides the route:
 | Create / link vehicle | staged `update_customer` (vehicle block) | exact customer + vehicle snapshot. Fill-only; a different make is a conflict / second-vehicle review |
 | Requested service / condition / location; timing / constraints | staged `record_interaction` (note) | needs one resolved customer; lineage (call id, evidence revision) in the note metadata |
 | Quote draft | staged `create_quote` | service **names** only; the existing executor prices a draft from the menu at approval and never sends. No price is ever extracted. Names its lead explicitly when there is one (see Lead continuity) |
-| Appointment draft | staged `book_appointment` | only with a **grounded** start and duration (below), a future start and high confidence; availability is re-checked by the booking executor. Unsupported or ambiguous timing is review-only |
+| Appointment draft | staged `book_appointment` | only with a **grounded** start and duration (below), a future start and high confidence; availability is re-checked by the booking executor. Unsupported or ambiguous timing is review-only. Names the same lead as the quote when there is one (see Lead continuity) |
 | Message draft | staged `send_sms` | to the CRM's own number, strictest category (`marketing`: needs the destination's own consent at send time); links, numbers, e-mails and sensitive data make it review-only |
 | New lead (no lead named, one heard, one resolved customer, verified phone and name, high confidence) | staged `create_lead` | a plain `status: "new"` lead with the customer's own name and phone (bound). Several heard leads = `ambiguous_lead` |
 | Lead source / stage / owner / next action on an existing lead | **review-only** `no_guarded_executor` | no guarded operation updates an existing lead |
@@ -163,7 +163,8 @@ against the stored transcript (speaker, captured time, exact-span digest), never
 ## Lead continuity (migration `20261207120000_call_copilot_lead_continuity.sql`)
 
 An approved quote from a reviewed call is linked to its lead through PR #171's atomic `create_agent_lead_quote`, or nothing
-is created. The lead is named one explicit way only; it is never searched for or guessed by name, phone, e-mail, latest lead
+is created. An approved appointment from the same call is booked onto that same lead, or nothing is booked: it never
+falls back to the booking executor's "create a lead for this booking" path when the call names a lead. The lead is named one explicit way only; it is never searched for or guessed by name, phone, e-mail, latest lead
 or fuzzy match.
 
 * **Known existing lead.** Trusted server code passes `knownLeadId` to `proposeFromCall`. The CRM snapshot reads that row
@@ -184,8 +185,20 @@ or fuzzy match.
   already has another quote (`call_lead_quoted`). For a Call Copilot quote that names a lead, the executor also refuses an
   unlinked fallback after customer resolution, so the generic "create it unlinked" path of PR #171 never applies here.
   `executeCreateLead` now runs the same pre-effect recheck before it writes.
-* **Review UI.** `lead` sits before `quote_draft` in the approval order and is a quote prerequisite; a waiting lead shows
-  the quote as blocked, not stale.
+* **Appointments.** The appointment proposal uses the same reference as the quote: the known `lead_id`, or `depends_on` the
+  same staged `create_lead` (the recorder substitutes the same `lead_action_id`; a caller-supplied one is refused). The same
+  dependency check runs for `book_appointment` in the claim, pre-effect and freshness, except that a lead which already has
+  a quote is expected (normally the draft from this call), so only a quote is refused `call_lead_quoted`. A named lead that is
+  unreadable or another customer's makes the appointment review-only. A heard lead that could not be staged leaves the
+  appointment unreferenced, exactly as before (no lead from that call can be saved, so the executor's own lead is the only
+  one). In the executor, `resolveQuoteLeadRefs` resolves `lead_action_id` only through that exact approved `create_lead`
+  action's recorded result in the shop. If a named create_lead action, or any lead a Call Copilot booking names, does not
+  resolve after the booking is written, the appointment stands, a `lead_reference_unresolved` reconciliation note is
+  recorded, and no fallback lead is created. Approving lead -> quote -> appointment (in either order after the lead) gives
+  one lead, one linked draft and one appointment with `lead_id` = that lead. As for any booking tied to an existing lead,
+  approving it moves that lead to the booked stage (existing executor behaviour).
+* **Review UI.** `lead` sits before `quote_draft` and `appointment_draft` in the approval order and is a prerequisite of
+  both; a waiting lead shows them as blocked, not stale.
 * A call that names no lead and hears none is unchanged: the draft is created unlinked (`no_reference`).
 
 ## Appointment timing is grounded, not trusted
@@ -315,6 +328,8 @@ customer-scoped retrieval exist end to end** (and the review UI shows the scope)
    built (the run is visible in `call_copilot_extraction_runs`).
 12. Segment limits (600 / 120,000 chars) refuse a very long call rather than chunking it.
 13. **Lead continuity limits.** `knownLeadId` has no production caller yet (`proposeFromCall` itself has none). One lead
-    feeds at most one quote: a second dependent quote is refused `call_lead_quoted`. Approving the staged `create_lead` still
+    feeds at most one quote: a second dependent quote is refused `call_lead_quoted` (appointments are not limited).
+    Two unreadable named lead ids record the same `lead_unverified` proposal (the snapshot records only "unavailable"). Approving the staged `create_lead` still
     runs the existing executor's best-effort CRM push and pipeline placement for a new lead (unchanged behaviour); it never
-    sends, books or writes memory. The real-Postgres suites for this were written but not run locally (see the work log).
+    sends, books or writes memory. The real-Postgres suites were not run locally; GitHub CI is the database authority
+    (see the work log).

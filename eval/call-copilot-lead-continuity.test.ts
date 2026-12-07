@@ -11,7 +11,7 @@ import { planProposals, type PlanContext, type PlannedProposal } from "@/lib/cal
 import { describeChange, planSelection, proposalState } from "@/lib/call-copilot/review-model"
 
 import { SEGMENTS, fullOutput } from "./_call-copilot-fixtures"
-import { detail, proposal, quote } from "./_call-copilot-review-fixtures"
+import { booking, detail, proposal, quote } from "./_call-copilot-review-fixtures"
 
 /**
  * Call Copilot -> lead -> draft quote continuity. A quote from a call names its lead one explicit way only: the lead
@@ -233,5 +233,91 @@ describe("migration source locks", () => {
   it("a caller can never supply lead_action_id; it is substituted from the declared dependency only", () => {
     expect(sql).toMatch(/v_payload \? 'lead_action_id'[\s\S]{0,120}RAISE EXCEPTION 'Invalid lead reference'/)
     expect(sql).toMatch(/jsonb_build_object\('lead_action_id', dep\.pending_action_id\)/)
+  })
+})
+
+describe("an appointment from the same call names the same lead (never a second, fallback lead)", () => {
+  it("with a staged lead, the quote AND the appointment depend on that one create_lead, recorded first and once", () => {
+    const r = planProposals(kinds("appointment_draft", "quote_draft", "lead"), ctx())
+    const leads = r.planned.filter((p) => p.action_type === "create_lead")
+    expect(leads).toHaveLength(1)
+    const at = r.planned.indexOf(leads[0])
+    const [a] = byKind(r, "appointment_draft")
+    const [q] = byKind(r, "quote_draft")
+    expect(a).toMatchObject({ route: "pending_action", action_type: "book_appointment", depends_on: at })
+    expect(q).toMatchObject({ route: "pending_action", action_type: "create_quote", depends_on: at })
+    expect(at).toBeLessThan(r.planned.indexOf(a))
+    // the planner never writes a lead reference into the booking itself: the database substitutes the action id
+    expect(a.payload).not.toHaveProperty("lead_action_id")
+    expect(a.payload).not.toHaveProperty("lead_id")
+  })
+  it("a known lead is carried as the same lead_id into both quote and appointment", () => {
+    const r = planProposals(kinds("lead", "quote_draft", "appointment_draft"), ctx({ knownLead: LEAD() }))
+    expect(byKind(r, "quote_draft")[0].payload).toMatchObject({ lead_id: LEAD().id })
+    const [a] = byKind(r, "appointment_draft")
+    expect(a).toMatchObject({ route: "pending_action", action_type: "book_appointment" })
+    expect(a.payload).toMatchObject({ lead_id: LEAD().id })
+    expect(a.depends_on).toBeUndefined()
+  })
+  it("a known lead that already has a quote still names the booking (one lead, one quote stays a quote-only rule)", () => {
+    const r = planProposals(kinds("quote_draft", "appointment_draft"), ctx({ knownLead: LEAD({ quoteId: "77777777-7777-4777-8777-777777777777" }) }))
+    expect(byKind(r, "quote_draft")[0]).toMatchObject({ route: "review_only", review_reason: "lead_already_quoted" })
+    expect(byKind(r, "appointment_draft")[0].payload).toMatchObject({ lead_id: LEAD().id })
+  })
+  it("a named lead that is unreadable or another customer's makes the booking review-only, so the executor cannot create a lead", () => {
+    for (const [crm, reason] of [
+      [{ knownLeadUnavailable: true }, "lead_unverified"],
+      [{ knownLead: LEAD({ customerId: "99999999-9999-4999-8999-999999999999" }) }, "lead_customer_mismatch"],
+    ] as const) {
+      const [a] = byKind(planProposals(kinds("appointment_draft"), ctx(crm)), "appointment_draft")
+      expect(a).toMatchObject({ route: "review_only", review_reason: reason })
+      expect(a.payload).toBeUndefined()
+    }
+  })
+  it("backward compatible: no lead named and none staged leaves the booking payload exactly as before", () => {
+    for (const out of [kinds("appointment_draft"), kinds("lead", "lead", "appointment_draft")]) {
+      const [a] = byKind(planProposals(out, ctx()), "appointment_draft")
+      expect(a).toMatchObject({ route: "pending_action", action_type: "book_appointment" })
+      expect(a.depends_on).toBeUndefined()
+      expect(Object.keys(a.payload!).sort()).toEqual(["car_info", "customer_id", "customer_name", "duration_minutes", "email", "iso_start_time", "phone", "pin_notes", "service", "timezone"])
+    }
+  })
+  it("review: the booking waits for the lead, names it, and a selection orders lead -> quote -> booking", () => {
+    const uuid = (n: number) => `00000000-0000-4000-8000-${n.toString().padStart(12, "0")}`
+    const lead = proposal({
+      n: 2, kind: "lead", action_type: "create_lead", customer: { id: uuid(500), name: "Jordan Lee" },
+      staged: { customer_name: "Jordan Lee", phone: "+15555550142", car_info: null, pin_notes: null, status: "new" },
+    })
+    const q = quote(3, { staged: { ...quote().staged!, lead_action_id: lead.action_id } })
+    const appt = booking(4, { staged: { ...booking().staged!, lead_action_id: lead.action_id } })
+    expect(describeChange(appt).lines).toContainEqual({ label: "Lead", value: "The new lead proposed from this call" })
+    expect(describeChange(appt).binding).toMatch(/Approve the lead first/)
+    expect(describeChange(booking()).lines.some((l) => l.label === "Lead")).toBe(false)
+    const d = detail({ proposals: [lead, q, appt] })
+    expect(proposalState(appt, d.proposals)).toEqual({ kind: "blocked_by", prerequisites: ["lead"] })
+    const all = planSelection(d, [appt, q, lead].map((p) => ({ proposalId: p.id, reviewToken: p.review_token })))
+    expect(all.ok && all.ordered.map((p) => p.kind)).toEqual(["lead", "quote_draft", "appointment_draft"])
+  })
+})
+
+describe("appointment lead dependency: database and executor source locks", () => {
+  const sql = readFileSync(join(__dirname, "..", "supabase", "migrations", "20261207120000_call_copilot_lead_continuity.sql"), "utf8")
+  const approvals = readFileSync(join(__dirname, "..", "src", "lib", "approvals.ts"), "utf8")
+  it("the dependency check covers create_quote and book_appointment; only a quote is refused for an existing quote", () => {
+    expect(sql).toMatch(/prop\.action_type NOT IN \('create_quote', 'book_appointment'\) THEN RETURN NULL/)
+    expect(sql).toMatch(/IF prop\.action_type = 'create_quote' AND l\.quote_id IS NOT NULL THEN/)
+    expect(sql).toMatch(/kind IN \('quote_draft', 'appointment_draft'\) AND depends_on_proposal_id <> id/)
+    expect(sql).toMatch(/p ->> 'kind' = 'appointment_draft' AND v_atype IS NOT DISTINCT FROM 'book_appointment'/)
+  })
+  it("the booking executor resolves lead_action_id only through that exact approved create_lead action's result", () => {
+    const fn = approvals.slice(approvals.indexOf("async function resolveQuoteLeadRefs("), approvals.indexOf("type QuoteBookkeepingOutcome"))
+    expect(fn).toMatch(/\.from\("pending_actions"\)\s*\.select\("result_id"\)\s*\.eq\("id", rawLeadActionId\)\s*\.eq\("shop_id", shopId\)\s*\.eq\("action_type", "create_lead"\)\s*\.eq\("status", "approved"\)/)
+    expect(fn).not.toMatch(/customer_name|\.eq\("phone"|ilike|order\(/)
+  })
+  it("a booking that names a create_lead action, or a Call Copilot booking that names a lead, never creates a fallback lead", () => {
+    const fn = approvals.slice(approvals.indexOf("async function applyQuoteBookingBookkeeping("), approvals.indexOf("async function executeBookAppointment("))
+    expect(fn).toMatch(/if \(!refs\.leadId && !refs\.readError && \(refs\.noFallback \|\| opts\.strictLead\)\) \{[\s\S]{0,600}return \{ leadId: null, createFallback: false \}/)
+    const exec = approvals.slice(approvals.indexOf("async function executeBookAppointment("))
+    expect(exec).toMatch(/strictLead: callCheck\.callProposal && namesLead\(/)
   })
 })
