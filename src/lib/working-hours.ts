@@ -126,7 +126,12 @@ export function weekdayOf(date: Date): Weekday {
 
 /** Workable minutes for one calendar day; 0 when closed. */
 export function capacityMinutesFor(hours: WorkingHours, date: Date): number {
-  const day = hours[weekdayOf(date)]
+  return capacityMinutesOnWeekday(hours, date.getDay())
+}
+
+/** Same, by weekday index (0 = Sunday), for a date already in the shop's zone. */
+export function capacityMinutesOnWeekday(hours: WorkingHours, weekday: number): number {
+  const day = hours[(["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const)[weekday]]
   if (!day) return 0
   const open = parseTimeMinutes(day.open)
   const close = parseTimeMinutes(day.close)

@@ -4,6 +4,7 @@ import { connectionStatus, type IntegrationAvailability } from "@/lib/data/conne
 import { hasPackage2 } from "@/lib/entitlements"
 import type { StartingPointDto } from "@/lib/onboarding-baseline/dto"
 import { formatShortDate, resolveTimeZone } from "@/lib/shop-day"
+import { readShopTimeZone } from "@/lib/shop-time-zone"
 import { STRINGS } from "@/lib/strings"
 import type { ShopRow } from "@/lib/types/database"
 import { hasCustomWorkingHours } from "@/lib/working-hours"
@@ -102,14 +103,20 @@ function step(
 }
 
 function profileStep({ shop }: SetupFacts): SetupStep {
+  // The column default is not the owner's choice: only a confirmed zone counts.
+  const zoneConfirmed = readShopTimeZone(shop).confirmed
   const missing = ([
     filled(shop.name) ? null : T.profile.name,
     filled(shop.location) ? null : T.profile.location,
-    resolveTimeZone(shop.timezone).fallback ? T.profile.timeZone : null,
+    zoneConfirmed ? null : T.profile.timeZone,
   ] as (string | null)[]).filter((m): m is string => m !== null)
-  return missing.length === 0
-    ? step("profile", "complete", T.profile.done)
-    : step("profile", "needs_you", T.profile.missing(missing.join(", ")), { body: T.profile.hold, action: T.profile.action, href: "/onboarding?step=1" })
+  if (missing.length === 0) return step("profile", "complete", T.profile.done)
+  const zoneOnly = missing.length === 1 && !zoneConfirmed
+  return step("profile", "needs_you", T.profile.missing(missing.join(", ")), {
+    body: T.profile.hold,
+    action: zoneOnly ? T.profile.timeZoneAction : T.profile.action,
+    href: zoneOnly ? "/settings#time-zone" : "/onboarding?step=1",
+  })
 }
 
 function hoursServicesStep({ shop, activeServices }: SetupFacts): SetupStep {

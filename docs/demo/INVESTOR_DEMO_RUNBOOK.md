@@ -5,15 +5,15 @@ Use this for a protected preview or local environment. Do not use a real custome
 ## Prepare once
 
 0. Run `npm run release:acceptance -- --local` on the exact commit being shown ([runbook](../release/RELEASE_CANDIDATE_ACCEPTANCE.md)). Do not demo a step it does not pass. A local pass is not proof that a hosted preview works: probe that preview too.
-1. Create or select a clearly labeled demo shop through normal onboarding, for example `Cascade Auto Spa (Demo)`.
+1. Create or select a clearly labeled demo shop through normal onboarding, for example `Cascade Auto Spa (Demo)`. Onboarding asks for the shop's time zone (it suggests this device's zone; saving the step confirms it). For an existing demo shop, confirm or change it in **Settings → Time zone**.
 2. Point `.env.local` at local Supabase. For a protected hosted preview, verify the project and shop ID twice.
-3. Seed the synthetic shop, passing the presenter's time zone:
+3. Seed the synthetic shop:
 
    ```bash
-   npm run seed:smoke -- --shop <SHOP_ID> --timezone America/Los_Angeles
+   npm run seed:smoke -- --shop <SHOP_ID>
    ```
 
-   Home reads days and times in the shop's time zone and Calendar reads the viewer's. New shops default to `America/New_York` and there is no owner setting for it yet, so without `--timezone` the same job can show two different times. A hosted preview also requires the deliberate `--allow-remote` flag. The script refuses remote writes without it.
+   Home, Calendar, the job card and booking times all use the shop's time zone, and say which one ("Times in Pacific Time"). The seed places its jobs in that zone and never changes it, so `--clean-only` removes everything it wrote. The old zone flag is refused: set the zone in Settings first. A hosted preview also requires the deliberate `--allow-remote` flag. The script refuses remote writes without it.
 4. Sign in as the demo-shop owner and keep the app in a private browser window. Never expose keys, provider dashboards, or internal logs on screen.
 
 Everything seeded is synthetic and labelled: people and services end in `(Demo)`, phones are `555-000-01xx`, emails are `example.com`, and the shop name says `(Demo)`. The two proposals carry `source: demo` and their "why" lines are seeded decision-log rows. They stand in for the shapes the voice and Call Copilot paths stage; they did not arrive on a live channel.

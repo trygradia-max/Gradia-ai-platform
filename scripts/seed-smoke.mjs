@@ -29,11 +29,14 @@
 //
 // Run (Node 20.6+):
 //   node --env-file=.env.local scripts/seed-smoke.mjs --shop <SHOP_ID>
-//   node --env-file=.env.local scripts/seed-smoke.mjs --shop <SHOP_ID> --timezone America/Los_Angeles
 //   node --env-file=.env.local scripts/seed-smoke.mjs --shop <SHOP_ID> --fill-credits
 //   node --env-file=.env.local scripts/seed-smoke.mjs --shop <SHOP_ID> --clean-only
 // Add --allow-remote only when intentionally targeting a protected hosted
 // preview. Loopback Supabase targets do not require it.
+//
+// Times: jobs are placed in the shop's own time zone (shops.timezone), the
+// zone Home and Calendar both show. The seed never changes that zone; the
+// owner sets it in onboarding or Settings -> Time zone.
 //
 // Needs NEXT_PUBLIC_SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY (service role
 // bypasses RLS).
@@ -51,7 +54,6 @@ const SHOP_ID = valOf("--shop") || process.env.SMOKE_SHOP_ID
 const CLEAN_ONLY = has("--clean-only")
 const FILL_CREDITS = has("--fill-credits")
 const ALLOW_REMOTE = has("--allow-remote")
-const TIMEZONE = valOf("--timezone")
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL
 const key = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -79,16 +81,50 @@ if (!isLoopback && !ALLOW_REMOTE) {
   process.exit(1)
 }
 
-if (TIMEZONE !== undefined) {
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: TIMEZONE }).format()
-  } catch {
-    console.error(`--timezone must be an IANA zone such as America/Los_Angeles (got "${TIMEZONE}").`)
-    process.exit(1)
-  }
+if (has("--timezone")) {
+  // Retired: it changed the shop's real setting, which --clean-only could not undo.
+  console.error(
+    "--timezone is no longer supported: the seed does not change the shop's time zone.\n" +
+      "Set it in Settings -> Time zone (or onboarding), then rerun. Jobs are placed in that zone."
+  )
+  process.exit(1)
 }
 
 const db = createClient(url, key, { auth: { persistSession: false } })
+
+/** The shop's zone, or UTC when the stored value is blank or unusable. */
+function usableZone(value) {
+  const zone = typeof value === "string" ? value.trim() : ""
+  if (!zone) return null
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: zone }).format()
+    return zone
+  } catch {
+    return null
+  }
+}
+
+function zoneOffsetMs(atMs, zone) {
+  const p = {}
+  for (const part of new Intl.DateTimeFormat("en-US", {
+    timeZone: zone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric",
+    hour: "numeric", minute: "numeric", second: "numeric",
+  }).formatToParts(new Date(atMs))) {
+    if (part.type !== "literal") p[part.type] = Number(part.value)
+  }
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(atMs / 1000) * 1000
+}
+
+/** The instant of `hour`:00 on the shop-local date `days` after today (same rule as src/lib/shop-day.ts). */
+function shopLocalInstant(nowMs, zone, days, hour) {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(nowMs))
+  const [y, m, d] = today.split("-").map(Number)
+  const wall = Date.UTC(y, m - 1, d + days, hour)
+  const before = zoneOffsetMs(wall - 86_400_000, zone)
+  const after = zoneOffsetMs(wall + 86_400_000, zone)
+  const valid = [wall - before, wall - after].filter((t) => t + zoneOffsetMs(t, zone) === wall)
+  return new Date(valid.length ? Math.min(...valid) : wall - before)
+}
 
 const MARKER = "[smoke-seed]"
 const minutesAgo = (n) => new Date(Date.now() - n * 60_000).toISOString()
@@ -172,14 +208,11 @@ async function main() {
     return
   }
 
-  // Home reads days in the shop's zone; Calendar reads the viewer's. Only an
-  // explicit flag changes the shop's zone, so the two agree on screen.
-  if (TIMEZONE && TIMEZONE !== shop.timezone) {
-    must("shop timezone", await db.from("shops").update({ timezone: TIMEZONE }).eq("id", shop.id))
-    console.log(`✓ shop time zone set to ${TIMEZONE} (was ${shop.timezone ?? "unset"})`)
+  // Home and Calendar both read the shop's zone, so jobs are placed in it.
+  const shopZone = usableZone(shop.timezone) ?? "UTC"
+  if (shopZone !== shop.timezone) {
+    console.log(`  Note: the shop has no usable time zone ("${shop.timezone ?? ""}"); placing jobs in UTC.`)
   }
-  const machineZone = Intl.DateTimeFormat().resolvedOptions().timeZone
-  const shopZone = TIMEZONE ?? shop.timezone
 
   // --- Menu: size-class priced services (resolve through lib/service-pricing) ---
   const services = must(
@@ -284,8 +317,7 @@ async function main() {
   await db.from("leads").update({ quote_id: eliQuote.id }).eq("id", eliLead.id)
 
   // --- Jobs: one per interesting status (confirmed / in progress / paid) ---
-  const tomorrow = new Date(Date.now() + 86_400_000)
-  tomorrow.setHours(10, 0, 0, 0)
+  const tomorrow = shopLocalInstant(Date.now(), shopZone, 1, 10)
   must(
     "appointments",
     await db.from("appointments").insert([
@@ -429,10 +461,7 @@ async function main() {
   console.log("    menu: Ceramic Coating (Demo) $600 sedan / $700 truck-SUV, Full Interior Detail (Demo) $220 / $260")
   console.log("    governed agent: create live in /agents/build (no legacy row seeded)")
   console.log(`    credits: ${creditNote}\n`)
-  if (shopZone !== machineZone) {
-    console.log(`  Note: the shop's time zone is ${shopZone}; this machine's is ${machineZone}.`)
-    console.log(`        Home shows the shop's zone and Calendar shows the viewer's. For matching times, rerun with --timezone ${machineZone}.\n`)
-  }
+  console.log(`    times: in the shop's time zone, ${shopZone} (Eli: tomorrow 10:00 AM there); Home and Calendar show the same zone\n`)
 
   console.log("Walk the story (docs/demo/INVESTOR_DEMO_RUNBOOK.md):\n")
   console.log("  Home -> Needs your attention: each row says why and what Gradia proposes.")

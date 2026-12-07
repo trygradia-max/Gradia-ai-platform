@@ -14,7 +14,7 @@ import { createAgentDefinitionRevision, activateAgentDefinition } from "@/lib/ag
 import { runTrustedEvaluation } from "@/lib/agent-os/evaluator/run"
 import { INTEGRATION_WITH_SESSION, anonClient, assertDisposableTarget, cleanup, seedShop, type Seeded } from "./_db"
 import { PW, createGovernedFixture, resilientService, transient, uniq } from "./_governed-run-fixture"
-import { FixtureExtractor, SEGMENTS, cite, f, fullOutput, type FixtureSegment } from "../_call-copilot-fixtures"
+import { FixtureExtractor, SEGMENTS, cite, f, fullOutput as baseFullOutput, type FixtureSegment } from "../_call-copilot-fixtures"
 
 /**
  * Call Copilot PR E, against a real (disposable) Postgres: consented transcript evidence, source-cited
@@ -24,6 +24,7 @@ import { FixtureExtractor, SEGMENTS, cite, f, fullOutput, type FixtureSegment } 
 /**
  * The planner reads "now" only to decide whether a proposed appointment is in the future and which year a year-less date means. It is pinned
  * so the fixture dialogue ("Friday December 4th at 9 am", Los Angeles) stays valid; the database and the consent ledger use the real clock.
+ * The appointment is intentionally far enough in the future that the real approval clock cannot make this suite expire during normal maintenance.
  */
 // Provider boundaries only (no live vendor): the real Postgres carries every behaviour under test.
 vi.mock("@/lib/telephony-provider", async (original) => ({ ...(await original<typeof import("@/lib/telephony-provider")>()), smsGateForShop: () => ({ allowed: true }) }))
@@ -40,7 +41,9 @@ vi.mock("@/lib/sms-drafter", () => ({ draftBookingConfirmationSms: vi.fn(async (
 vi.mock("@/lib/crm-provider", () => ({ pushBookingToCrm: vi.fn(async () => undefined), pushLeadToCrm: vi.fn(async () => undefined) }))
 vi.mock("@/lib/agent-events", () => ({ dispatchAgentEvent: vi.fn(async () => undefined) }))
 
-const PLAN_NOW = new Date("2026-11-20T12:00:00Z")
+const PLAN_NOW = new Date("2099-11-20T12:00:00Z")
+const FIXTURE_APPOINTMENT_ISO = "2099-12-04T09:00:00-08:00"
+const fullOutput = (segments: FixtureSegment[] = SEGMENTS, startIso = FIXTURE_APPOINTMENT_ISO) => baseFullOutput(segments, startIso)
 const BASE = Date.now() - 30 * 60 * 1000
 const at = (s: number) => new Date(BASE + s * 1000).toISOString()
 const newProviderCall = () => `CA${randomBytes(16).toString("hex")}`
@@ -694,7 +697,7 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("Call Copilot proposals (PR E), real 
     }
 
     it("a well-grounded start and duration stage an approval-required booking", async () => {
-      const { w, props } = await apptWorld("I will book Friday December 4th at 9 am for 180 minutes.", "Friday December 4th at 9 am", "2026-12-04T09:00:00-08:00", "180 minutes", 180)
+      const { w, props } = await apptWorld("I will book Friday December 4th at 9 am for 180 minutes.", "Friday December 4th at 9 am", FIXTURE_APPOINTMENT_ISO, "180 minutes", 180)
       expect(props).toHaveLength(1)
       expect(props[0]).toMatchObject({ route: "pending_action", action_type: "book_appointment" })
       expect(await pendingOf(props[0].pending_action_id)).toMatchObject({ status: "pending" })
@@ -702,12 +705,12 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("Call Copilot proposals (PR E), real 
     })
 
     for (const [name, text, startWords, iso, durationWords, minutes, reason] of [
-      ["a future timestamp the words do not say", "I will book Saturday December 5th at 9 am for 180 minutes.", "Saturday December 5th at 9 am", "2026-12-04T09:00:00-08:00", "180 minutes", 180, "start_ungrounded"],
-      ["a far-future year on a month/day citation", "I will book Friday December 4th at 9 am for 180 minutes.", "Friday December 4th at 9 am", "2099-12-04T09:00:00-08:00", "180 minutes", 180, "start_ungrounded"],
-      ["a relative date", "I will book tomorrow at 9 am for 180 minutes.", "tomorrow at 9 am", "2026-11-21T09:00:00-08:00", "180 minutes", 180, "start_ungrounded"],
-      ["hedged speech", "Maybe Friday December 4th at 9 am for 180 minutes.", "Friday December 4th at 9 am", "2026-12-04T09:00:00-08:00", "180 minutes", 180, "start_ambiguous"],
-      ["two candidate times", "I will book Friday December 4th at 9 am or 10 am for 180 minutes.", "Friday December 4th at 9 am or 10 am", "2026-12-04T09:00:00-08:00", "180 minutes", 180, "start_ambiguous"],
-      ["a duration the words do not say", "I will book Friday December 4th at 9 am for 180 minutes.", "Friday December 4th at 9 am", "2026-12-04T09:00:00-08:00", "180 minutes", 120, "duration_ungrounded"],
+      ["a future timestamp the words do not say", "I will book Saturday December 5th at 9 am for 180 minutes.", "Saturday December 5th at 9 am", FIXTURE_APPOINTMENT_ISO, "180 minutes", 180, "start_ungrounded"],
+      ["a far-future year on a month/day citation", "I will book Friday December 4th at 9 am for 180 minutes.", "Friday December 4th at 9 am", "2199-12-04T09:00:00-08:00", "180 minutes", 180, "start_ungrounded"],
+      ["a relative date", "I will book tomorrow at 9 am for 180 minutes.", "tomorrow at 9 am", "2099-11-21T09:00:00-08:00", "180 minutes", 180, "start_ungrounded"],
+      ["hedged speech", "Maybe Friday December 4th at 9 am for 180 minutes.", "Friday December 4th at 9 am", FIXTURE_APPOINTMENT_ISO, "180 minutes", 180, "start_ambiguous"],
+      ["two candidate times", "I will book Friday December 4th at 9 am or 10 am for 180 minutes.", "Friday December 4th at 9 am or 10 am", FIXTURE_APPOINTMENT_ISO, "180 minutes", 180, "start_ambiguous"],
+      ["a duration the words do not say", "I will book Friday December 4th at 9 am for 180 minutes.", "Friday December 4th at 9 am", FIXTURE_APPOINTMENT_ISO, "180 minutes", 120, "duration_ungrounded"],
     ] as const) {
       it(`${name} stays a review-only proposal: no pending action, no payload`, async () => {
         const { w, out, props } = await apptWorld(text, startWords, iso, durationWords, minutes)
@@ -726,7 +729,7 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("Call Copilot proposals (PR E), real 
       await ingest(w, segs)
       const rev = await sealed(w)
       const cust = await customer(w.shop.shopId)
-      await propose(w, new FixtureExtractor(() => ({ proposals: [{ kind: "appointment_draft", start: f("2026-12-04T09:00:00-08:00", [cite(segs, 0, "Friday December 4th at 9 am")]), durationMinutes: f(180, [cite(segs, 0, "180 minutes")]) }] })), { evidenceRevisionId: rev.evidenceRevisionId, knownCustomerId: cust.id })
+      await propose(w, new FixtureExtractor(() => ({ proposals: [{ kind: "appointment_draft", start: f(FIXTURE_APPOINTMENT_ISO, [cite(segs, 0, "Friday December 4th at 9 am")]), durationMinutes: f(180, [cite(segs, 0, "180 minutes")]) }] })), { evidenceRevisionId: rev.evidenceRevisionId, knownCustomerId: cust.id })
       const props = await proposalsOf(w)
       expect(props[0]).toMatchObject({ route: "review_only", review_reason: "start_ungrounded", pending_action_id: null })
       expect(await count("pending_actions", w.shop.shopId)).toBe(0)

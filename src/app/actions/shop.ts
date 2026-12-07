@@ -14,6 +14,7 @@ import { createClient } from "@/lib/supabase/server"
 import { createServiceClient } from "@/lib/supabase/service"
 import { saveShopTextingNumber } from "@/lib/shop-texting-number"
 import { ACTIVE_SHOP_COOKIE, getOptionalShop, requireUser } from "@/lib/shop"
+import { confirmationMarker, isAcceptedTimeZone, TIME_ZONE_CONFIRMED_KEY } from "@/lib/shop-time-zone"
 import type { ShopRow } from "@/lib/types/database"
 
 export type SetActiveShopResult =
@@ -61,6 +62,8 @@ const saveShopSchema = z.object({
   location: z.string().max(200).nullable().optional(),
   phone: z.string().max(40).nullable().optional(),
   businessKind: z.enum(["detailing", "general"]).optional(),
+  /** The owner's confirmed IANA zone (onboarding asks for it deliberately). */
+  timezone: z.string().trim().max(64).refine(isAcceptedTimeZone, "Choose a time zone from the list"),
   /** When true, always insert a new shop row (used by the "add
    *  another shop" path from the sidebar switcher). Without this,
    *  saveShop updates the user's currently-pinned shop. */
@@ -101,6 +104,9 @@ export async function saveShop(
     phone: parsed.data.phone?.trim() || null,
   }
   const businessKind = parsed.data.businessKind ?? "detailing"
+  // Saving this step confirms the zone the owner chose (shops.timezone is canonical).
+  const timezone = parsed.data.timezone
+  const confirmed = { [TIME_ZONE_CONFIRMED_KEY]: confirmationMarker(timezone, new Date()) }
 
   if (existing) {
     const { data: current, error: readError } = await supabase
@@ -113,10 +119,11 @@ export async function saveShop(
       ...(((current as { settings?: Record<string, unknown> } | null)?.settings) ??
         {}),
       ...(parsed.data.businessKind ? { business_kind: parsed.data.businessKind, onboarding_step: 4 } : {}),
+      ...confirmed,
     }
     const { data, error } = await supabase
       .from("shops")
-      .update({ ...fields, settings })
+      .update({ ...fields, timezone, settings })
       .eq("id", existing.id)
       .eq("settings", JSON.stringify(current.settings ?? {}))
       .select("*")
@@ -137,11 +144,13 @@ export async function saveShop(
     // (no key in settings) are never gated.
     .insert({
       ...fields,
+      timezone,
       owner_id: user.id,
       settings: {
         onboarding_done: false,
         onboarding_step: 4,
         business_kind: businessKind,
+        ...confirmed,
       },
     })
     .select("*")

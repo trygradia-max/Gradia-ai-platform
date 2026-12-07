@@ -27,9 +27,22 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { JOB_STATUSES, nextActionsFor } from "@/lib/jobs"
-import { capacityMinutesFor } from "@/lib/working-hours"
+import { capacityMinutesOnWeekday } from "@/lib/working-hours"
+import {
+  addDaysToKey,
+  formatDateKey,
+  formatTime,
+  fromZonedInputValue,
+  minutesIntoDay,
+  parseDateKey,
+  shopDate,
+  weekdayOfKey,
+  zonedTimeToInstant,
+  type DateKey,
+} from "@/lib/shop-day"
+import { deviceTimeZone, timeZoneLabel } from "@/lib/shop-time-zone"
 import { setJobStatus } from "@/app/actions/jobs"
-import type { CalendarJob, CalendarWeek } from "@/lib/data/calendar"
+import type { CalendarDay, CalendarJob, CalendarWeek } from "@/lib/data/calendar"
 import type { JobStatus } from "@/lib/types/database"
 import { cn } from "@/lib/utils"
 
@@ -41,7 +54,6 @@ import { cn } from "@/lib/utils"
  * dot + label, never color alone.
  */
 
-const DAY_MS = 86_400_000
 const GRID_START_HOUR = 7
 const GRID_END_HOUR = 19
 const PX_PER_MIN = 1.1
@@ -62,9 +74,7 @@ const STATUS_LABEL = Object.fromEntries(JOB_STATUSES.map((s) => [s.key, s.label]
   string
 >
 
-function dayKey(iso: string): string {
-  return new Date(iso).toDateString()
-}
+const noop = () => () => {}
 
 export function CalendarWeekView({ initial }: { initial: CalendarWeek }) {
   const router = useRouter()
@@ -79,25 +89,26 @@ export function CalendarWeekView({ initial }: { initial: CalendarWeek }) {
     labels: string[]
   } | null>(null)
 
-  const weekStart = new Date(initial.weekStartIso)
-  const days = Array.from({ length: 7 }, (_, i) => new Date(weekStart.getTime() + i * DAY_MS))
+  // Every day, time and drop below is in the SHOP's zone, never the device's.
+  const zone = initial.zone
+  const days = initial.days
   const openJob = jobs.find((j) => j.id === openJobId) ?? null
+  const device = React.useSyncExternalStore(noop, deviceTimeZone, () => null)
 
-  const prevWeek = new Date(weekStart.getTime() - 7 * DAY_MS).toISOString().slice(0, 10)
-  const nextWeek = new Date(weekStart.getTime() + 7 * DAY_MS).toISOString().slice(0, 10)
+  const prevWeek = addDaysToKey(initial.weekKey, -7)
+  const nextWeek = addDaysToKey(initial.weekKey, 7)
 
-  function jobsOn(day: Date): CalendarJob[] {
-    const key = day.toDateString()
+  function jobsOn(day: CalendarDay): CalendarJob[] {
     return jobs
-      .filter((j) => dayKey(j.scheduledAt) === key)
+      .filter((j) => shopDate(new Date(j.scheduledAt), zone) === day.key)
       .sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt))
   }
 
-  function bookedMinutes(day: Date): number {
+  function bookedMinutes(day: CalendarDay): number {
     return jobsOn(day).reduce((sum, j) => sum + j.durationMinutes, 0)
   }
 
-  async function dropOn(day: Date, e: React.DragEvent) {
+  async function dropOn(day: CalendarDay, e: React.DragEvent) {
     const id = e.dataTransfer.getData("text/job-id") || dragId
     setDragId(null)
     if (!id) return
@@ -108,8 +119,9 @@ export function CalendarWeekView({ initial }: { initial: CalendarWeek }) {
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
     const minutesFromTop = Math.max(0, (e.clientY - rect.top) / PX_PER_MIN)
     const snapped = Math.round((GRID_START_HOUR * 60 + minutesFromTop) / 30) * 30
-    const newStart = new Date(day)
-    newStart.setHours(0, snapped, 0, 0)
+    const date = parseDateKey(day.key)
+    if (!date) return
+    const newStart = zonedTimeToInstant(date.year, date.month, date.day, snapped, zone)
 
     const prev = jobs
     setJobs((cur) =>
@@ -171,8 +183,7 @@ export function CalendarWeekView({ initial }: { initial: CalendarWeek }) {
             <ChevronLeft className="size-4" aria-hidden />
           </Link>
           <p className="text-sm font-medium text-foreground">
-            Week of{" "}
-            {weekStart.toLocaleDateString(undefined, { month: "long", day: "numeric" })}
+            Week of {formatDateKey(initial.weekKey, { month: "long", day: "numeric" })}
           </p>
           <Link
             href={`/calendar?week=${nextWeek}`}
@@ -188,16 +199,18 @@ export function CalendarWeekView({ initial }: { initial: CalendarWeek }) {
         </Button>
       </div>
 
+      <ZoneLine week={initial} device={device} />
+
       {/* Desktop week grid */}
       <div className="hidden grid-cols-7 gap-2 lg:grid">
         {days.map((day) => {
           const list = jobsOn(day)
           const booked = bookedMinutes(day)
-          const capacity = capacityMinutesFor(initial.workingHours, day)
+          const capacity = capacityMinutesOnWeekday(initial.workingHours, weekdayOfKey(day.key))
           const overCapacity = booked > capacity
-          const isToday = day.toDateString() === new Date().toDateString()
+          const isToday = day.key === initial.todayKey
           return (
-            <div key={day.toISOString()} className="min-w-0">
+            <div key={day.key} className="min-w-0">
               <div className="flex items-center justify-between px-1 pb-1.5">
                 <p
                   className={cn(
@@ -205,7 +218,7 @@ export function CalendarWeekView({ initial }: { initial: CalendarWeek }) {
                     isToday ? "text-accent-text" : "text-foreground"
                   )}
                 >
-                  {day.toLocaleDateString(undefined, { weekday: "short", day: "numeric" })}
+                  {formatDateKey(day.key, { weekday: "short", day: "numeric" })}
                 </p>
                 {overCapacity ? (
                   <span
@@ -230,8 +243,7 @@ export function CalendarWeekView({ initial }: { initial: CalendarWeek }) {
                 style={{ height: (GRID_END_HOUR - GRID_START_HOUR) * 60 * PX_PER_MIN }}
               >
                 {list.map((job) => {
-                  const start = new Date(job.scheduledAt)
-                  const minutes = start.getHours() * 60 + start.getMinutes()
+                  const minutes = minutesIntoDay(job.scheduledAt, zone)
                   const top = Math.max(0, (minutes - GRID_START_HOUR * 60) * PX_PER_MIN)
                   const height = Math.max(34, job.durationMinutes * PX_PER_MIN)
                   const tone = STATUS_TONE[job.status]
@@ -253,7 +265,7 @@ export function CalendarWeekView({ initial }: { initial: CalendarWeek }) {
                     >
                       <p className="flex items-center gap-1 truncate text-[11px] font-medium text-foreground">
                         <span className={cn("size-1.5 shrink-0 rounded-full", tone.dot)} aria-hidden />
-                        {start.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
+                        {formatTime(job.scheduledAt, zone)}
                         {job.bay ? (
                           <span className="rounded border border-border/60 px-1 text-[10px] text-muted-foreground">
                             Bay {job.bay}
@@ -280,16 +292,17 @@ export function CalendarWeekView({ initial }: { initial: CalendarWeek }) {
         {days.map((day) => {
           const list = jobsOn(day)
           if (list.length === 0) return null
-          const isToday = day.toDateString() === new Date().toDateString()
+          const isToday = day.key === initial.todayKey
           return (
-            <section key={day.toISOString()} className="space-y-2">
+            <section key={day.key} className="space-y-2">
               <p className={cn("text-xs font-medium", isToday ? "text-accent-text" : "text-foreground")}>
-                {day.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })}
+                {formatDateKey(day.key, { weekday: "long", month: "short", day: "numeric" })}
               </p>
               {list.map((job) => (
                 <MobileJobRow
                   key={job.id}
                   job={job}
+                  zone={zone}
                   onOpen={() => setOpenJobId(job.id)}
                   onStatus={(status) =>
                     setJobs((cur) => cur.map((j) => (j.id === job.id ? { ...j, status } : j)))
@@ -309,6 +322,7 @@ export function CalendarWeekView({ initial }: { initial: CalendarWeek }) {
 
       <JobCardSheet
         job={openJob}
+        zone={zone}
         onClose={() => setOpenJobId(null)}
         onChanged={(id, status) =>
           setJobs((cur) => cur.map((j) => (j.id === id ? { ...j, status } : j)))
@@ -322,7 +336,9 @@ export function CalendarWeekView({ initial }: { initial: CalendarWeek }) {
           setBlockOpen(false)
           router.refresh()
         }}
-        weekStartIso={initial.weekStartIso}
+        weekKey={initial.weekKey}
+        zone={zone}
+        zoneLabel={initial.zoneLabel}
       />
 
       <ConflictMoveDialog
@@ -421,17 +437,18 @@ function ConflictMoveDialogBody({
 
 function MobileJobRow({
   job,
+  zone,
   onOpen,
   onStatus,
 }: {
   job: CalendarJob
+  zone: string
   onOpen: () => void
   onStatus: (status: JobStatus) => void
 }) {
   const [busy, setBusy] = React.useState(false)
   const tone = STATUS_TONE[job.status]
   const next = nextActionsFor(job.status).find((n) => n !== "on_hold")
-  const start = new Date(job.scheduledAt)
   const mapsHref =
     job.locationType === "mobile" && job.address
       ? `https://maps.apple.com/?q=${encodeURIComponent(
@@ -462,7 +479,7 @@ function MobileJobRow({
         <div className="min-w-0">
           <p className="flex items-center gap-1.5 text-sm font-medium text-foreground">
             <span className={cn("size-1.5 shrink-0 rounded-full", tone.dot)} aria-hidden />
-            {start.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
+            {formatTime(job.scheduledAt, zone)}
             <span className="truncate">
               {job.isBlock ? job.serviceName : (job.customerName ?? job.serviceName ?? "Job")}
             </span>
@@ -502,20 +519,19 @@ function BlockTimeDialog({
   open,
   onClose,
   onCreated,
-  weekStartIso,
+  weekKey,
+  zone,
+  zoneLabel,
 }: {
   open: boolean
   onClose: () => void
   onCreated: () => void
-  weekStartIso: string
+  weekKey: DateKey
+  zone: string
+  zoneLabel: string
 }) {
-  const defaultStart = React.useMemo(() => {
-    const d = new Date(weekStartIso)
-    d.setHours(9, 0, 0, 0)
-    // datetime-local wants local "YYYY-MM-DDTHH:mm".
-    const pad = (n: number) => String(n).padStart(2, "0")
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T09:00`
-  }, [weekStartIso])
+  // datetime-local has no zone: the value is read as the SHOP's wall time.
+  const defaultStart = `${weekKey}T09:00`
   const [busy, setBusy] = React.useState(false)
   // P0-004: blocking over an existing booking warns and asks for a reason.
   const [conflictLabels, setConflictLabels] = React.useState<string[] | null>(null)
@@ -526,13 +542,18 @@ function BlockTimeDialog({
     const hours = Number(formData.get("block-hours") ?? 1)
     const label = String(formData.get("block-label") ?? "")
     if (!start) return
+    const startAt = fromZonedInputValue(start, zone)
+    if (!startAt) {
+      toast.error("Choose a start date and time.")
+      return
+    }
     if (conflictLabels && !overrideReason.trim()) {
       toast.error(STRINGS.conflicts.overrideReasonRequired)
       return
     }
     setBusy(true)
     const result = await blockTime(
-      new Date(start).toISOString(),
+      startAt.toISOString(),
       Math.round(hours * 60),
       label || undefined,
       conflictLabels && overrideReason.trim()
@@ -576,7 +597,7 @@ function BlockTimeDialog({
         </DialogHeader>
         <form action={submit} className="space-y-3">
           <div className="space-y-1.5">
-            <Label htmlFor="block-start">Start</Label>
+            <Label htmlFor="block-start">Start ({zoneLabel})</Label>
             <Input id="block-start" name="block-start" type="datetime-local" defaultValue={defaultStart} required />
           </div>
           <div className="space-y-1.5">
@@ -622,5 +643,38 @@ function BlockTimeDialog({
         </form>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** Which clock this page uses, said plainly. The device zone is named only
+ *  when it differs, so a viewer elsewhere knows the times are the shop's. */
+function ZoneLine({ week, device }: { week: CalendarWeek; device: string | null }) {
+  const T = STRINGS.timeZone
+  if (week.zoneFallback) {
+    return (
+      <p className="flex items-center gap-1.5 text-xs text-status-warning-fg">
+        <AlertTriangle className="size-3.5 shrink-0" aria-hidden />
+        {T.fallbackState}{" "}
+        <Link href="/settings#time-zone" className="underline underline-offset-2">
+          {T.settingsTitle}
+        </Link>
+      </p>
+    )
+  }
+  return (
+    <div className="space-y-0.5 text-xs text-muted-foreground" data-testid="calendar-zone">
+      <p>
+        {T.shownIn(week.zoneLabel)}
+        {week.zoneConfirmed ? null : (
+          <>
+            {" · "}
+            <Link href="/settings#time-zone" className="text-accent-text underline-offset-2 hover:underline">
+              {T.unconfirmedHint}
+            </Link>
+          </>
+        )}
+      </p>
+      {device && device !== week.zone ? <p>{T.deviceDiffers(timeZoneLabel(device))}</p> : null}
+    </div>
   )
 }

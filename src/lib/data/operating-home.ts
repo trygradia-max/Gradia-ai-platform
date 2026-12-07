@@ -24,7 +24,8 @@ import {
   type PermissionView,
   type TodayJob,
 } from "@/lib/operating-home"
-import { resolveTimeZone, shopDate, shopDay, shopWeek } from "@/lib/shop-day"
+import { shopDate, shopDay, shopWeek } from "@/lib/shop-day"
+import { readShopTimeZone } from "@/lib/shop-time-zone"
 import { requireShop } from "@/lib/shop"
 import { createClient } from "@/lib/supabase/server"
 import { describeVehicle } from "@/lib/vehicles"
@@ -33,6 +34,10 @@ export type OperatingHome = {
   observedAt: string
   zone: string
   zoneFallback: boolean
+  /** "Pacific Time": every Home day and time is on this clock. */
+  zoneLabel: string
+  /** False while the zone is the unconfirmed default (or unreadable). */
+  zoneConfirmed: boolean
   attention: AttentionView
   callsToday: number | null
   today: { total: number; open: TodayJob[] } | null
@@ -86,7 +91,8 @@ export async function loadOperatingHome(now: Date = new Date()): Promise<Operati
       .maybeSingle()
   )
   const shopRow = shopRes && !shopRes.error ? (shopRes.data as HomeShop | null) : null
-  const { zone, fallback } = resolveTimeZone(shopRow?.timezone)
+  const tz = readShopTimeZone(shopRow)
+  const { zone, fallback } = tz
   const day = shopDay(now, zone)
   const week = shopWeek(now, zone)
 
@@ -203,6 +209,8 @@ export async function loadOperatingHome(now: Date = new Date()): Promise<Operati
     observedAt: now.toISOString(),
     zone,
     zoneFallback: fallback,
+    zoneLabel: tz.label,
+    zoneConfirmed: tz.confirmed,
     attention: queue
       ? buildAttention(
           queue,

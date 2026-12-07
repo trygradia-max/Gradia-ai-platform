@@ -154,7 +154,7 @@ export const STRINGS = {
       jobsUnknown: "schedule unavailable",
       itemsNeedYou: (n: string) => (n === "1" ? "1 item needs you" : `${n} items need you`),
       itemsUnknown: "work status unavailable",
-      zoneFallback: "No usable time zone is saved, so days are shown in UTC. Fix it in Setup.",
+      zoneFallback: "No usable time zone could be read, so days are shown in UTC. Check the time zone in Settings.",
       metrics: {
         label: "Today and this week",
         review: "Needs your review",
@@ -416,12 +416,13 @@ export const STRINGS = {
         ready: "Setup checks passed",
       },
       profile: {
-        done: "Name, location and time zone on file",
+        done: "Name, location and confirmed time zone on file",
         missing: (list: string) => `Missing: ${list}`,
         name: "shop name",
         location: "location",
-        timeZone: "time zone",
+        timeZone: "confirmed time zone",
         hold: "Gradia uses these for booking times and quiet hours.",
+        timeZoneAction: "Confirm time zone",
         action: "Edit shop profile",
       },
       hours: {
@@ -1020,6 +1021,40 @@ export const STRINGS = {
 
   /** Error pattern: what happened + what we did + what you can do.
    *  Compose per-surface; this is the canonical example shape. */
+  /** The shop's canonical time zone (shops.timezone): onboarding, Settings, labels. */
+  timeZone: {
+    fieldLabel: "Time zone",
+    fieldHint: "Calendar, Home, booking times and texting quiet hours use this zone.",
+    commonGroup: "Common time zones",
+    suggestedGroup: "From this device",
+    savedGroup: "Saved for this shop",
+    other: "Another time zone…",
+    otherLabel: "Time zone name",
+    otherHint: "Start typing a region and city, such as Europe/London.",
+    suggested: (label: string) => `This device is on ${label}. Check that it is where the shop works.`,
+    nowThere: (time: string) => `It is ${time} there now.`,
+    settingsTitle: "Time zone",
+    settingsBody: "Gradia shows every day, job and booking time in the shop's time zone, whoever is looking.",
+    confirmedState: (label: string) => `${label}, confirmed`,
+    unconfirmedState: (label: string) => `${label}, the default. Not confirmed yet.`,
+    fallbackState: "No usable time zone is saved, so times show in UTC.",
+    appointmentsNote: "Changing it moves no appointment. Each job keeps its exact time; only the clock it is shown in changes.",
+    save: "Save time zone",
+    confirm: "Confirm time zone",
+    saving: "Saving…",
+    saved: "Time zone saved.",
+    unchanged: "That time zone is already saved.",
+    shownIn: (label: string) => `Times in ${label}`,
+    unconfirmedHint: "Not confirmed yet. Check it in Settings.",
+    deviceDiffers: (label: string) => `This device is on ${label}. Times here are the shop's.`,
+    errors: {
+      invalid: "Choose a time zone from the list.",
+      ownerOnly: "Only the shop owner can change the time zone.",
+      unreadable: "Could not read the current time zone. Refresh and try again.",
+      stale: "The time zone was changed somewhere else. Refresh to see it, then try again.",
+      notSaved: "The time zone was not saved. Try again.",
+    },
+  },
   errors: {
     sendFailedPattern: (to: string) =>
       `The follow-up text to ${to} didn't send. We'll retry twice over the next 10 minutes.`,

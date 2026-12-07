@@ -38,6 +38,7 @@ import {
 import { JOB_STATUSES, nextActionsFor } from "@/lib/jobs"
 import { formatPriceUsd } from "@/lib/service-pricing"
 import type { CalendarJob } from "@/lib/data/calendar"
+import { formatDateTime } from "@/lib/shop-day"
 import type { JobHoldReason, JobPaymentStatus, JobStatus } from "@/lib/types/database"
 import { cn } from "@/lib/utils"
 
@@ -73,10 +74,13 @@ const HOLD_REASONS: { key: JobHoldReason; label: string }[] = [
 
 export function JobCardSheet({
   job,
+  zone,
   onClose,
   onChanged,
 }: {
   job: CalendarJob | null
+  /** The shop's zone: the card shows the job's time on the shop's clock. */
+  zone: string
   onClose: () => void
   onChanged: (id: string, status: JobStatus) => void
 }) {
@@ -88,15 +92,17 @@ export function JobCardSheet({
     )
   }
   // key={job.id} remounts the body per job — all local state resets cleanly.
-  return <JobCardBody key={job.id} job={job} onClose={onClose} onChanged={onChanged} />
+  return <JobCardBody key={job.id} job={job} zone={zone} onClose={onClose} onChanged={onChanged} />
 }
 
 function JobCardBody({
   job,
+  zone,
   onClose,
   onChanged,
 }: {
   job: CalendarJob
+  zone: string
   onClose: () => void
   onChanged: (id: string, status: JobStatus) => void
 }) {
@@ -163,7 +169,6 @@ function JobCardBody({
     }))
   }
 
-  const when = new Date(job.scheduledAt)
   const mapsHref =
     job.locationType === "mobile" && job.address
       ? `https://maps.apple.com/?q=${encodeURIComponent(
@@ -179,13 +184,7 @@ function JobCardBody({
             {job.isBlock ? "Blocked time" : (job.customerName ?? "Job")}
           </SheetTitle>
           <SheetDescription>
-            {when.toLocaleString(undefined, {
-              weekday: "short",
-              month: "short",
-              day: "numeric",
-              hour: "numeric",
-              minute: "2-digit",
-            })}
+            {formatDateTime(job.scheduledAt, zone)}
             {job.serviceName ? ` · ${job.serviceName}` : ""}
             {` · ${job.durationMinutes} min`}
           </SheetDescription>
