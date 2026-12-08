@@ -44,6 +44,14 @@ function fakeDb(handlers: Record<string, (args: Record<string, unknown>) => RpcR
 }
 
 const noPrior = () => ({ data: null })
+const ATTEMPT = "ffffffff-ffff-4fff-8fff-ffffffffffff"
+// The output-cache contract (claim -> one attempt -> finish). These fakes hand out a fresh attempt and echo the outcome back
+// as stored; eval/call-copilot-output-cache.test.ts covers cached, in-flight, unknown and exhausted claims.
+const claimed = () => ({ data: { outcome: "claimed", attempt_id: ATTEMPT, lease_expires_at: "2026-11-20T10:02:00Z" } })
+const finished = (a: Record<string, unknown>) => ({
+  data: { outcome: "recorded", attempt_id: ATTEMPT, status: a.p_status, failure_code: a.p_failure_code ?? null, output: a.p_output ?? null },
+})
+const cache = { call_copilot_claim_extraction: claimed, call_copilot_finish_extraction: finished }
 const gateOk = () => ({
   data: {
     status: "ended", reason: "call_ended", capture_permitted_now: false, derivation_permitted: true, call_ended: true, outcome_unknown: false,
@@ -207,6 +215,7 @@ describe("proposeFromCall: gate first, then one bounded extractor call, then one
   it("partial coverage is carried through verbatim and never reported as complete", async () => {
     const { db } = fakeDb({
       call_copilot_assert_capture: gateOk, call_copilot_read_transcript: () => transcriptReply(), call_copilot_find_unknown_run: noPrior, call_copilot_record_extraction: recorded,
+      ...cache,
     })
     const ex = new FixtureExtractor(() => ({ proposals: [] }))
     const r = await proposeFromCall(db, { extractor: ex }, input)
@@ -217,6 +226,7 @@ describe("proposeFromCall: gate first, then one bounded extractor call, then one
     const { db, calls } = fakeDb({
       call_copilot_assert_capture: gateOk, call_copilot_read_transcript: () => transcriptReply(), call_copilot_find_unknown_run: noPrior,
       call_copilot_record_extraction: () => ({ data: { outcome: "recorded", run_id: RUN, status: "unknown_outcome", proposal_ids: [], created: 0, deduplicated: 0 } }),
+      ...cache,
     })
     const ex = new FixtureExtractor(() => { throw new Error("timeout") })
     const r = await proposeFromCall(db, { extractor: ex }, input)
@@ -238,6 +248,7 @@ describe("proposeFromCall: gate first, then one bounded extractor call, then one
   it("sends only the planner's output to the database, with identity from the server and never from the model", async () => {
     const { db, calls } = fakeDb({
       call_copilot_assert_capture: gateOk, call_copilot_read_transcript: () => transcriptReply(), call_copilot_find_unknown_run: noPrior, call_copilot_record_extraction: recorded,
+      ...cache,
     })
     const ex = new FixtureExtractor(() => fullOutput())
     await proposeFromCall(db, { extractor: ex }, { ...input, definition: { agentId: "99999999-9999-4999-8999-999999999999", revision: 2 } })

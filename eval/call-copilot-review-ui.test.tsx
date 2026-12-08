@@ -138,7 +138,7 @@ describe("what the owner sees", () => {
     ]
     view(d)
     expect(screen.getByText(/did not try again on its own/)).toBeTruthy()
-    expect(screen.getByText(/failed before anything was sent or saved/i)).toBeTruthy()
+    expect(screen.getByText(/stopped with a known error\. Nothing was saved/i)).toBeTruthy()
     expect(screen.getByText(/2 dropped on purpose/)).toBeTruthy()
   })
 

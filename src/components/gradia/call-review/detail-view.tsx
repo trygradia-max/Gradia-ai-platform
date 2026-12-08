@@ -1,3 +1,4 @@
+import type { ReactNode } from "react"
 import { AlertTriangle, CheckCircle2, ShieldAlert } from "lucide-react"
 
 import { EmptyState } from "@/components/gradia/empty-state"
@@ -17,10 +18,10 @@ const TONE_ICON = { good: CheckCircle2, warn: AlertTriangle, bad: ShieldAlert, m
 
 /**
  * The post-call review: consent and capture, evidence and gaps, then source-cited proposals. Server-rendered from the
- * validated DTO; the only interactive part is `ProposalList`. Used by the owner's dashboard route and the manager's
- * read-only team route, so both show exactly the same facts.
+ * validated DTO; the interactive parts are `ProposalList` and, on the owner's route only, the `prepare` slot. Used by the
+ * owner's dashboard route and the manager's read-only team route, so both show exactly the same facts.
  */
-export function CallReviewDetailView({ detail, checkedAt }: { detail: ReviewDetail; checkedAt: string }) {
+export function CallReviewDetailView({ detail, checkedAt, prepare }: { detail: ReviewDetail; checkedAt: string; prepare?: ReactNode }) {
   const s = STRINGS.pages.callReview
   const headline = reviewHeadline(detail)
   const Icon = TONE_ICON[headline.tone]
@@ -47,7 +48,7 @@ export function CallReviewDetailView({ detail, checkedAt }: { detail: ReviewDeta
 
       <div className="grid gap-4 lg:grid-cols-2">
         <CapturePanel capture={detail.capture} />
-        <EvidencePanel detail={detail} />
+        <EvidencePanel detail={detail} prepare={prepare} />
       </div>
 
       <section aria-labelledby="proposals-heading" className="space-y-4">

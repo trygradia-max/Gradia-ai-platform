@@ -85,6 +85,13 @@ describe("service-role importer inventory (sweep visibility)", () => {
     // service-only agent_definition_* commands (each re-verifies a LIVE OWNER of that exact
     // shop in the database) and tenant-filtered reads. It has no direct table write grant.
     "src/app/actions/agent-definitions.ts",
+    // Call Copilot "Prepare proposals" (owner's explicit request only). The member comes from requireUser and the shop
+    // from getOptionalShop (the owner's own shop), never from input; the input schema admits only a call id. The service
+    // client is created only after that and after the approved extractor is available. It reaches only service-only
+    // call_copilot_* functions keyed by that shop id (the evidence, transcript, claim and record functions re-verify the
+    // member there with call_copilot_actor_ok; finish accepts only the claiming member), the forShop-scoped CRM snapshot
+    // and the shop's own time zone. It writes no table directly.
+    "src/app/actions/call-copilot-prepare.ts",
     // Channel readiness. Read-only. The shop is resolved server-side by
     // requireShop (the signed-in owner's shop); the service client is used
     // only afterwards, because meta_lead_page_bindings is service-role only,

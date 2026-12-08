@@ -3495,3 +3495,52 @@ strengthened assertions in the proposals and review suites.
 Verified locally: unit 234 files / 3,771 passed / 4 skipped; tsc clean; touched-file ESLint 0 problems. NOT run locally:
 any real-Postgres test or the migration (Docker still unavailable). No build rerun: the only runtime change is in
 `src/lib`, already typechecked.
+
+[AI: claude-code] [DATE: 2026-12-07] [AREA: platform] [STATUS: partial — real-Postgres, live eval and build not completed]
+Call Copilot completion orchestration (`claude/call-copilot-completion-orchestration`, base `ff5d685`; uncommitted in the
+worktree, with no commit, push, PR or deploy). Gap: `proposeFromCall` had no production caller, no model-backed extractor and
+no output cache, so a sealed, consented call could not become proposals.
+Added:
+- Owner-only "Prepare proposals" on `/calls/copilot/[callId]`. The server action `prepareCallProposals({ callId })` has a strict
+  schema; the member comes from the session and the shop is the owner's own. `call_copilot_current_evidence` resolves the
+  revision; no lead, customer or definition is passed. No webhook, cron or route reaches it (source-locked). It is never
+  optimistic and never retried, and returns a closed, copy-only result in `aria-live`.
+- Migration `20261207150000_call_copilot_prepare.sql`: append-only `call_copilot_extraction_attempts` / `..._outcomes` and three
+  service-role-only functions. The output key is shop|call|evidence digest|extractor id|version|schema, with no actor, CRM or
+  definition. One claimed attempt per key under the call-row lock (the only lock). Lease = deadline + 60 s (30-300 s); an
+  expired lease is a terminal unknown outcome. At most 3 known failures. The first outcome wins. The output digest is verified
+  on every read (else `cache_invalid`, never repaired). No existing object changed; the recorder is untouched.
+- `proposeFromCall` order: gate, transcript, identity check, earlier unknown, claim, ONE extractor call, finish, strict
+  re-validation, plan, unchanged recorder. The recorder re-checks member, consent and evidence, so a change mid-flight records
+  no proposals.
+- Model-backed extractor behind the provider boundary (`provider-boundary/call-extractor.ts`): the only importer of
+  `@anthropic-ai/sdk`, now a direct dependency at the already-locked 0.91.1. `claude-haiku-5-5`, structured outputs, SDK
+  retries off, 60 s. Quotes are grounded to code-point citations in code, and errors are classified known vs unknown. It is off
+  unless `CALL_COPILOT_EXTRACTOR_APPROVED_VERSION` equals `CALL_EXTRACTOR_VERSION` (pinned `claude-haiku-5-5.467498eca19c1c20`,
+  tripwire test) and credentials exist.
+- Live golden set `eval/call-copilot-extractor.eval.test.ts` + `eval/cases/call-copilot-extraction.json` (6 fictional cases).
+  NOT run.
+Tests: 6 new unit files (74 tests). Source locks extended via `eval/_call-copilot-prepare-files.ts`, and the tenant-scoping sweep
+lists the new action with its authority note. New real-Postgres suite `eval/integration/call-copilot-prepare.int.test.ts`; the
+two existing concurrency cases now assert exactly one extractor call.
+Verified (Node 24.15.0): `npm test` 240 files / 3,845 passed / 4 skipped; `tsc --noEmit` clean; ESLint on the 29 touched
+TypeScript files: 0 problems, 0 warnings. The integration and eval files load and self-skip without a database or key.
+NOT verified:
+- Build: `node scripts/isolated-check.mjs build` FAILED with `ENOSPC` (the disk had 119 MiB free). Its 826 MB `.next/` output
+  (749 MB webpack cache) is still in the worktree, because removing it was denied in this session. It needs a rerun once there
+  is space.
+- No real-Postgres run: no disposable stack answered, there is no `.local-tools/`, and Docker was not started. The migration is
+  unexecuted.
+- The live eval did not run (no live model call was authorised), so the extractor is off. No browser walk.
+- `.env.example` was not updated (edit denied); the line is in the handoff.
+Not built: Prepare metering/entitlement, ingestion activation, unknown-outcome reconciliation, time zone in the extractor input.
+Resume: `docs/handoffs/CALL_COPILOT_COMPLETION_RESUME.md`. Docs: `CALL_COPILOT_PROPOSALS.md` (Completion orchestration,
+limitations 2/11/13/14) and `CALL_COPILOT_REVIEW.md` (Prepare proposals).
+
+[AI: codex] [DATE: 2026-12-08] [AREA: platform] [STATUS: in-progress]
+Independently reviewed the uncommitted Call Copilot completion-orchestration slice, removed only its generated 826 MB
+`.next` cache after the earlier ENOSPC failure, documented the blank/off extractor switch in `.env.example`, and reran
+`node scripts/isolated-check.mjs build` successfully from a cold cache on Next 16.4.6. Claude's 3,845 unit passes,
+TypeScript and touched-file lint evidence remain unchanged. Local Docker still did not answer within 10 seconds, so the
+new migration and real-Postgres concurrency/tenant/consent suites remain unverified locally and must pass GitHub CI before
+merge. No model/provider call, live eval, deploy, shared-data write or production activation occurred.

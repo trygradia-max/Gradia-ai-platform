@@ -84,6 +84,30 @@ show "could not be verified" and offer no action.
   fails if it appears anywhere in `src/`.
 * **Dismiss** uses the existing rejection path. It sends nothing and changes no customer data.
 
+## Prepare proposals (owner only; completion orchestration, 2026-12-07)
+
+The owner's call page (`/calls/copilot/[callId]`) has one control that starts extraction: **Prepare proposals** (or **Prepare
+again** after the owner already prepared from this transcript), in the evidence section. The team route renders no Prepare
+control, and the detail view renders none unless the owner page passes it in. Pipeline, cache and gate:
+`CALL_COPILOT_PROPOSALS.md` → Completion orchestration.
+
+* **Offered only when it can work.** `PrepareSlot` (server) shows the button only to the owner (`can_approve`) and otherwise says
+  why, in words, instead of offering it: the extractor isn't turned on for this deployment; the call's consent or capture doesn't
+  allow reading it; there's no saved transcript; the transcript changed after it was saved; or this exact extractor's reading of
+  this transcript ended with an unknown outcome (terminal, never retried). This is a hint only: the action and the database
+  decide again.
+* **References only.** `PreparePanel` (client) calls `prepareCallProposals({ callId })`, nothing else. The server action takes
+  the member from the session and the shop from the owner's own shop, resolves the evidence on the server and passes no lead,
+  customer or definition. A strict schema rejects any other key.
+* **Never optimistic, never automatic.** The button reads "Reading the call…" (disabled, `aria-busy`) until the server answers;
+  nothing is shown as ready before then. The answer is a closed, copy-only result (`src/lib/call-review/prepare-result.ts`)
+  shown in the `aria-live` region: success only when proposals were recorded ("3 proposals ready for review. Nothing happens
+  until you approve."), and a plain sentence for every other outcome. An uncertain answer ("couldn't confirm whether this call was
+  read" or "didn't finish") never invites a retry, and the panel never retries on its own. The page then re-reads, so new
+  proposals appear in the list below, still waiting for approval.
+* **Primary only while empty.** The button is the page's one primary action only while there are no proposals; afterwards it is
+  an outline button below the evidence. The partial-transcript label sits next to it when the transcript is partial.
+
 ## States
 
 Loading skeletons (list and detail, `loading.tsx`), written empty states (no calls, no proposals, no evidence), compact error
@@ -107,8 +131,9 @@ executors additionally run PR E's pre-effect recheck immediately before their ef
    shows "customer record changed" and cannot be approved; a quote, note and message bind only name and phone and are unaffected.
    The review surfaces this honestly and the bulk run stops there; the fix is a re-extraction (no UI yet) or a planner change so a
    booking binds only the fields it actually depends on (PR E planner, deliberately not changed here).
-2. **No re-prepare action.** A stale proposal cannot be refreshed from the UI; re-running extraction needs the extractor seam,
-   which this PR deliberately does not expose. The reviewer dismisses it or makes the change by hand.
+2. **Re-preparing needs a current transcript.** Since completion orchestration the owner can Prepare (again) while the latest
+   saved transcript is current; a stale proposal still cannot be refreshed in place, because a changed transcript must be
+   re-saved first and nothing in the UI re-saves one. Until ingestion is activated there is no real call to prepare from.
 3. **No Edit or "Keep as note".** Editing a staged proposal would invalidate its proof (`call_proposal_edited`), so only
    Approve, Approve selected and Dismiss exist. Review-only items show the words and the reason.
 4. **Owner-only approval, one shop per session.** The owner's active shop (cookie-pinned) is used; a multi-shop owner reviews the

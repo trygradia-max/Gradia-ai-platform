@@ -1,3 +1,4 @@
+import type { ReactNode } from "react"
 import { AlertTriangle, CheckCircle2, CircleHelp } from "lucide-react"
 
 import { StatusPill } from "@/components/ui/status-pill"
@@ -10,11 +11,14 @@ import { fmtClock, fmtUtc } from "./format"
 const RUN_COPY = {
   completed: { label: "Finished", tone: "good" as const },
   unknown_outcome: { label: "Outcome unknown", tone: "bad" as const },
-  failed_before_effect: { label: "Failed before anything was sent", tone: "warn" as const },
+  failed_before_effect: { label: "Stopped with a known error", tone: "warn" as const },
 }
 
-/** Evidence coverage and gaps, the extraction runs, and whether the evidence is still the evidence that was prepared. */
-export function EvidencePanel({ detail }: { detail: ReviewDetail }) {
+/**
+ * Evidence coverage and gaps, the extraction runs, and whether the evidence is still the evidence that was prepared.
+ * `prepare` is the owner route's Prepare control (rendered under the runs); the read-only team route passes nothing.
+ */
+export function EvidencePanel({ detail, prepare }: { detail: ReviewDetail; prepare?: ReactNode }) {
   const s = STRINGS.pages.callReview
   const sel = detail.evidence.selected
   return (
@@ -88,7 +92,7 @@ export function EvidencePanel({ detail }: { detail: ReviewDetail }) {
                     <p className="text-muted-foreground">Gradia could not confirm what happened, so it did not try again on its own. A person needs to decide what to do next.</p>
                   ) : null}
                   {r.status === "failed_before_effect" ? (
-                    <p className="text-muted-foreground">It failed before anything was sent or saved. No proposals were made from this run.</p>
+                    <p className="text-muted-foreground">It stopped with a known error. Nothing was saved and no proposals were made from this run.</p>
                   ) : null}
                   {r.status === "completed" ? (
                     <p className="text-muted-foreground">
@@ -101,6 +105,7 @@ export function EvidencePanel({ detail }: { detail: ReviewDetail }) {
             })}
           </ul>
         )}
+        {prepare ?? null}
       </div>
     </section>
   )

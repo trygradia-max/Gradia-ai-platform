@@ -112,11 +112,115 @@ The span before consent is recorded as a gap and is never backfilled. Provider a
 segments[] }`: transcript text as **data**; there is no field for instructions, tools, tenant, policy or permission.
 Output is validated against a **strict closed schema** (`extraction-schema.ts`): ten proposal kinds, every field with
 qualitative confidence and 1-5 transcript-span citations; unknown keys (a tenant, an action type, a price, "approved")
-fail the whole output. Bounds: 600 segments / 120,000 characters / 30 s. A deadline overrun or a thrown error is
+fail the whole output. Bounds: 600 segments / 120,000 characters / a 30 s deadline by default (an extractor may declare
+its own, never above 90 s; the model-backed one declares 60 s). A deadline overrun or a thrown error is
 `unknown_outcome` (the seam may have processed the transcript) and **is never retried automatically**; a later request
 for the same evidence and extractor identity is refused before the seam is called. Only a seam that can prove nothing
-was sent may report `failed_before_effect`. No implementation calls a live model or provider; the tests use a
-scripted fixture extractor.
+was sent may report `failed_before_effect`. An extractor identity the database would refuse is never claimed or called.
+The one model-backed implementation lives behind the provider boundary and is **off** until its exact version is approved
+(see Completion orchestration below). No development or test run has called a live model; the tests use a scripted
+fixture extractor.
+
+## Completion orchestration: Prepare proposals and the output cache (migration `20261207150000_call_copilot_prepare.sql`)
+
+_2026-12-07._ The first production caller of `proposeFromCall`: the shop owner's explicit **Prepare proposals** request on
+the post-call review (`CALL_COPILOT_REVIEW.md`). Nothing triggers it from a webhook, cron, worker or route handler
+(source-locked), and it can only produce APPROVAL REQUIRED proposals.
+
+```
+owner ─POST { callId }─▶ prepareCallProposals (server action)   member = session user · shop = the owner's own shop
+                           │  extractor approved for this exact version, with credentials?  no ─▶ "isn't turned on"
+                           ▼                                                                       (nothing read or sent)
+                 prepareFromCall ─▶ call_copilot_current_evidence     latest sealed revision, only while still current
+                           ▼
+                 proposeFromCall: model_use gate → gated transcript read → earlier unknown run for this identity?
+                           ▼
+                 call_copilot_claim_extraction ── cached ─────────────▶ the verified stored output (seam NOT called)
+                           │ claimed: ONE attempt, bounded lease        in_progress · unknown · exhausted · cache_invalid ─▶ stop
+                           ▼
+                 runExtractor (one call, deadline) ─▶ call_copilot_finish_extraction (first outcome wins)
+                           ▼
+                 strict re-validation → CRM snapshot → planner → call_copilot_record_extraction (unchanged)
+                           ▼
+                 APPROVAL REQUIRED proposals and pending actions, re-verified by control_claim at approval
+```
+
+**Nothing that carries authority comes from the caller.** The action's strict schema accepts `{ callId }` and rejects any
+other key (a shop, member, evidence revision, lead, customer, definition or role). The member is the signed-in user and the
+shop is the owner's own shop (`getOptionalShop()`; a manager gets "not permitted"). The evidence revision is resolved on the
+server; `knownCustomerId`, `knownLeadId` and `definition` are always `null`, so no lead is inferred: the planner links only
+what the CRM proves, and anything else is review-only. Every function that resolves the evidence, reads the transcript,
+claims an attempt or records proposals re-verifies the member (`call_copilot_actor_ok`) in its own transaction; the PR D
+consent gate is keyed by the session's shop and call; an attempt can be finished only by the member who claimed it.
+
+**Output identity.** `sha256('call_copilot_output.v1' | shop | call | evidence digest | extractor id | extractor version |
+schema version)`. It deliberately excludes the member, the CRM context and the agent definition: what an extractor returns
+depends only on the evidence and the extractor. Planning and the run identity are exactly as before, so each member, CRM state
+and definition still gets its own run and its own proposals; only the reading of the call is reused (`reused: true`), and the
+transcript is not sent to the provider again. New evidence (a re-seal) or a new extractor version is a new identity.
+
+**Objects.** `call_copilot_extraction_attempts` (one row per claimed attempt; lease fixed at claim time, at most 300 s) and
+`call_copilot_extraction_outcomes` (the first outcome of an attempt: `completed` with the validated output and its SHA-256
+digest, or `failed_before_effect` / `unknown_outcome` with a code). Both append-only (deletable only with their shop), RLS on,
+every grant revoked, `SELECT` for the service role only. Three functions, service role only: `call_copilot_current_evidence`,
+`call_copilot_claim_extraction`, `call_copilot_finish_extraction`. No existing table, function, row or grant is changed; the
+recorder is untouched.
+
+**Claim, in order** (serialised on the call row, the only lock taken, so it cannot invert the recorder's shop → call order):
+member check → input validation → `model_use` gate (`CC403`) → evidence currency (`PT409`) → (1) a completed outcome for the
+identity is returned as `cached` only while its digest still verifies, else `cache_invalid`; (2) a stored unknown outcome is
+terminal; (3) an attempt without an outcome is `in_progress` while its lease runs, and once the lease has expired it is recorded
+as `unknown_outcome('lease_expired')`, terminal, because a lease that ran out cannot prove nothing was sent; (4) after three
+attempts (each ended with a known failure) the identity is `exhausted`; (5) otherwise one attempt is claimed with a lease of the
+extractor's deadline plus 60 s (bounded 30-300 s).
+
+**Finish.** Only the member whose claim created the attempt may finish it (`42501` otherwise; membership is not re-checked so a
+provider result is never lost, and the recorder re-verifies everything before any proposal). The outcome is validated (a
+completed output is a JSON object with a `proposals` array, at most 1 MiB), inserted with `ON CONFLICT DO NOTHING`, and the
+**stored** outcome is returned: a late result after the lease was marked unknown is discarded, never planned. Whatever was stored
+is re-validated against the strict schema before planning; a stored output that fails its digest or the schema is
+`cache_invalid` and is never repaired.
+
+| Condition | Answer | Extractor called | Written |
+| --- | --- | --- | --- |
+| Consent declined or withdrawn, gate unavailable | denied | no | nothing |
+| No sealed revision, or it is no longer current | no evidence / stale | no | nothing |
+| Not an active owner (action), or not a permitted member (database) | not permitted | no | nothing |
+| Extractor not approved, credentials or database client unavailable | off / unavailable | no | nothing |
+| An attempt for the identity is in flight | in progress | no | nothing |
+| An earlier unknown outcome, or an expired lease | unknown outcome (terminal) | no | a failed run |
+| Three known failures for the identity | exhausted | no | nothing new |
+| Stored output fails its digest or the strict schema | integrity check failed | no | nothing |
+| Timeout, abort, dropped connection, 5xx or a throw | unknown outcome (terminal) | once | outcome + failed run |
+| Refusal, 429/529, other 4xx, truncated or invalid output | known failure (may be asked again, at most three attempts) | once | outcome + failed run |
+| Consent, evidence or membership changes during extraction | denied / stale / not permitted at record | once | the outcome only, no proposals |
+
+**The model-backed extractor** (`src/lib/provider-boundary/call-extractor.ts`) is the only module that sends transcript text to
+a model and the only importer of `@anthropic-ai/sdk` (source-locked; the SDK was already in the lockfile through
+`@langchain/anthropic` and is now a direct dependency at the same version). Haiku (`claude-haiku-5-5`, per-step routing), one
+non-streaming request with SDK retries off, a 60 s deadline, `effort: low`, and structured outputs with a hand-written flat schema
+(every property required, enums for kind, field name and confidence; no unions, no unsupported constraints). No tools, no prefill,
+no sampling overrides. The transcript goes in the user turn as JSON data after Gradia's fixed system text, with its coverage, so a
+partial transcript is labelled partial to the model. The model returns **quotes**, never offsets, ids, tenants, actions or prices:
+each quote must be an exact copy in the segment it names (first occurrence, code-point offsets) or it is discarded; values are
+typed in code; unknown kinds and fields are dropped; fixed parts (message channel `sms`, memory scope `customer`) are set by code;
+every proposal is re-validated against the strict schema. Errors are classified by what they prove: a refusal sent before
+processing (401/403, 429/529, other 4xx) is known; a timeout, abort, dropped connection, 408 or 5xx cannot prove the transcript
+was not processed and is unknown, recorded as terminal. Logging is the closed provider-boundary record (`extract_call`): no
+transcript, output, identifier or credential.
+
+**Evaluation gate, in code.** `CALL_EXTRACTOR_VERSION` (`claude-haiku-5-5.<16 hex>`) is a digest of the model, request settings,
+system text, wire schema, conversion rules and extraction schema version. The extractor exists in a deployment only when
+`CALL_COPILOT_EXTRACTOR_APPROVED_VERSION` equals it exactly and model credentials are present; any change produces a new version
+that is off everywhere (and has its own cache identity). A unit tripwire pins the current value, so a prompt, model or schema
+change fails CI until the pin is updated together with a passing run of the live golden set
+`eval/call-copilot-extractor.eval.test.ts` (six cases: booking, partial, injected instructions, no agreed time, redacted card
+data, wrong number). **That eval was not run in this PR** (no live model call was authorised), so the extractor is off.
+
+**The shop's time zone is not sent to the model.** That keeps the output identity complete (evidence plus extractor). The model
+gives its best estimate of the offset, and the planner's `groundStart` re-checks every start against `shops.timezone` and the
+cited words, so a wrong offset becomes a review-only proposal, never a wrong booking. Expect appointment proposals from the
+model-backed extractor to be review-only more often until a later change brings the time zone into the identity.
 
 ## Proposals
 
@@ -292,8 +396,13 @@ customer-scoped retrieval exist end to end** (and the review UI shows the scope)
 
 ## What is NOT built (explicit)
 
-* No route, no UI, no provider seam implementation, no live model; `src/lib/call-copilot/*` is imported by nothing
-  outside itself (source-locked). No retention job (12-month transcript retention needs the privacy review).
+* No webhook, cron, worker or route handler reaches the pipeline. The only callers outside `src/lib/call-copilot/` are the
+  PR F review surface and, since completion orchestration, the owner's explicit Prepare action with its provider-boundary
+  extractor (both allow-listed in source locks). The model-backed extractor is off until its exact version is approved, and
+  no live model has been called. No retention job (12-month transcript retention, and the cached extractor outputs, need the
+  privacy review).
+* No production code records Call Copilot events or transcript segments, or seals evidence, yet: until ingestion is activated
+  (a separate, reviewed PR) there is no real call for Prepare to read.
 * No automatic CRM mutation, booking, quote send, message, memory publication or retry; no autonomy change.
 * No lead update, follow-up task or customer-scoped memory executor (see below).
 * No legal disclosure wording or jurisdiction logic. The PR D rule stands: both parties on the same disclosure version.
@@ -302,9 +411,11 @@ customer-scoped retrieval exist end to end** (and the review UI shows the scope)
 
 1. **Customer memory scope.** The existing reviewed-memory store is shop-level and its retrieval is shop-wide, so customer-specific
    memory is review-only here with no hand-off (see Memory). It needs customer-scoped publication AND retrieval, end to end, first.
-2. **No extractor output cache.** A repeated request for the same evidence re-invokes the extractor and is then
-   deduplicated in the database (identical proposals are not duplicated). Unknown outcomes are never re-invoked. A live
-   seam must add a result cache keyed by evidence digest + extractor identity before activation.
+2. **Output cache (resolved by completion orchestration).** The extractor output is cached per evidence digest + extractor
+   identity (see above). Its limits: an unknown outcome or an expired lease is terminal for that identity, including a
+   transient 5xx, and there is no human reconciliation path yet (only a new extractor version or new evidence reads the
+   call again); three known failures exhaust the identity with no reset UI; an `in_progress` answer does not refresh by
+   itself; cached outputs are append-only and deleted only with their shop.
 3. **Review-only kinds.** Changes to an existing lead (stage/owner/next action) and follow-up tasks need guarded executors
    (and a task table). Only a brand-new plain lead is staged.
 4. **Customer-dependent ordering.** Approving a customer or vehicle command changes the customer version; the vehicle
@@ -325,11 +436,15 @@ customer-scoped retrieval exist end to end** (and the review UI shows the scope)
 10. **Staleness by design.** A late `call_ended`, new segment or pause changes the evidence digest and makes existing
    proposals stale; re-seal and re-extract.
 11. **Approving unknown extraction outcomes** has no UI: a human reconciliation path for an `unknown_outcome` run is not
-   built (the run is visible in `call_copilot_extraction_runs`).
+   built. The review shows the run as "outcome unknown and not retried", and Prepare is not offered again for that
+   transcript and extractor version.
 12. Segment limits (600 / 120,000 chars) refuse a very long call rather than chunking it.
-13. **Lead continuity limits.** `knownLeadId` has no production caller yet (`proposeFromCall` itself has none). One lead
+13. **Lead continuity limits.** `knownLeadId` has no production caller: the one caller of `proposeFromCall` (the owner's Prepare
+    action) passes no lead, customer or definition by design. One lead
     feeds at most one quote: a second dependent quote is refused `call_lead_quoted` (appointments are not limited).
     Two unreadable named lead ids record the same `lead_unverified` proposal (the snapshot records only "unavailable"). Approving the staged `create_lead` still
     runs the existing executor's best-effort CRM push and pipeline placement for a new lead (unchanged behaviour); it never
     sends, books or writes memory. The real-Postgres suites were not run locally; GitHub CI is the database authority
     (see the work log).
+14. **No metering or entitlement on Prepare.** A model call is not yet charged against the shop's credits or gated by plan.
+    That must exist before the extractor version is approved for any shop (see `_docs/GRADIA_PRICING.md`).
