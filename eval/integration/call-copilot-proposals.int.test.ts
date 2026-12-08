@@ -383,11 +383,23 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("Call Copilot proposals (PR E), real 
         }
       }
       const executable = props.filter((p) => p.route === "pending_action")
-      expect(executable.map((p) => p.action_type).sort()).toEqual(["book_appointment", "create_quote", "record_interaction", "record_interaction", "resolve_customer", "send_sms", "update_customer"])
+      expect(executable.map((p) => p.action_type).sort()).toEqual(["book_appointment", "create_lead", "create_quote", "record_interaction", "record_interaction", "resolve_customer", "send_sms", "update_customer"])
       for (const p of executable) expect(await pendingOf(p.pending_action_id)).toMatchObject({ status: "pending", result_id: null })
       expect(props.filter((p) => p.route === "review_only").map((p) => [p.kind, p.review_reason]).sort()).toEqual([
-        ["followup_task", "no_guarded_executor"], ["lead", "no_guarded_executor"], ["memory_candidate", "customer_memory_review_only"],
+        ["followup_task", "no_guarded_executor"], ["memory_candidate", "customer_memory_review_only"],
       ])
+      // the heard lead is a plain create_lead for this customer; the quote names exactly that proposal's action
+      const leadP = props.find((p) => p.kind === "lead")!
+      const quoteP = props.find((p) => p.kind === "quote_draft")!
+      expect(leadP).toMatchObject({ action_type: "create_lead", customer_id: cust.id, staged_payload: { customer_name: "Jordan Rivera", phone: "+15550142988", car_info: null, pin_notes: null, status: "new" } })
+      expect(quoteP.depends_on_proposal_id).toBe(leadP.id)
+      expect((quoteP.staged_payload as Record<string, unknown>).lead_action_id).toBe(leadP.pending_action_id)
+      expect((await pendingOf(quoteP.pending_action_id)).payload.lead_action_id).toBe(leadP.pending_action_id)
+      // the appointment names the same lead action, so approving it can never create a second lead
+      const apptP = props.find((p) => p.kind === "appointment_draft")!
+      expect(apptP.depends_on_proposal_id).toBe(leadP.id)
+      expect((await pendingOf(apptP.pending_action_id)).payload.lead_action_id).toBe(leadP.pending_action_id)
+      expect(await count("leads", w.shop.shopId)).toBe(0)
       const after = { customers: await count("customers", w.shop.shopId), vehicles: await count("vehicles", w.shop.shopId), interactions: await count("interactions", w.shop.shopId), quotes: await count("quotes", w.shop.shopId), appointments: await count("appointments", w.shop.shopId), leads: await count("leads", w.shop.shopId) }
       expect(after).toEqual(before)
       expect(await count("reviewed_memory_revisions", w.shop.shopId)).toBe(0)
@@ -793,11 +805,15 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("Call Copilot proposals (PR E), real 
       expect((await db.from("customers").select("email").eq("id", cust.id).single()).data!.email).toBe("jordan.rivera@example.test")
       // the sibling note was bound only to the customer's existence, so it is still approvable
       expect(await approve(by("service_request"))).toMatchObject({ ok: true, status: "executed" })
-      // the quote bound name+phone, which the customer approval did not change
+      // the quote waits for the lead it names; the lead bound name+phone, which the customer approval did not change
+      expect(await approve(by("quote_draft"))).toMatchObject({ ok: false, error: expect.stringMatching(/Approve the lead from this call first/) })
+      expect(await count("quotes", w.shop.shopId)).toBe(0)
+      const l = await approve(by("lead"))
+      expect(l).toMatchObject({ ok: true, status: "executed", actionType: "create_lead" })
       const q = await approve(by("quote_draft"))
       expect(q).toMatchObject({ ok: true, status: "executed", actionType: "create_quote" })
-      const quotes = (await db.from("quotes").select("status,created_by").eq("shop_id", w.shop.shopId)).data!
-      expect(quotes).toEqual([{ status: "draft", created_by: "agent" }])
+      const quotes = (await db.from("quotes").select("status,created_by,lead_id").eq("shop_id", w.shop.shopId)).data!
+      expect(quotes).toEqual([{ status: "draft", created_by: "agent", lead_id: (l as { resultId: string }).resultId }])
       expect(await count("appointments", w.shop.shopId)).toBe(0)
     })
 
@@ -929,6 +945,8 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("Call Copilot proposals (PR E), real 
       if (out.status !== "recorded") throw new Error(JSON.stringify(out))
       const props = await proposalsOf(w)
       const by = (action: string) => props.find((p) => p.action_type === action)!
+      // The draft quote names the lead proposed from this call: save that lead first (a person approves it).
+      expect(await executeApproval(db, by("create_lead").pending_action_id, w.shop.shopId, { userId: w.shop.ownerId })).toMatchObject({ ok: true, status: "executed", actionType: "create_lead" })
       return { w, cust, by }
     }
     const effects = async (shopId: string) => ({
@@ -948,7 +966,13 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("Call Copilot proposals (PR E), real 
       const r = await executeApproval(db, by(action).pending_action_id, w.shop.shopId, { userId: w.shop.ownerId })
       expect(r, JSON.stringify(r)).toMatchObject({ ok: true, status: "executed", actionType: action })
       const e = await effects(w.shop.shopId)
-      if (action === "book_appointment") expect(e).toMatchObject({ appointments: 1, calendarEvents: 1, texts: 0 })
+      if (action === "book_appointment") {
+        expect(e).toMatchObject({ appointments: 1, calendarEvents: 1, texts: 0 })
+        // the booking is on the lead approved from the same call: still exactly one lead
+        const leads = (await db.from("leads").select("id").eq("shop_id", w.shop.shopId)).data!
+        expect(leads).toHaveLength(1)
+        expect((await db.from("appointments").select("lead_id").eq("shop_id", w.shop.shopId)).data).toEqual([{ lead_id: leads[0].id }])
+      }
       if (action === "create_quote") expect(e).toMatchObject({ quotes: 1, appointments: 0, texts: 0 })
       if (action === "send_sms") expect(e).toMatchObject({ texts: 1, appointments: 0, quotes: 0 })
       expect((await db.from("control_execution_decisions").select("allowed,reason").eq("action_id", by(action).pending_action_id)).data!.every((d) => d.allowed)).toBe(true)

@@ -39,6 +39,12 @@ export type ProposeInput = {
   evidenceRevisionId: string
   /** The CRM customer this call is already linked to, from trusted server code. Verified by the database. */
   knownCustomerId?: string | null
+  /**
+   * The lead this call is already about, from trusted server code (never inferred). A quote from this call then names
+   * exactly this lead; it must be in this shop, belong to the call's customer and have no quote yet, or the quote is
+   * review-only. Verified again by the database when recorded and when approved.
+   */
+  knownLeadId?: string | null
   /** Optional: bind proposals to an exact active agent definition revision. Re-checked at approval. */
   definition?: { agentId: string; revision: number } | null
   now?: Date
@@ -58,7 +64,10 @@ export type ProposeOutcome =
   | { status: "extraction_failed"; kind: "failed_before_effect" | "unknown_outcome"; code: string; runId: string | null; coverage: Coverage }
   | { status: "too_large" }
 
-const ids = z.object({ shopId: z.string().uuid(), actorId: z.string().uuid(), callId: z.string().uuid(), evidenceRevisionId: z.string().uuid() })
+const ids = z.object({
+  shopId: z.string().uuid(), actorId: z.string().uuid(), callId: z.string().uuid(), evidenceRevisionId: z.string().uuid(),
+  knownLeadId: z.string().uuid().nullish(),
+})
 
 export class ProposalError extends Error {
   constructor(message: string) {
@@ -191,7 +200,7 @@ export async function proposeFromCall(
   const output: ExtractorOutput = result.output
 
   // 4. Existing customer/vehicle resolution (read-only), then deterministic planning.
-  const crm = await loadCrmSnapshot(db, { shopId: input.shopId, output, knownCustomerId: input.knownCustomerId })
+  const crm = await loadCrmSnapshot(db, { shopId: input.shopId, output, knownCustomerId: input.knownCustomerId, knownLeadId: input.knownLeadId })
   const timezone = await loadShopTimezone(db, input.shopId)
   const plan: PlanResult = planProposals(output, {
     callId: input.callId,

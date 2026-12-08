@@ -15,7 +15,7 @@ import { isRecordAction, type RecordCommand } from "@/lib/control-center/record-
 import { servicePayload, claimServiceExecution, completeServiceExecution, auditServiceActionRetry, serviceActionIsUnspent } from "@/lib/service-purpose"
 import { validTenantReferences } from "@/lib/tenant-references"
 import { recheckBeforeEffect } from "@/lib/approval-pre-effect"
-import { linkRefusalMessage, readLinkedDraftOutcome, resolveNamedQuoteLead, type QuoteLeadLink } from "@/lib/quote-lead-link"
+import { linkRefusalMessage, namesLead, readLinkedDraftOutcome, resolveNamedQuoteLead, type QuoteLeadLink } from "@/lib/quote-lead-link"
 import type { SupabaseClient } from "@supabase/supabase-js"
 
 import { dispatchAgentEvent } from "@/lib/agent-events"
@@ -112,6 +112,11 @@ export type BookingProposal = {
    *  payloads — those keep the create-lead behavior unchanged. */
   quote_id?: string | null
   lead_id?: string | null
+  /** Call Copilot only: the create_lead action staged from the same reviewed
+   *  call, substituted by the database (never by a caller). Resolved ONLY to
+   *  that exact approved action's recorded result; when it does not resolve,
+   *  no fallback lead is ever created. */
+  lead_action_id?: string | null
 }
 
 export type SmsProposal = {
@@ -326,8 +331,14 @@ async function rollbackClaim(
  * a draft quote and a text run AFTER that transaction committed. Ask the database again immediately before the effect;
  * anything but an explicit yes releases the claim and does nothing. Every other action answers yes unchanged.
  */
-async function denyBeforeEffect(supabase: SupabaseClient, claimed: ClaimedAction): Promise<ApprovalResult | null> {
+async function denyBeforeEffect(
+  supabase: SupabaseClient,
+  claimed: ClaimedAction,
+  /** Optional: told whether the database confirmed this action is a Call Copilot proposal. */
+  seen?: { callProposal: boolean }
+): Promise<ApprovalResult | null> {
   const check = await recheckBeforeEffect(supabase, claimed)
+  if (check.allowed && seen) seen.callProposal = check.callProposal
   if (check.allowed) return null
   await rollbackClaim(supabase, claimed)
   return { ok: false, error: check.message }
@@ -338,6 +349,12 @@ async function executeCreateLead(
   claimed: ClaimedAction
 ): Promise<ApprovalResult> {
   const proposal = claimed.payload as unknown as LeadProposal
+
+  // Call Copilot proposals: re-verify immediately before the first domain write. Every other lead answers yes unchanged.
+  {
+    const denied = await denyBeforeEffect(supabase, claimed)
+    if (denied) return denied
+  }
 
   const customerResult = await findOrCreateCustomer(supabase, claimed.shop_id, {
     name: proposal.customer_name,
@@ -551,6 +568,11 @@ export async function executeApproval(
         call_crm_state_changed: "The customer record changed since this proposal was made. Review it again.",
         call_proposal_expired: "The proposed appointment time has passed. Create a fresh proposal from the call.",
         call_proposal_unknown: "This call proposal could not be found. Nothing ran.",
+        // Call Copilot quotes that name a lead: the lead must be saved, this customer's, and not already quoted.
+        call_lead_pending: "Approve the lead from this call first. The quote waits for it; nothing was created.",
+        call_lead_unconfirmed: "The lead from this call has not been confirmed as saved. Nothing was created. Check the lead, then try again.",
+        call_lead_unavailable: "The lead this quote is for was not saved or no longer matches this customer. Nothing was created.",
+        call_lead_quoted: "The lead this quote is for already has a quote. Nothing was created.",
       }
       return { ok: false, error: reasons[String(data.denied)] ?? "Execution status could not be verified. Review action history before retrying." }
     }
@@ -1158,7 +1180,10 @@ type QuoteLeadRefs = {
   leadId: string | null
   /** The payload carried refs at all (voice bookings don't). */
   hadRefs: boolean
-  fallbackReason: "quote_not_found" | "lead_not_found" | null
+  fallbackReason: "quote_not_found" | "lead_not_found" | "lead_action_unresolved" | null
+  /** The payload named a create_lead action: a lead that does not resolve must
+   *  never be replaced by a new one (it would duplicate that action's lead). */
+  noFallback: boolean
   /** A quote/lead lookup returned a genuine ERROR (not a clean not-found).
    *  `.maybeSingle()` reports error:null for zero rows, so a non-null error
    *  is a real fault — the caller must FAIL CLOSED rather than create a
@@ -1187,14 +1212,37 @@ async function resolveQuoteLeadRefs(
     typeof proposal.quote_id === "string" && proposal.quote_id ? proposal.quote_id : null
   const rawLeadId =
     typeof proposal.lead_id === "string" && proposal.lead_id ? proposal.lead_id : null
-  if (!rawQuoteId && !rawLeadId) {
-    return { quoteId: null, leadId: null, hadRefs: false, fallbackReason: null, readError: false }
+  const rawLeadActionId =
+    typeof proposal.lead_action_id === "string" && proposal.lead_action_id ? proposal.lead_action_id : null
+  if (!rawQuoteId && !rawLeadId && !rawLeadActionId) {
+    return { quoteId: null, leadId: null, hadRefs: false, fallbackReason: null, noFallback: false, readError: false }
+  }
+  const noFallback = rawLeadActionId !== null
+  // A lead is named one way only; two at once is never resolved (and never replaced).
+  if (rawLeadActionId && (rawLeadId || rawQuoteId)) {
+    return { quoteId: null, leadId: null, hadRefs: true, fallbackReason: "lead_action_unresolved", noFallback, readError: false }
   }
 
   let quoteId: string | null = null
   let candidateLeadId = rawLeadId
   let fallbackReason: QuoteLeadRefs["fallbackReason"] = null
   let readError = false
+  if (rawLeadActionId) {
+    // Only that exact create_lead action, in this shop, approved, through its
+    // recorded result. Never by name, phone, e-mail or recency.
+    const { data, error } = await supabase
+      .from("pending_actions")
+      .select("result_id")
+      .eq("id", rawLeadActionId)
+      .eq("shop_id", shopId)
+      .eq("action_type", "create_lead")
+      .eq("status", "approved")
+      .maybeSingle()
+    const resultId = (data as { result_id: string | null } | null)?.result_id ?? null
+    if (error) readError = true
+    else if (resultId) candidateLeadId = resultId
+    else fallbackReason = "lead_action_unresolved"
+  }
   if (rawQuoteId) {
     const { data, error } = await supabase
       .from("quotes")
@@ -1231,7 +1279,7 @@ async function resolveQuoteLeadRefs(
     fallbackReason = "lead_not_found"
   }
 
-  return { quoteId, leadId, hadRefs: true, fallbackReason, readError }
+  return { quoteId, leadId, hadRefs: true, fallbackReason, noFallback, readError }
 }
 
 /** Outcome of quote/lead bookkeeping. `createFallback` tells the caller
@@ -1254,10 +1302,27 @@ async function applyQuoteBookingBookkeeping(
   claimed: ClaimedAction,
   proposal: BookingProposal,
   appointmentId: string,
-  opts: { vehicleId?: string | null } = {}
+  opts: { vehicleId?: string | null; strictLead?: boolean } = {}
 ): Promise<QuoteBookkeepingOutcome> {
   const refs = await resolveQuoteLeadRefs(supabase, claimed.shop_id, proposal)
   if (!refs.hadRefs) return { leadId: null, createFallback: true }
+
+  // A named create_lead action (or a Call Copilot booking that names a lead)
+  // never falls back to a fresh lead: that would be a second lead for the
+  // same call. The appointment stands; record reconciliation instead.
+  if (!refs.leadId && !refs.readError && (refs.noFallback || opts.strictLead)) {
+    console.error(
+      `[approvals] booking lead reference did not resolve (${refs.fallbackReason ?? "unknown"}) — action ${claimed.id} shop ${claimed.shop_id}; appointment ${appointmentId} stands, NOT creating a second lead`
+    )
+    await recordPayloadReconciliation(supabase, claimed, {
+      reconciliation: {
+        kind: "lead_reference_unresolved",
+        appointment_id: appointmentId,
+        at: new Date().toISOString(),
+      },
+    })
+    return { leadId: null, createFallback: false }
+  }
 
   // Fail closed on a genuine read error: the payload carried a quote/lead
   // reference that may still be valid, so DON'T create a replacement lead
@@ -1439,8 +1504,9 @@ async function executeBookAppointment(
   }
 
   // Call Copilot proposals: re-verify immediately before the first domain write (customer resolution).
+  const callCheck = { callProposal: false }
   {
-    const denied = await denyBeforeEffect(supabase, claimed)
+    const denied = await denyBeforeEffect(supabase, claimed, callCheck)
     if (denied) return denied
   }
 
@@ -1566,7 +1632,7 @@ async function executeBookAppointment(
     claimed,
     proposal,
     appointmentId,
-    { vehicleId }
+    { vehicleId, strictLead: callCheck.callProposal && namesLead(proposal as unknown as Record<string, unknown>) }
   )
   let leadId = bookkeeping.leadId
   if (!leadId && bookkeeping.createFallback) {
@@ -1980,8 +2046,9 @@ async function executeCreateQuote(
   }
 
   // Call Copilot proposals: re-verify immediately before the first domain write (customer resolution, then the draft).
+  const check = { callProposal: false }
   {
-    const denied = await denyBeforeEffect(supabase, claimed)
+    const denied = await denyBeforeEffect(supabase, claimed, check)
     if (denied) return denied
   }
 
@@ -1992,6 +2059,17 @@ async function executeCreateQuote(
   if (!customerResult.ok) {
     await rollbackClaim(supabase, claimed)
     return { ok: false, error: `Customer resolution failed: ${customerResult.error}` }
+  }
+
+  // A Call Copilot quote that names a lead links to exactly that lead or creates nothing: it never falls back to an
+  // unlinked draft (the database rechecks above already refused a waiting, dismissed, unconfirmed or quoted lead).
+  if (
+    check.callProposal &&
+    namesLead(claimed.payload) &&
+    !(lead.kind === "lead" && lead.customerId === customerResult.customer.id)
+  ) {
+    await rollbackClaim(supabase, claimed)
+    return { ok: false, error: linkRefusalMessage("changed") }
   }
 
   const vehicle = parseVehicle(proposal.car_info)

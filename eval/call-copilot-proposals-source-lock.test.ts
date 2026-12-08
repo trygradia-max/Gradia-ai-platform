@@ -76,9 +76,9 @@ describe("Call Copilot PR E boundary (TypeScript)", () => {
   it("the planner stages only action types that already exist and never a send, quote or booking directly", () => {
     const planner = read(join(LIB, "planner.ts"))
     const types = new Set([...planner.matchAll(/staged\(\s*b,\s*"([a-z_]+)"/g)].map((m) => m[1]))
-    expect([...types].sort()).toEqual(["book_appointment", "create_quote", "record_interaction", "resolve_customer", "send_sms", "update_customer"])
-    const enumTypes = migration("_agent_record_action_types.sql") + migration("_create_quote_action_type.sql")
-    for (const t of ["update_customer", "resolve_customer", "record_interaction", "create_quote"]) expect(enumTypes).toContain(`'${t}'`)
+    expect([...types].sort()).toEqual(["book_appointment", "create_lead", "create_quote", "record_interaction", "resolve_customer", "send_sms", "update_customer"])
+    const enumTypes = migration("_agent_record_action_types.sql") + migration("_create_quote_action_type.sql") + migration("_pending_actions.sql")
+    for (const t of ["update_customer", "resolve_customer", "record_interaction", "create_quote", "create_lead"]) expect(enumTypes).toContain(`'${t}'`)
   })
 })
 

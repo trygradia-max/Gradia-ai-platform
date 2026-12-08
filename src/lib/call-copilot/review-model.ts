@@ -34,6 +34,10 @@ export const FRESHNESS_COPY: Record<string, string> = {
   call_definition_inactive: "The agent version this was prepared under is no longer active.",
   call_crm_state_changed: "The customer record changed after this was prepared. Review the customer, then prepare it again.",
   evidence_superseded: "A newer version of the call evidence exists. This proposal belongs to an older one.",
+  call_lead_pending: "Approve the lead from this call first.",
+  call_lead_unconfirmed: "The lead this quote is for has not been confirmed as saved. Check the lead before approving.",
+  call_lead_unavailable: "The lead this quote is for was not saved or no longer matches this customer. Nothing can be approved from it.",
+  call_lead_quoted: "The lead this quote is for already has a quote.",
 }
 const FRESHNESS_FALLBACK = "This proposal could not be verified just now. Nothing can be approved until it is."
 
@@ -54,6 +58,12 @@ export const REVIEW_REASON_COPY: Record<string, string> = {
   duration_ambiguous: "More than one appointment length was mentioned.",
   duration_ungrounded: "The appointment length was not stated in the cited words.",
   identity_conflict: "What was said conflicts with the customer on file.",
+  ambiguous_lead: "More than one lead was heard on this call. A person has to decide which one to create.",
+  lead_already_quoted: "The lead this call is about already has a quote, so no second quote is proposed.",
+  lead_customer_mismatch: "The lead this call is about belongs to a different customer, so the quote is not linked to it.",
+  lead_dependency_unavailable: "The lead this quote needs could not be queued for approval, so the quote is not queued either.",
+  lead_unavailable: "A lead was heard but cannot be created from this call, so the quote waits for a person.",
+  lead_unverified: "The lead named for this call could not be found in this shop, so nothing is linked to it.",
   identity_unverified: "There is no phone number or email to verify who this is. A name alone never links or creates a customer.",
   low_confidence: "Gradia was not confident enough about this to propose a change.",
   message_content_unsafe: "The drafted message carries a link, contact detail or sensitive content, so it cannot be sent from here.",
@@ -241,22 +251,42 @@ export function describeChange(p: ReviewProposal): ChangeSummary {
       const lines: ChangeLine[] = [{ label: "Services", value: services.length ? services.join(", ") : "none named" }]
       if (str(s.car_info)) lines.push({ label: "Vehicle", value: str(s.car_info)! })
       if (str(s.notes)) lines.push({ label: "Notes", value: clip(str(s.notes)!) })
+      // The staged payload, not the model, says which lead the draft is for.
+      if (str(s.lead_action_id)) lines.push({ label: "Lead", value: "The new lead proposed from this call" })
+      else if (str(s.lead_id)) lines.push({ label: "Lead", value: "The lead this call is about" })
+      const leadNote = str(s.lead_action_id)
+        ? " Approve the lead first; if it is not saved, no quote is created."
+        : str(s.lead_id) ? " The draft is linked to that lead, or nothing is created." : ""
       return {
         headline: "Draft a quote from your service menu",
         lines,
-        binding: "Prices come from your menu when you approve, never from the call. Approving drafts the quote; it does not send it.",
+        binding: `Prices come from your menu when you approve, never from the call. Approving drafts the quote; it does not send it.${leadNote}`,
       }
     }
+    case "create_lead":
+      return {
+        headline: "Add a new lead to your pipeline",
+        lines: [
+          ...(str(s.customer_name) ? [{ label: "Name", value: str(s.customer_name)! }] : []),
+          ...(str(s.phone) ? [{ label: "Phone", value: str(s.phone)! }] : []),
+        ],
+        binding: `A new lead for ${customerRef ?? "this customer"}. Nothing is sent to the customer and no stage, owner or next action is set from the call.`,
+      }
     case "book_appointment": {
       const lines: ChangeLine[] = []
       if (str(s.iso_start_time)) lines.push({ label: "Start", value: str(s.iso_start_time)! })
       if (typeof s.duration_minutes === "number") lines.push({ label: "Length (minutes)", value: String(s.duration_minutes) })
       if (str(s.service)) lines.push({ label: "Service", value: str(s.service)! })
       if (str(s.car_info)) lines.push({ label: "Vehicle", value: str(s.car_info)! })
+      if (str(s.lead_action_id)) lines.push({ label: "Lead", value: "The new lead proposed from this call" })
+      else if (str(s.lead_id)) lines.push({ label: "Lead", value: "The lead this call is about" })
       return {
         headline: "Book an appointment",
         lines,
-        binding: "Availability is checked again when you approve. A conflict stops it.",
+        binding:
+          "Availability is checked again when you approve. A conflict stops it." +
+          (str(s.lead_action_id) ? " Approve the lead first. The booking is added to that lead, or nothing is booked."
+            : str(s.lead_id) ? " The booking is added to that lead, or nothing is booked." : ""),
       }
     }
     case "send_sms":
@@ -289,16 +319,16 @@ export const PREREQUISITES: Record<ProposalKind, readonly ProposalKind[]> = {
   customer: ["vehicle"],
   service_request: ["vehicle", "customer"],
   timing: ["vehicle", "customer"],
-  quote_draft: ["vehicle", "customer"],
-  appointment_draft: ["vehicle", "customer"],
+  quote_draft: ["vehicle", "customer", "lead"],
+  appointment_draft: ["vehicle", "customer", "lead"],
   message_draft: ["vehicle", "customer", "quote_draft", "appointment_draft"],
   lead: [], followup_task: [], memory_candidate: [],
 }
 
 /** Deterministic approval order: prerequisites first, then creation time, then id. */
 const ORDER: Record<ProposalKind, number> = {
-  vehicle: 0, customer: 1, service_request: 2, timing: 2, quote_draft: 3, appointment_draft: 3, message_draft: 4,
-  lead: 9, followup_task: 9, memory_candidate: 9,
+  vehicle: 0, customer: 1, lead: 2, service_request: 2, timing: 2, quote_draft: 3, appointment_draft: 3, message_draft: 4,
+  followup_task: 9, memory_candidate: 9,
 }
 
 export const isExecutable = (p: ReviewProposal): boolean => p.route === "pending_action" && p.action_id !== null

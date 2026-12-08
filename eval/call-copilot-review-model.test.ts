@@ -20,6 +20,7 @@ describe("plain-language copy covers every code the database or planner can show
     for (const m of code.matchAll(/review\(b,\s*"([a-z_]+)"/g)) reasons.add(m[1]!)
     for (const m of code.matchAll(/reason:\s*"([a-z_]+)"/g)) reasons.add(m[1]!)
     for (const m of src("supabase/migrations/20261120140000_call_copilot_proposals.sql").matchAll(/v_reason := '([a-z_]+)'/g)) reasons.add(m[1]!)
+    for (const m of src("supabase/migrations/20261207120000_call_copilot_lead_continuity.sql").matchAll(/v_reason := '([a-z_]+)'/g)) reasons.add(m[1]!)
     // refusals are dropped and never shown; these are the codes a reviewer can see
     for (const never of ["invalid_citation", "suspected_instruction", "sensitive_content"]) reasons.delete(never)
     expect(reasons.size).toBeGreaterThan(15)

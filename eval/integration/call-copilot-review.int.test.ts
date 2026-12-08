@@ -341,12 +341,15 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("Call Copilot review (PR F), real Pos
     it("review-only kinds carry no action, a reason, and customer memory says so", async () => {
       const { w } = await staged()
       const d = await detailOf(w.owner, w)
-      for (const kind of ["memory_candidate", "lead", "followup_task"]) {
+      for (const kind of ["memory_candidate", "followup_task"]) {
         const p = kindOf(d, kind)
         expect(p).toMatchObject({ route: "review_only", action_id: null, status: null, executed: null, staged: null })
         expect(p.review_reason).toBeTruthy()
       }
       expect(kindOf(d, "memory_candidate").review_reason).toBe("customer_memory_review_only")
+      // a heard lead for a resolved customer (no lead named) is an approvable create_lead, and the quote waits for it
+      expect(kindOf(d, "lead")).toMatchObject({ route: "pending_action", action_type: "create_lead", status: "pending", freshness: null })
+      expect(kindOf(d, "quote_draft").staged).toMatchObject({ lead_action_id: kindOf(d, "lead").action_id })
     })
 
     it("complete evidence, runs and capture state are reported truthfully; partial evidence says why", async () => {
@@ -475,12 +478,21 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("Call Copilot review (PR F), real Pos
       const { w, cust } = await staged({ customer: { email: "jordan.rivera@example.test" } })
       const d = await detailOf(w.owner, w)
       expect(d.proposals.some((p) => p.kind === "customer")).toBe(false)
-      const picks = ["appointment_draft", "quote_draft", "service_request", "vehicle"].map((k) => kindOf(d, k))
+      const picks = ["appointment_draft", "quote_draft", "lead", "service_request", "vehicle"].map((k) => kindOf(d, k))
       const order: string[] = []
       const deps = realDeps(w, async (id) => { order.push(d.proposals.find((p) => p.action_id === id)!.kind) })
       const r = await approveSelected(deps, picks.map(item))
       expect(r.ok, JSON.stringify(r.steps)).toBe(true)
-      expect(order).toEqual(["vehicle", "service_request", "quote_draft", "appointment_draft"])
+      expect(order).toEqual(["vehicle", "service_request", "lead", "quote_draft", "appointment_draft"])
+      // the draft is linked both ways to the lead the same call proposed
+      const lead = (await db.from("leads").select("id,quote_id,customer_id").eq("shop_id", w.shop.shopId)).data!
+      const draft = (await db.from("quotes").select("id,lead_id").eq("shop_id", w.shop.shopId)).data!
+      expect(lead).toHaveLength(1)
+      expect(draft).toEqual([{ id: lead[0].quote_id, lead_id: lead[0].id }])
+      expect(lead[0].customer_id).toBe(cust.id)
+      // ... and the booking is on that same lead: no second, fallback lead was created for it
+      expect((await db.from("appointments").select("lead_id,customer_id").eq("shop_id", w.shop.shopId)).data).toEqual([{ lead_id: lead[0].id, customer_id: cust.id }])
+      expect(kindOf(d, "appointment_draft").staged).toMatchObject({ lead_action_id: kindOf(d, "lead").action_id })
       expect((await db.from("vehicles").select("make,year").eq("customer_id", cust.id)).data).toEqual([{ make: "Tesla", year: 2021 }])
       const callNotes = async () => (await db.from("interactions").select("*", { count: "exact", head: true }).eq("shop_id", w.shop.shopId).eq("metadata->reported_metadata->>origin", "call_copilot")).count
       const effects = async () => ({ notes: await callNotes(), interactions: await count("interactions", w.shop.shopId), quotes: await count("quotes", w.shop.shopId), appointments: await count("appointments", w.shop.shopId) })
@@ -488,7 +500,7 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("Call Copilot review (PR F), real Pos
       expect(once).toMatchObject({ notes: 1, quotes: 1, appointments: 1 })
       // the review now shows the authoritative result
       const after = await detailOf(w.owner, w)
-      for (const k of ["vehicle", "service_request", "quote_draft", "appointment_draft"]) expect(kindOf(after, k)).toMatchObject({ status: "approved", executed: true })
+      for (const k of ["vehicle", "service_request", "lead", "quote_draft", "appointment_draft"]) expect(kindOf(after, k)).toMatchObject({ status: "approved", executed: true })
       // replays: a stale tab (old tokens) and the executor itself both do nothing new
       const again = await approveSelected(deps, picks.map(item))
       expect(again.ok).toBe(false)
@@ -499,12 +511,12 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("Call Copilot review (PR F), real Pos
     it("vehicle runs before the customer change, which runs before everything that depends on it; a booking that bound the e-mail the customer change fills is shown stale, never run", async () => {
       const { w, cust } = await staged() // the customer has no e-mail: the call fills it
       const d = await detailOf(w.owner, w)
-      const picks = ["quote_draft", "service_request", "customer", "vehicle"].map((k) => kindOf(d, k))
+      const picks = ["quote_draft", "service_request", "lead", "customer", "vehicle"].map((k) => kindOf(d, k))
       const order: string[] = []
       const deps = realDeps(w, async (id) => { order.push(d.proposals.find((p) => p.action_id === id)!.kind) })
       const r = await approveSelected(deps, picks.map(item))
       expect(r.ok, JSON.stringify(r.steps)).toBe(true)
-      expect(order).toEqual(["vehicle", "customer", "service_request", "quote_draft"])
+      expect(order).toEqual(["vehicle", "customer", "service_request", "lead", "quote_draft"])
       expect((await db.from("customers").select("email").eq("id", cust.id).single()).data!.email).toBe("jordan.rivera@example.test")
       // the appointment proposal bound the (then empty) e-mail; the customer approval changed it, so the review says so and offers no approve
       const after = await detailOf(w.owner, w)
@@ -520,7 +532,7 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("Call Copilot review (PR F), real Pos
       const d = await detailOf(w.owner, w)
       const r = await approveSelected(realDeps(w), [item(kindOf(d, "quote_draft")), item(kindOf(d, "customer"))])
       expect(r.ok).toBe(false)
-      expect(r.message).toMatch(/Approve vehicle first/i)
+      expect(r.message).toMatch(/Approve vehicle and lead first/i)
       expect(await count("quotes", w.shop.shopId)).toBe(0)
       expect((await detailOf(w.owner, w)).proposals.filter((p) => p.status === "approved")).toEqual([])
     })
@@ -528,14 +540,14 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("Call Copilot review (PR F), real Pos
     it("stops at the first denial from the database and attempts nothing after it", async () => {
       const { w, cust } = await staged()
       const d = await detailOf(w.owner, w)
-      const picks = ["vehicle", "customer", "quote_draft"].map((k) => kindOf(d, k))
+      const picks = ["vehicle", "customer", "lead", "quote_draft"].map((k) => kindOf(d, k))
       let n = 0
       // the customer's identity changes between the owner's last look and the second approval
       const deps = realDeps(w, async () => { if (++n === 2) await db.from("customers").update({ phone: "+1 555 014 2999" }).eq("id", cust.id) })
       const r = await approveSelected(deps, picks.map(item))
       expect(r.ok).toBe(false)
       expect(r.steps.map((s) => s.result)).toEqual(["approved", "denied"])
-      expect(r.notAttempted).toEqual([kindOf(d, "quote_draft").id])
+      expect(r.notAttempted).toEqual([kindOf(d, "lead").id, kindOf(d, "quote_draft").id])
       expect(await count("quotes", w.shop.shopId)).toBe(0)
       const after = await detailOf(w.owner, w)
       expect(kindOf(after, "vehicle")).toMatchObject({ status: "approved", executed: true })

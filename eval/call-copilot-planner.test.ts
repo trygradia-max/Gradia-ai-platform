@@ -328,12 +328,14 @@ describe("planner: notes, quote, appointment, message", () => {
 })
 
 describe("planner: review-only kinds", () => {
-  it("lead and follow-up have no guarded executor", () => {
-    for (const kind of ["lead", "followup_task"]) {
-      const p = only(planProposals(one(kind), ctx({ crm: { known: CUST() } })))
-      expect(p).toMatchObject({ route: "review_only", review_reason: "no_guarded_executor" })
-      expect(p.payload).toBeUndefined()
-    }
+  it("follow-up has no guarded executor, and neither does a change to a lead that already exists", () => {
+    const f1 = only(planProposals(one("followup_task"), ctx({ crm: { known: CUST() } })))
+    expect(f1).toMatchObject({ route: "review_only", review_reason: "no_guarded_executor" })
+    expect(f1.payload).toBeUndefined()
+    const lead = { id: "55555555-5555-4555-8555-555555555555", customerId: CUST().id, quoteId: null, updatedAt: "2026-11-03T10:00:00+00:00" }
+    const l1 = only(planProposals(one("lead"), ctx({ crm: { known: CUST(), knownLead: lead } })))
+    expect(l1).toMatchObject({ route: "review_only", review_reason: "no_guarded_executor" })
+    expect(l1.payload).toBeUndefined()
   })
   it("memory is customer-scoped, review-only for good and reviewable only for a resolved customer", () => {
     expect(only(planProposals(one("memory_candidate"), ctx({ crm: { known: CUST() } })))).toMatchObject({ route: "review_only", review_reason: "customer_memory_review_only", customer_id: CUST().id })
@@ -377,7 +379,7 @@ describe("planner: structural invariants", () => {
     const json = JSON.stringify(r.planned)
     expect(json).not.toMatch(/shop_id|shopId|requested_by|actor|policy|command_id|autonom|price_cents|"price"/i)
     for (const p of r.planned.filter((x) => x.route === "pending_action")) {
-      expect(["resolve_customer", "update_customer", "record_interaction", "create_quote", "book_appointment", "send_sms"]).toContain(p.action_type)
+      expect(["resolve_customer", "update_customer", "record_interaction", "create_quote", "book_appointment", "send_sms", "create_lead"]).toContain(p.action_type)
       expect(p.payload).toBeDefined()
     }
     for (const p of r.planned.filter((x) => x.route === "review_only")) {

@@ -3449,3 +3449,49 @@ shop-timezone change. Kept the production expiry behavior unchanged and moved on
 pinned planner/appointment fixture to Friday December 4, 2099; the shared unit fixture and product code are untouched.
 TypeScript and touched-file ESLint pass. A local real-Postgres rerun could not start because Docker Desktop did not
 answer the CLI; GitHub's clean integration job is the authority. No deploy, provider call, shared database or live data.
+
+[AI: claude-code] [DATE: 2026-12-07] [AREA: platform] [STATUS: partial — real-Postgres evidence not run]
+Call Copilot quote -> lead continuity (`claude/call-copilot-lead-continuity`, base `790e1aa`, one local commit; not pushed, no PR, no deploy).
+Gap: a Call Copilot `create_quote` never named a lead (every call draft was unlinked `no_reference`). A heard lead could not be staged
+at all (always review-only). PR #171's generic `lead_action_id` path makes an unlinked draft rather than failing closed.
+Fix:
+- Migration `20261207120000_call_copilot_lead_continuity.sql` lets the recorder stage a plain `create_lead` (own customer's name and
+  phone, bound, status `new`). A quote may name `lead_id`, which trusted server code passes as `knownLeadId`. The recorder checks it is
+  this customer's unquoted lead in the shop.
+- Or a quote declares `depends_on` = an earlier staged `create_lead` from the SAME extraction. The database substitutes that proposal's
+  own action id as `lead_action_id` and records `depends_on_proposal_id`. A caller-supplied `lead_action_id` is refused.
+- `call_copilot_lead_dependency` (no grants) runs in the claim recheck, pre-effect recheck and review freshness. A pending, dismissed,
+  unconfirmed, gone, moved or already-quoted lead refuses the quote with zero effect.
+- The executor refuses an unlinked fallback for a Call Copilot quote that names a lead. `executeCreateLead` gained the pre-effect recheck.
+- Review order puts lead before quote. No name, phone or latest-lead search exists anywhere. No autonomy or approval floor changed.
+Verified (Node 24.15.0): unit 234 files / 3,762 passed / 4 skipped; new unit file 22 tests (14 fail on base src = gap proof).
+`tsc` clean; touched-file ESLint 0 problems; `next build --webpack` exit 0.
+NOT verified: Docker Desktop never answered (no VM process; Mac disk 1–2.5 GB free), so the new real-Postgres suite
+`eval/integration/call-copilot-lead-continuity.int.test.ts`, the adapted proposals/review integration cases, and the migration from zero
+and as an upgrade have NOT run. The SQL is unexecuted. Docker was not restarted. Resume: `docs/handoffs/CALL_COPILOT_LEAD_CONTINUITY_RESUME.md`.
+Docs: `docs/architecture/CALL_COPILOT_PROPOSALS.md` "Lead continuity" plus limitation 13.
+
+[AI: claude-code] [DATE: 2026-12-07] [AREA: platform] [STATUS: partial — CI is the database authority]
+Call Copilot lead continuity, CI follow-up (same branch). Two findings came from CI's real-Postgres run.
+(1) Real defect: approving lead + quote + appointment from one call made TWO leads. The appointment payload named no lead,
+so `executeBookAppointment` created its own.
+Fix:
+- The appointment proposal now names the same lead as the quote: a known `lead_id`, or `depends_on` the same staged
+  `create_lead`. The recorder substitutes `lead_action_id` and refuses a caller-supplied one.
+- Migration `20261207120000` was edited in place (not yet merged anywhere). `depends_on_proposal_id` is allowed for
+  `appointment_draft`. `call_copilot_lead_dependency` covers `book_appointment`; only a quote is refused for an
+  already-quoted lead.
+- `BookingProposal.lead_action_id` is resolved in `resolveQuoteLeadRefs` only via that exact approved create_lead
+  action's `result_id` in the shop.
+- A booking that names a create_lead action, or a Call Copilot booking naming any lead, never creates a fallback lead.
+  It records `lead_reference_unresolved` instead.
+- Review: lead is now a prerequisite of appointment_draft.
+- An appointment with no lead reference is unchanged.
+(2) Bad test expectation: two unreadable `knownLeadId`s correctly deduplicate to one `lead_unverified` proposal. The test
+now asserts both recorded, the dedupe, and the two distinct outcomes.
+Added: 9 unit tests (31 in the file) and 8 real-Postgres tests (the lead -> quote -> appointment chain in both orders;
+pending/dismissed/unconfirmed/moved refusal; concurrency; known lead; recorder refusal; no-lead compatibility). Also
+strengthened assertions in the proposals and review suites.
+Verified locally: unit 234 files / 3,771 passed / 4 skipped; tsc clean; touched-file ESLint 0 problems. NOT run locally:
+any real-Postgres test or the migration (Docker still unavailable). No build rerun: the only runtime change is in
+`src/lib`, already typechecked.
