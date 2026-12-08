@@ -29,6 +29,7 @@ describe("signed-in acceptance: presentation locks", () => {
   })
 
   it("billing: the page has a level-1 heading", () => {
-    expect(read("src/app/billing/page.tsx")).toMatch(/<CardTitle role="heading" aria-level=\{1\}/)
+    // SectionHeader level={1} renders the page's single <h1> (rendered proof: eval/billing-page.test.tsx).
+    expect(read("src/app/billing/page.tsx")).toMatch(/<SectionHeader level=\{1\}/)
   })
 })

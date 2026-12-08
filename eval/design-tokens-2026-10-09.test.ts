@@ -93,7 +93,9 @@ describe("2026-10-09 token and first-slice locks", () => {
     expect(settings).not.toContain("text-muted-foreground/70")
     expect(control).toContain("SkipLink")
     expect(control).toContain("StatusPill")
-    expect(billing).toContain("Your pilot terms are set with your Gradia contact")
+    // Copy lives in strings.ts; the page reads commercial state from the server action.
+    expect(billing).toContain("getCommercialBillingState")
+    expect(billing).toContain("STRINGS.pages.billing")
     expect(billing).not.toContain("From $20/month")
     expect(billing).not.toContain("+$29")
     expect(receptionist).toContain("SectionHeader")

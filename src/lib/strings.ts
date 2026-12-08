@@ -1050,6 +1050,199 @@ export const STRINGS = {
       subtitle:
         "Answering, follow-ups, reminders — each one shows its status and stages everything for your approval.",
     },
+    /* Owner commercial billing (/billing). Only the server's billing record decides
+       what this says; a failed or unrecognised read is written out, never shown as
+       active or as a zero amount. No vendor names or raw codes reach the owner. */
+    billing: {
+      eyebrow: "Billing",
+      title: "Plan and billing",
+      subtitle:
+        "Your Founder Pilot subscription, its approved terms, and this month's product usage. Only payment records confirmed to Gradia change the status here.",
+      backToDashboard: "Back to dashboard",
+      testModeLabel: "Test mode",
+      testModeBody: "Billing runs in the payment provider's test mode. No real card is charged.",
+      statusHeading: "Subscription",
+      nextStepLabel: "Next step",
+      actions: {
+        checkout: "Subscribe through secure checkout",
+        continueCheckout: "Continue to checkout",
+        retryCheckout: "Try checkout again",
+        portal: "Manage card and invoices",
+        checkAgain: "Check again",
+        opening: "Opening…",
+        checking: "Checking…",
+      },
+      states: {
+        active: {
+          label: "Active",
+          title: "Founder Pilot is active",
+          body: "The payment provider confirmed this subscription to Gradia. Agents can be turned on within the plan's limits.",
+          next: "Update the card or download invoices in the billing portal.",
+        },
+        not_started: {
+          label: "Not started",
+          title: "No subscription yet",
+          body: "Building and testing agents doesn't need a card. Billing starts when you turn on your first agent.",
+          next: "Subscribe now through secure checkout, or wait until you turn on your first agent.",
+        },
+        checkout_open: {
+          label: "Checkout open",
+          title: "Checkout is waiting for you",
+          body: "A secure checkout for Founder Pilot is open. Nothing is charged until you finish it there.",
+          next: "Continue to checkout to finish subscribing.",
+        },
+        checkout_starting: {
+          label: "Setting up",
+          title: "Checkout is being set up",
+          body: "Gradia is preparing your checkout. This usually takes a few seconds.",
+          next: "Check again in a moment. Don't start a second checkout.",
+        },
+        awaiting_confirmation: {
+          label: "Confirming",
+          title: "Waiting for payment confirmation",
+          body: "Checkout was finished. Gradia counts the subscription as active only after the payment provider confirms it, which can take a minute.",
+          next: "Check again shortly.",
+        },
+        checkout_conflict: {
+          label: "In progress",
+          title: "A checkout request is already running",
+          body: "Another checkout request for this workspace is being handled, so this one didn't start a new checkout.",
+          next: "Check again in a moment.",
+        },
+        provider_unavailable: {
+          label: "Couldn't connect",
+          title: "The payment provider didn't respond",
+          body: "Gradia couldn't reach the payment provider just now. Nothing was charged.",
+          next: "Try checkout again in a minute.",
+        },
+        price_unverified: {
+          label: "Paused",
+          title: "Checkout is paused",
+          body: "The plan's price at the payment provider didn't match the approved Founder Pilot terms, so Gradia didn't open checkout.",
+          next: "Nothing to do on your side. Your Gradia contact will tell you when checkout reopens.",
+        },
+        past_due: {
+          label: "Past due",
+          title: "The last payment didn't go through",
+          body: "The payment provider reports this subscription past due. New agents can't be turned on until it's paid.",
+          next: "Update your card in the billing portal.",
+        },
+        canceled: {
+          label: "Ended",
+          title: "Subscription ended",
+          body: "The payment provider reports this subscription canceled. New agents can't be turned on.",
+          next: "See past invoices in the billing portal. To restart, contact your Gradia contact.",
+        },
+        incomplete: {
+          label: "Incomplete",
+          title: "The first payment isn't finished",
+          body: "The payment provider reports this subscription's first payment as incomplete, so it isn't active.",
+          next: "Finish or update payment in the billing portal.",
+        },
+        unconfigured: {
+          label: "Not switched on",
+          title: "Billing isn't switched on yet",
+          body: "Checkout hasn't been switched on for this workspace's Gradia deployment, so there is nothing to pay here.",
+          next: "Nothing to do now. Your Gradia contact will tell you when billing opens.",
+        },
+        misconfigured: {
+          label: "Switched off",
+          title: "Billing is switched off for safety",
+          body: "Billing setup failed a safety check, so Gradia won't open checkout or the billing portal.",
+          next: "Nothing to do on your side. Gradia has to fix the setup first.",
+        },
+        owner_required: {
+          label: "Owner only",
+          title: "Only the workspace owner manages billing",
+          body: "Your role can't view or change this workspace's subscription.",
+          next: "Ask the workspace owner.",
+        },
+        unavailable: {
+          label: "Unavailable",
+          title: "Billing couldn't be read",
+          body: "Gradia couldn't read this workspace's billing record, so it isn't showing a status. That is not the same as having no subscription.",
+          next: "Check again. If it keeps happening, contact your Gradia contact.",
+        },
+        reconciliation: {
+          label: "On hold",
+          title: "Billing is on hold for review",
+          body: "The payment records don't line up cleanly, so Gradia is holding billing instead of guessing. Checkout won't open and new agents can't be turned on until it's resolved.",
+          next: "Don't start another payment. Your Gradia contact will review it with you.",
+        },
+        unknown: {
+          label: "Unknown",
+          title: "Billing status is unknown",
+          body: "Gradia got a billing answer it doesn't recognise, so it treats the subscription as not active.",
+          next: "Check again. If it doesn't clear, contact your Gradia contact.",
+        },
+      },
+      checkout: {
+        invalidLink: "The checkout link couldn't be verified, so it wasn't opened.",
+        requestFailed:
+          "The request didn't finish, so Gradia can't tell whether a checkout was created. Check again before trying again.",
+      },
+      portal: {
+        owner_required: "Only the workspace owner can open the billing portal.",
+        no_platform_customer: "There's no billing account to manage yet. Subscribe first.",
+        portal_unavailable: "The billing portal didn't open. Nothing was changed. Try again in a minute.",
+        switched_off: "The billing portal is switched off for this workspace's Gradia deployment.",
+        fallback: "The billing portal couldn't be opened. Nothing was changed.",
+        invalidLink: "The billing portal link couldn't be verified, so it wasn't opened.",
+        requestFailed: "The request didn't finish and nothing was opened. Check again before retrying.",
+      },
+      returnNotices: {
+        success:
+          "You're back from checkout. The status below changes only when the payment provider confirms payment to Gradia.",
+        canceled: "You left checkout without finishing it.",
+        portal:
+          "You're back from the billing portal. Changes show here after the payment provider confirms them.",
+      },
+      terms: {
+        heading: "Founder Pilot terms",
+        subhead: "The approved plan this workspace subscribes to.",
+        catalog: (version: string) => `Catalog ${version}`,
+        monthlyPrice: "Monthly price",
+        perInterval: (amount: string, interval: string) => `${amount} per ${interval}`,
+        seats: "Operator seats included",
+        extraSeat: "Each extra operator seat",
+        extraSeatValue: (amount: string, interval: string, proration: string) =>
+          `${amount} per ${interval}${proration === "daily" ? ", prorated daily" : ""}`,
+        seatRule: (counted: string, excluded: string) =>
+          `Counted: ${counted}. Not counted: ${excluded}.`,
+        roles: {
+          owner: "owners",
+          manager: "managers",
+          staff: "staff",
+          read_only: "read-only members",
+          pending_invitation: "pending invitations",
+          inactive: "inactive members",
+          revoked: "removed members",
+        } as Record<string, string>,
+        agents: "Active agents included",
+        includedHeading: "Included each month",
+        includedItem: (quantity: number, unit: string) => `${quantity.toLocaleString("en-US")} ${unit}s`,
+        noRollover: "Included amounts reset each month and don't roll over.",
+        ratesHeading: "Usage beyond what's included",
+        fixedRate: (amount: string, unit: string) => `${amount} per ${unit}`,
+        markupRate: (minimum: string, multiplier: string, unit: string) =>
+          `${minimum} per ${unit}, or ${multiplier}× provider cost if higher`,
+        highestValueOnly: "When one job could count as more than one outcome, only the highest-value one is charged.",
+        cap: "Monthly usage cap",
+        capValue: (defaultCap: string, maximumCap: string) =>
+          `${defaultCap} by default, approved up to ${maximumCap}`,
+        start: "When billing starts",
+        startValue: (days: number) =>
+          `${days}-day build and test period. Billing and a card start when you turn on your first agent.`,
+        unverified:
+          "These terms couldn't be checked against the approved price, so no price is shown. Your Gradia contact can confirm them.",
+      },
+      usage: {
+        heading: "Product usage this month",
+        subhead:
+          "What Gradia has used against this workspace's in-product limits. It is a running count, not a bill, and nothing here is charged by itself.",
+        unavailable: "Product usage isn't available for this workspace right now.",
+      },
+    },
   },
 
   /** Error pattern: what happened + what we did + what you can do.

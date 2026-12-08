@@ -139,7 +139,9 @@ describe("what pressing it does", () => {
     const status = await screen.findByRole("status")
     expect(status.textContent).toContain(s.prepared(3))
     expect(status.textContent).toContain(s.reused)
-    expect((button(/^prepare proposals$/i) as HTMLButtonElement).disabled).toBe(false)
+    await waitFor(() =>
+      expect((button(/^prepare proposals$/i) as HTMLButtonElement | null)?.disabled).toBe(false)
+    )
   })
 
   it("a failure is an alert with the server's words, and nothing is retried on its own", async () => {

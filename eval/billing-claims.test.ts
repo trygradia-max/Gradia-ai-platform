@@ -7,6 +7,9 @@ const customerPricingSurfaces = [
   "src/app/billing/page.tsx",
   "src/components/gradia/billing-subscribe.tsx",
   "src/components/gradia/usage-meters.tsx",
+  "src/components/gradia/commercial-billing-panel.tsx",
+  "src/components/gradia/founder-pilot-terms.tsx",
+  "src/lib/commercial-billing-view.ts",
 ]
 
 describe("customer-facing billing claims", () => {
@@ -14,6 +17,13 @@ describe("customer-facing billing claims", () => {
     for (const file of customerPricingSurfaces) {
       const source = readFileSync(resolve(process.cwd(), file), "utf8")
       expect(source, file).not.toMatch(/\$(?:10|20|29|49)(?!\d)/)
+    }
+  })
+
+  it("owner billing surfaces type no price; amounts come from the approved catalog", () => {
+    for (const file of customerPricingSurfaces) {
+      const source = readFileSync(resolve(process.cwd(), file), "utf8")
+      expect(source, file).not.toMatch(/\$\d/)
     }
   })
 
