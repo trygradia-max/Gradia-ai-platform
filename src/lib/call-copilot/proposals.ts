@@ -3,8 +3,10 @@ import { z } from "zod"
 
 import { requireCaptureGrant, CaptureDeniedError } from "./capture-gate"
 import { crmContextDigest, loadCrmSnapshot } from "./crm-resolution"
-import { EXTRACTION_SCHEMA_VERSION, type ExtractorOutput } from "./extraction-schema"
-import { buildExtractorInput, runExtractor, type CallExtractor } from "./extractor"
+import { EXTRACTION_SCHEMA_VERSION, extractorOutputSchema, type ExtractorOutput } from "./extraction-schema"
+import {
+  buildExtractorInput, extractorDeadlineMs, isValidExtractorIdentity, runExtractor, type BoundedExtraction, type CallExtractor,
+} from "./extractor"
 import { planProposals, type PlanResult, type PlannedProposal } from "./planner"
 import { readEvidenceTranscript, type Coverage } from "./transcript"
 
@@ -28,6 +30,13 @@ import { readEvidenceTranscript, type Coverage } from "./transcript"
  * Failure is visible, not silent: every outcome is a typed result, and a failed or unknown-outcome
  * extraction is recorded on a run so a lead is never silently lost. An `unknown_outcome` run is
  * terminal for its identity and is never replayed automatically.
+ *
+ * Output cache (completion orchestration). Before the seam is called, `call_copilot_claim_extraction` is asked for the
+ * output identity (shop, call, evidence digest, extractor id + version, schema version). A completed outcome is returned
+ * as the verified cached output and the seam is NOT called again; an unknown outcome or an expired lease is terminal; an
+ * attempt in flight is reported, not joined; otherwise exactly one bounded attempt is claimed, the seam is called once and
+ * its outcome is recorded by `call_copilot_finish_extraction` (first outcome wins) before anything is planned. Planning and
+ * the run identity are unchanged, so every member, CRM state and definition still gets its own run and proposals.
  */
 
 export type ProposeInput = {
@@ -55,6 +64,8 @@ export type ProposeOutcome =
       status: "recorded" | "replayed"
       runId: string
       coverage: Coverage
+      /** True when the stored output for this evidence and extractor was reused: the seam was not called. */
+      reused: boolean
       proposalIds: string[]
       counts: { executable: number; reviewOnly: number; refused: number; skipped: number; deduplicated: number }
     }
@@ -63,6 +74,12 @@ export type ProposeOutcome =
   | { status: "unauthorized" }
   | { status: "extraction_failed"; kind: "failed_before_effect" | "unknown_outcome"; code: string; runId: string | null; coverage: Coverage }
   | { status: "too_large" }
+  /** Another attempt for the same evidence and extractor is in flight. Nothing was called; ask again shortly. */
+  | { status: "in_progress" }
+  /** Three attempts for this evidence and extractor ended with a known failure. Nothing is tried again automatically. */
+  | { status: "attempts_exhausted" }
+  /** The stored output for this evidence and extractor failed its integrity check. Nothing was called or recorded. */
+  | { status: "cache_invalid" }
 
 const ids = z.object({
   shopId: z.string().uuid(), actorId: z.string().uuid(), callId: z.string().uuid(), evidenceRevisionId: z.string().uuid(),
@@ -134,14 +151,85 @@ async function record(
     p_proposals: planned,
   })
   if (error) {
-    if (error.code === "CC403") return { ok: false, outcome: { status: "denied", reason: error.details?.trim() || "capture_not_permitted" } }
-    if (error.code === "PT409") return { ok: false, outcome: { status: "stale", reason: error.details?.trim() || "evidence_changed" } }
-    if (error.code === "42501") return { ok: false, outcome: { status: "unauthorized" } }
+    const r = refusal(error)
+    if (r) return { ok: false, outcome: r }
     throw new ProposalError(`Extraction was not recorded (${error.code ?? "unknown"}).`)
   }
-  const parsed = recorded.safeParse(typeof data === "string" ? JSON.parse(data) : data)
+  const parsed = recorded.safeParse(json(data))
   if (!parsed.success) throw new ProposalError("Extraction result could not be read.")
   return { ok: true, value: parsed.data }
+}
+
+/** Extra lease beyond the extractor's own deadline, for the finish and record round trips. Bounded by the database. */
+const LEASE_MARGIN_SECONDS = 60
+
+const uuid = z.string().uuid()
+const failureCode = z.string().regex(/^[a-z][a-z0-9_]{2,63}$/)
+const claimed = z.discriminatedUnion("outcome", [
+  z.object({ outcome: z.literal("cached"), attempt_id: uuid, output: z.unknown() }),
+  z.object({ outcome: z.literal("unknown"), attempt_id: uuid, failure_code: failureCode.nullable().optional() }),
+  z.object({ outcome: z.literal("in_progress"), attempt_id: uuid }).passthrough(),
+  z.object({ outcome: z.literal("exhausted") }).passthrough(),
+  z.object({ outcome: z.literal("cache_invalid") }).passthrough(),
+  z.object({ outcome: z.literal("claimed"), attempt_id: uuid }).passthrough(),
+])
+const finished = z.discriminatedUnion("outcome", [
+  z.object({ outcome: z.literal("cache_invalid") }).passthrough(),
+  z.object({
+    outcome: z.enum(["recorded", "already_recorded"]), attempt_id: uuid,
+    status: z.enum(["completed", "failed_before_effect", "unknown_outcome"]), failure_code: failureCode.nullable(), output: z.unknown(),
+  }),
+])
+type Refusal = Extract<ProposeOutcome, { status: "denied" | "stale" | "unauthorized" }>
+
+/** Database refusals shared by the claim and the recorder: consent (CC403), stale evidence (PT409), membership (42501). */
+function refusal(error: { code?: string; details?: string | null }): Refusal | null {
+  if (error.code === "CC403") return { status: "denied", reason: error.details?.trim() || "capture_not_permitted" }
+  if (error.code === "PT409") return { status: "stale", reason: error.details?.trim() || "evidence_changed" }
+  if (error.code === "42501") return { status: "unauthorized" }
+  return null
+}
+
+/** A reply that is not JSON is unreadable (undefined), so it fails the reply schema as a ProposalError, never a raw throw. */
+const json = (data: unknown): unknown => {
+  if (typeof data !== "string") return data
+  try {
+    return JSON.parse(data)
+  } catch {
+    return undefined
+  }
+}
+
+async function claimExtraction(
+  db: SupabaseClient, input: ProposeInput, extractor: CallExtractor, leaseSeconds: number,
+): Promise<{ ok: true; value: z.infer<typeof claimed> } | { ok: false; outcome: Refusal }> {
+  const { data, error } = await db.rpc("call_copilot_claim_extraction", {
+    p_shop: input.shopId, p_actor: input.actorId, p_call: input.callId, p_revision: input.evidenceRevisionId,
+    p_extractor_id: extractor.id, p_extractor_version: extractor.version, p_schema_version: EXTRACTION_SCHEMA_VERSION,
+    p_lease_seconds: leaseSeconds,
+  })
+  if (error) {
+    const r = refusal(error)
+    if (r) return { ok: false, outcome: r }
+    throw new ProposalError(`Extraction could not be claimed (${error.code ?? "unknown"}).`)
+  }
+  const parsed = claimed.safeParse(json(data))
+  if (!parsed.success) throw new ProposalError("Extraction claim could not be read.")
+  return { ok: true, value: parsed.data }
+}
+
+/** Records the attempt's outcome. A failure to record is a failure to prepare: nothing is planned from an unrecorded output. */
+async function finishExtraction(db: SupabaseClient, input: ProposeInput, attemptId: string, result: BoundedExtraction) {
+  const { data, error } = await db.rpc("call_copilot_finish_extraction", {
+    p_shop: input.shopId, p_actor: input.actorId, p_attempt: attemptId,
+    p_status: result.ok ? "completed" : result.kind,
+    p_failure_code: result.ok ? null : result.code,
+    p_output: result.ok ? result.output : null,
+  })
+  if (error) throw new ProposalError(`Extraction outcome was not recorded (${error.code ?? "unknown"}).`)
+  const parsed = finished.safeParse(json(data))
+  if (!parsed.success) throw new ProposalError("Extraction outcome could not be read.")
+  return parsed.data
 }
 
 export async function proposeFromCall(
@@ -174,6 +262,10 @@ export async function proposeFromCall(
   // 2b. An earlier unknown-outcome run for this evidence and extractor identity is terminal: the seam may have
   //     processed the transcript, so it is NEVER called again automatically. Surfaced for a human instead.
   const extractor = deps.extractor
+  // An identity the database would refuse is never asked about, claimed or sent (nothing can be recorded for it).
+  if (!isValidExtractorIdentity(extractor)) {
+    return { status: "extraction_failed", kind: "failed_before_effect", code: "invalid_extractor_identity", runId: null, coverage }
+  }
   const prior = await db.rpc("call_copilot_find_unknown_run", {
     p_shop: input.shopId, p_actor: input.actorId, p_call: input.callId, p_revision: input.evidenceRevisionId,
     p_extractor_id: extractor.id, p_extractor_version: extractor.version, p_schema_version: EXTRACTION_SCHEMA_VERSION,
@@ -183,21 +275,50 @@ export async function proposeFromCall(
     return { status: "extraction_failed", kind: "unknown_outcome", code: "previous_outcome_unknown", runId: prior.data, coverage }
   }
 
-  // 3. Bounded extractor seam. Its output is untrusted and re-validated against a strict closed schema.
-  const result = await runExtractor(extractor, buildExtractorInput(transcript))
-  const emptyDigest = crmContextDigest({ byPhone: {}, byEmail: {}, byName: {}, known: null, vehiclesByCustomer: {} })
-  if (!result.ok) {
+  // 3. Claim the output identity. A verified completed outcome is the output (the seam is not called again); an unknown
+  //    outcome or an expired lease is terminal; an attempt in flight is reported; otherwise ONE bounded attempt is claimed.
+  const failed = async (kind: "failed_before_effect" | "unknown_outcome", code: string): Promise<ProposeOutcome> => {
     // Recorded so the failure is visible. Nothing is staged and nothing is retried automatically.
+    const emptyDigest = crmContextDigest({ byPhone: {}, byEmail: {}, byName: {}, known: null, vehiclesByCustomer: {} })
     const rec = await record(db, input, {
-      status: result.kind, failureCode: result.code, refusedCount: 0,
+      status: kind, failureCode: code, refusedCount: 0,
       extractor: { id: extractor.id, version: extractor.version }, crmDigest: emptyDigest,
     }, [])
-    return {
-      status: "extraction_failed", kind: result.kind, code: result.code,
-      runId: rec.ok ? rec.value.run_id : null, coverage,
+    return { status: "extraction_failed", kind, code, runId: rec.ok ? rec.value.run_id : null, coverage }
+  }
+  const deadlineMs = extractorDeadlineMs(extractor)
+  const claim = await claimExtraction(db, input, extractor, Math.ceil(deadlineMs / 1000) + LEASE_MARGIN_SECONDS)
+  if (!claim.ok) return claim.outcome
+  let stored: unknown
+  let reused = false
+  switch (claim.value.outcome) {
+    case "in_progress":
+      return { status: "in_progress" }
+    case "exhausted":
+      return { status: "attempts_exhausted" }
+    case "cache_invalid":
+      return { status: "cache_invalid" }
+    case "unknown":
+      return failed("unknown_outcome", claim.value.failure_code ?? "previous_outcome_unknown")
+    case "cached":
+      stored = claim.value.output
+      reused = true
+      break
+    case "claimed": {
+      // 3b. Bounded extractor seam, called exactly once for this attempt. Its output is untrusted and re-validated.
+      const result = await runExtractor(extractor, buildExtractorInput(transcript), { deadlineMs })
+      const fin = await finishExtraction(db, input, claim.value.attempt_id, result)
+      if (fin.outcome === "cache_invalid") return { status: "cache_invalid" }
+      // The stored outcome wins over this process's view (e.g. a lease that another request already marked unknown).
+      if (fin.status !== "completed") return failed(fin.status, fin.failure_code ?? "extractor_failed")
+      stored = fin.output
+      break
     }
   }
-  const output: ExtractorOutput = result.output
+  // Whatever was stored is re-validated against the strict closed schema before anything is planned from it.
+  const cached = extractorOutputSchema.safeParse(stored)
+  if (!cached.success) return { status: "cache_invalid" }
+  const output: ExtractorOutput = cached.data
 
   // 4. Existing customer/vehicle resolution (read-only), then deterministic planning.
   const crm = await loadCrmSnapshot(db, { shopId: input.shopId, output, knownCustomerId: input.knownCustomerId, knownLeadId: input.knownLeadId })
@@ -222,6 +343,7 @@ export async function proposeFromCall(
     status: rec.value.outcome,
     runId: rec.value.run_id,
     coverage,
+    reused,
     proposalIds: rec.value.proposal_ids,
     counts: {
       executable,

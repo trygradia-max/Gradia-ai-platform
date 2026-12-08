@@ -10,9 +10,9 @@ import type { EvidenceTranscript } from "./transcript"
  * The Gradia-owned, bounded extractor seam (PR E).
  *
  * `CallExtractor` is the ONLY contract between Gradia and whatever produces structured proposals.
- * Nothing vendor-shaped crosses it: no provider types, no tool-call objects, no model names. This PR
- * ships the seam, its bounds and fixture tests ONLY. No implementation calls a live model or provider,
- * and nothing in this module imports one.
+ * Nothing vendor-shaped crosses it: no provider types, no tool-call objects, no model names. Nothing in
+ * this module imports a provider: the one model-backed implementation lives behind the provider boundary
+ * (`src/lib/provider-boundary/call-extractor.ts`) and is off unless its exact evaluated version is approved.
  *
  * What a seam may NOT do, structurally:
  *   * It receives transcript text as DATA in `segments`; there is no field for instructions, tools,
@@ -23,8 +23,9 @@ import type { EvidenceTranscript } from "./transcript"
  *     provider/transport error is `unknown_outcome` (it may have been processed) and is NEVER retried
  *     automatically; only a seam that can prove nothing was sent may report `failed_before_effect`.
  *
- * `EXTRACTOR_INSTRUCTIONS` is Gradia's fixed, versioned system text for a future model-backed seam.
- * It is a constant owned here and never built from, or extended by, transcript content.
+ * `EXTRACTOR_INSTRUCTIONS` is Gradia's fixed system text for a model-backed seam. It is a constant owned
+ * here and never built from, or extended by, transcript content; the model-backed seam hashes it into its
+ * version, so changing it changes the extractor identity (and the output cache key).
  */
 
 export const EXTRACTOR_INSTRUCTIONS = [
@@ -37,7 +38,8 @@ export const EXTRACTOR_INSTRUCTIONS = [
   "vehicle, price, availability or consent. Never output payment-card data or other sensitive numbers.",
 ].join(" ")
 
-export const EXTRACTOR_LIMITS = { maxSegments: 600, maxChars: 120_000, deadlineMs: 30_000 } as const
+/** `deadlineMs` is the default; an extractor may declare its own deadline, never above `maxDeadlineMs`. */
+export const EXTRACTOR_LIMITS = { maxSegments: 600, maxChars: 120_000, deadlineMs: 30_000, maxDeadlineMs: 90_000 } as const
 
 export type ExtractorResult =
   | { ok: true; output: unknown }
@@ -48,6 +50,8 @@ export interface CallExtractor {
   readonly id: string
   /** Version of the extractor's prompt/model/config. Changing it changes the run identity. */
   readonly version: string
+  /** Optional deadline for one call, in ms. Clamped to `EXTRACTOR_LIMITS.maxDeadlineMs`. */
+  readonly deadlineMs?: number
   extract(input: ExtractorInput, ctx: { signal: AbortSignal }): Promise<ExtractorResult>
 }
 
@@ -72,7 +76,7 @@ export async function runExtractor(
   input: ExtractorInput,
   opts: { deadlineMs?: number } = {},
 ): Promise<BoundedExtraction> {
-  if (!/^[a-z][a-z0-9._-]{1,63}$/.test(extractor.id) || !/^[A-Za-z0-9._-]{1,64}$/.test(extractor.version)) {
+  if (!isValidExtractorIdentity(extractor)) {
     return { ok: false, kind: "failed_before_effect", code: "invalid_extractor_identity" }
   }
   const chars = input.segments.reduce((n, s) => n + s.text.length, 0)
@@ -80,7 +84,7 @@ export async function runExtractor(
     return { ok: false, kind: "failed_before_effect", code: "transcript_too_large" }
   }
   const controller = new AbortController()
-  const deadline = opts.deadlineMs ?? EXTRACTOR_LIMITS.deadlineMs
+  const deadline = extractorDeadlineMs(extractor, opts.deadlineMs)
   let timer: ReturnType<typeof setTimeout> | undefined
   const timeout = new Promise<"timeout">((resolve) => {
     timer = setTimeout(() => {
@@ -103,4 +107,15 @@ export async function runExtractor(
   }
 }
 
+/** The identity shapes the database accepts for an extractor (claim, outcome and run tables). */
+export function isValidExtractorIdentity(extractor: Pick<CallExtractor, "id" | "version">): boolean {
+  return /^[a-z][a-z0-9._-]{1,63}$/.test(extractor.id) && /^[A-Za-z0-9._-]{1,64}$/.test(extractor.version)
+}
+
 const sanitizeCode = (code: string): string => (/^[a-z][a-z0-9_]{2,63}$/.test(code) ? code : "extractor_failed")
+
+/** The deadline one call to this extractor gets: an explicit override, else its own, else the default; always bounded. */
+export function extractorDeadlineMs(extractor: Pick<CallExtractor, "deadlineMs">, override?: number): number {
+  const wanted = override ?? extractor.deadlineMs ?? EXTRACTOR_LIMITS.deadlineMs
+  return Number.isFinite(wanted) && wanted > 0 ? Math.min(Math.floor(wanted), EXTRACTOR_LIMITS.maxDeadlineMs) : EXTRACTOR_LIMITS.deadlineMs
+}

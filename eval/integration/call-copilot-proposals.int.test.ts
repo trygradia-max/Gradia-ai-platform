@@ -433,16 +433,26 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("Call Copilot proposals (PR E), real 
       }
     })
 
-    it("concurrent identical requests produce one run and one set of proposals", async () => {
+    it("concurrent identical requests call the extractor once and produce one run and one set of proposals", async () => {
       const w = await newWorld()
       await ingest(w)
       const rev = await sealed(w)
       const cust = await customer(w.shop.shopId)
-      const results = await Promise.all(Array.from({ length: 6 }, () => propose(w, new FixtureExtractor(() => fullOutput()), { evidenceRevisionId: rev.evidenceRevisionId, knownCustomerId: cust.id })))
+      const extractors = Array.from({ length: 6 }, () => new FixtureExtractor(() => fullOutput()))
+      const results = await Promise.all(extractors.map((ex) => propose(w, ex, { evidenceRevisionId: rev.evidenceRevisionId, knownCustomerId: cust.id })))
+      // The output cache admits ONE attempt for this evidence and extractor identity. The other requests either reuse its
+      // stored output (and replay the same run) or are told it is still in progress; none calls the extractor again.
       expect(results.filter((r) => r.status === "recorded")).toHaveLength(1)
-      expect(results.filter((r) => r.status === "replayed")).toHaveLength(5)
+      expect(results.every((r) => ["recorded", "replayed", "in_progress"].includes(r.status))).toBe(true)
+      expect(extractors.reduce((n, ex) => n + ex.calls, 0)).toBe(1)
       expect((await proposalsOf(w)).length).toBe(10)
       expect((await db.from("call_copilot_extraction_runs").select("id").eq("shop_id", w.shop.shopId).eq("call_id", w.callId)).data).toHaveLength(1)
+      expect((await db.from("call_copilot_extraction_attempts").select("id").eq("shop_id", w.shop.shopId)).data).toHaveLength(1)
+      expect((await db.from("call_copilot_extraction_outcomes").select("status").eq("shop_id", w.shop.shopId)).data).toEqual([{ status: "completed" }])
+      // once it has finished, the same request replays the run from the stored output without calling the extractor
+      const later = new FixtureExtractor(() => fullOutput())
+      expect(await propose(w, later, { evidenceRevisionId: rev.evidenceRevisionId, knownCustomerId: cust.id })).toMatchObject({ status: "replayed", reused: true })
+      expect(later.calls).toBe(0)
     })
 
     it("an unknown customer is created ONLY on approval; dependents wait for a resolved customer", async () => {

@@ -10,7 +10,7 @@
 
 import { HOLD_REASONS, type HoldReason } from "./preflight"
 
-export const BOUNDARY_TASKS = ["classify_sms", "classify_email", "draft_sms_reply", "draft_email_reply"] as const
+export const BOUNDARY_TASKS = ["classify_sms", "classify_email", "draft_sms_reply", "draft_email_reply", "extract_call"] as const
 export type BoundaryTask = (typeof BOUNDARY_TASKS)[number]
 
 export type BoundaryLogEvent = {

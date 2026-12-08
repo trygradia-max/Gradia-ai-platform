@@ -372,9 +372,13 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("Call Copilot quote -> lead continuit
 
     it("replayed and concurrent extractions stage ONE lead and ONE dependent quote, always naming the same action", async () => {
       const w = await newWorld()
-      const results = await Promise.all(Array.from({ length: 5 }, () => propose(w, only("lead", "quote_draft"))))
+      let seamCalls = 0
+      const counted = () => { seamCalls += 1; return only("lead", "quote_draft")() }
+      const results = await Promise.all(Array.from({ length: 5 }, () => propose(w, counted)))
+      // one attempt per output identity: the others reuse the stored output (replayed) or see it still in progress
       expect(results.filter((r) => r.status === "recorded")).toHaveLength(1)
-      expect(results.filter((r) => r.status === "replayed")).toHaveLength(4)
+      expect(results.every((r) => ["recorded", "replayed", "in_progress"].includes(r.status))).toBe(true)
+      expect(seamCalls).toBe(1)
       // a new extractor version is a new run that deduplicates onto the identical proposals
       expect(await propose(w, only("lead", "quote_draft"), { version: "2" })).toMatchObject({ status: "recorded", counts: { deduplicated: 2 } })
       const props = await proposalsOf(w)
