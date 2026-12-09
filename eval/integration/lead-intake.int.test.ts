@@ -148,7 +148,7 @@ describe.skipIf(!INTEGRATION)("durable lead intake record", () => {
       last_envelope_id: first.envelopeId,
     })
     expect(workflow.data!.customer_id).toBeNull() // Intake never infers the new explicit identity link.
-    expect(workflow.data).not.toHaveProperty("lead_id")
+    expect(workflow.data!.lead_id).toBeNull() // Intake never creates or links a lead without owner review.
     expect(Date.parse(workflow.data!.last_received_at)).toBe(Date.parse(later.receivedAt))
 
     const transitions = await db
