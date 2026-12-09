@@ -1,8 +1,9 @@
 'use server'
 import { revalidatePath } from 'next/cache'
+import { z } from 'zod'
 import { requireUser } from '@/lib/shop'
 import { createClient } from '@/lib/supabase/server'
-import { intakeLinkSchema } from '@/lib/intake-identity'
+import { intakeCreateLeadSchema, intakeLinkSchema } from '@/lib/intake-identity'
 export async function linkIntakeIdentity(input:unknown):Promise<{ok:true;message:string}|{ok:false;message:string}>{
  const parsed=intakeLinkSchema.safeParse(input)
  if(!parsed.success)return {ok:false,message:'Choose a customer and confirm the reviewed identity first.'}
@@ -14,4 +15,31 @@ export async function linkIntakeIdentity(input:unknown):Promise<{ok:true;message
   revalidatePath('/intake');revalidatePath('/dashboard')
   return {ok:true,message:'Identity link recorded. No message was sent and qualification has not started.'}
  }catch{return {ok:false,message:'The result is uncertain. Refresh the queue before trying again.'}}
+}
+
+export async function acceptPublicIntakeLead(input:unknown):Promise<
+ {ok:true;message:string;leadId:string}|{ok:false;message:string}
+>{
+ const parsed=intakeCreateLeadSchema.safeParse(input)
+ if(!parsed.success)return {ok:false,message:'Confirm the reviewed website inquiry first.'}
+ await requireUser()
+ const db=await createClient(),c=parsed.data
+ try{
+  const result=await db.rpc('accept_public_intake_lead',{
+   p_shop:c.shopId,p_workflow:c.workflowId,p_revision:c.revision,p_command:c.commandId,
+  })
+  if(result.error){
+   const existing=result.error.code==='PT409' && result.error.message.includes('Existing customer')
+   return {ok:false,message:existing
+    ? 'This contact already matches a customer. Link that customer instead to avoid a duplicate.'
+    : 'The inquiry changed or could not be confirmed. Refresh intake before trying again.'}
+  }
+  const data=result.data as Record<string,unknown>|null
+  if(!data || !['created','already_recorded'].includes(String(data.status))
+   || data.workflow_id!==c.workflowId || !z.string().uuid().safeParse(data.lead_id).success){
+   return {ok:false,message:'The result could not be confirmed. Refresh intake before trying again.'}
+  }
+  revalidatePath('/intake');revalidatePath('/dashboard');revalidatePath('/customers')
+  return {ok:true,message:'Customer and pipeline lead created. No message was sent and no consent was recorded.',leadId:String(data.lead_id)}
+ }catch{return {ok:false,message:'The result is uncertain. Refresh intake before trying again.'}}
 }

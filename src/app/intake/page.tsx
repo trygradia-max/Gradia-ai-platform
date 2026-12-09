@@ -123,7 +123,7 @@ export default async function IntakePage({
               <FormField
                 id="intake-customer-query"
                 label="Find an existing customer for linking"
-                hint="Up to 20 matches from this shop. Searching does not select an identity or filter the intake queue. Create a genuinely new customer through the existing CRM first."
+                hint="Up to 20 matches from this shop. Searching does not select an identity or filter the intake queue. Website inquiries can be accepted as a new customer and lead after explicit review."
               >
                 <Input
                   name="query"

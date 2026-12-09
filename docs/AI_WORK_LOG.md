@@ -3553,3 +3553,17 @@ Independently reviewed the uncommitted Call Copilot completion-orchestration sli
 TypeScript and touched-file lint evidence remain unchanged. Local Docker still did not answer within 10 seconds, so the
 new migration and real-Postgres concurrency/tenant/consent suites remain unverified locally and must pass GitHub CI before
 merge. No model/provider call, live eval, deploy, shared-data write or production activation occurred.
+
+[AI: codex] [DATE: 2026-12-08] [AREA: platform] [STATUS: done — CI build pending]
+Closed the public website-intake usability break with an explicit owner-reviewed `Create customer + lead` path. Migration
+`20261208120000_public_intake_accept_lead.sql` adds a tenant-bound lead reference and one session-only RPC that reads the
+authoritative saved envelope, serializes on the shop, rejects stale reviews and any canonical phone/email match, then atomically
+creates one customer plus one New pipeline lead and records a digest-bound transition. Exact command replay returns the original
+ids; changed replay fails closed. The intake UI exposes the action only to an owner with loaded customer choices and only for
+`public_website_form`, after a checkbox confirming the inquiry is genuinely new. It clearly states that no message is sent and
+no consent is granted. Added unit presentation coverage and real-Postgres authority/replay/duplicate/effect-absence coverage.
+Verified: focused UI 5/5; public-form integration 9/9 on the disposable stack after a from-zero reset; full unit 243 files,
+3,946 passed / 4 skipped; `tsc --noEmit`; touched-file ESLint; migration applied to the ordinary local stack. A local production
+build could not complete because this worktree's `node_modules` is symlinked outside the Turbopack root and the webpack fallback
+exhausted disk space; its generated `.next` output was deleted and GitHub CI is the clean-build authority. No provider/model call,
+consent grant, message, appointment, pending action, deploy, production migration or shared-data write occurred.

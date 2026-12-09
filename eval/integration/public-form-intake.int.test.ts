@@ -39,6 +39,93 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("public form intake authority and rep
     for (const table of ["customers", "customer_channel_permissions", "interactions", "pending_actions", "appointments", "leads"]) expect((await db.from(table).select("id").eq("shop_id", shop.shopId)).data).toEqual([])
     expect((await db.rpc("submit_public_intake_form", { ...input, p_payload: { email: "changed@example.test" } })).error?.code).toBe("PT409")
   })
+  it("lets the owner atomically accept saved evidence as one customer and one lead", async () => {
+    const id = await form(), command = randomUUID()
+    const input = args(id, { p_payload: {
+      display_name: "Synthetic Visitor",
+      phone: "+15555550137",
+      email: "synthetic.visitor@example.test",
+      vehicle_text: "2024 Fictional Coupe",
+      service_text: "Ceramic coating",
+      message: "Please send availability",
+    } })
+    expect((await db.rpc("submit_public_intake_form", input)).error).toBeNull()
+    const envelope = await db.from("lead_intake_envelopes").select("workflow_id").eq("provider_event_id", `${id}:${input.p_submission}`).single()
+    expect(envelope.error).toBeNull()
+    const workflow = await db.from("lead_workflows").select("revision").eq("id", envelope.data!.workflow_id).single()
+    expect(workflow.error).toBeNull()
+    const review = { p_shop: shop.shopId, p_workflow: envelope.data!.workflow_id, p_revision: workflow.data!.revision, p_command: command }
+
+    for (const client of [anonClient(), db, otherOwner]) {
+      expect((await client.rpc("accept_public_intake_lead", review)).error?.code).toBe("42501")
+    }
+    const accepted = await owner.rpc("accept_public_intake_lead", review)
+    expect(accepted.error).toBeNull()
+    expect(accepted.data).toMatchObject({ status: "created", workflow_id: envelope.data!.workflow_id })
+    const replay = await owner.rpc("accept_public_intake_lead", review)
+    expect(replay.error).toBeNull()
+    expect(replay.data).toMatchObject({
+      status: "already_recorded",
+      customer_id: accepted.data.customer_id,
+      lead_id: accepted.data.lead_id,
+    })
+
+    const savedCustomer = await db.from("customers").select("id,name,phone,email").eq("id", accepted.data.customer_id).single()
+    expect(savedCustomer.data).toEqual({
+      id: accepted.data.customer_id,
+      name: "Synthetic Visitor",
+      phone: "+15555550137",
+      email: "synthetic.visitor@example.test",
+    })
+    const savedLead = await db.from("leads").select("id,customer_id,customer_name,phone,car_info,pin_notes,status,stage,source").eq("id", accepted.data.lead_id).single()
+    expect(savedLead.data).toMatchObject({
+      id: accepted.data.lead_id,
+      customer_id: accepted.data.customer_id,
+      customer_name: "Synthetic Visitor",
+      phone: "+15555550137",
+      car_info: "2024 Fictional Coupe",
+      status: "new",
+      stage: "new",
+      source: "website_form",
+    })
+    expect(savedLead.data?.pin_notes).toContain("Requested service: Ceramic coating")
+    const linked = await db.from("lead_workflows").select("state,revision,handoff_pending,customer_id,lead_id").eq("id", envelope.data!.workflow_id).single()
+    expect(linked.data).toEqual({
+      state: "identity_linked",
+      revision: workflow.data!.revision + 1,
+      handoff_pending: false,
+      customer_id: accepted.data.customer_id,
+      lead_id: accepted.data.lead_id,
+    })
+    const transitions = await db.from("lead_workflow_transitions").select("reason,command_id,decision").eq("workflow_id", envelope.data!.workflow_id).eq("reason", "lead_created")
+    expect(transitions.data).toHaveLength(1)
+    expect(transitions.data![0]).toMatchObject({ reason: "lead_created", command_id: command })
+    for (const table of ["customer_channel_permissions", "interactions", "pending_actions", "appointments"]) {
+      expect((await db.from(table).select("id").eq("shop_id", shop.shopId)).data).toEqual([])
+    }
+    expect((await owner.rpc("accept_public_intake_lead", { ...review, p_command: randomUUID() })).error?.code).toBe("PT409")
+  })
+  it("refuses to duplicate an existing customer matched from authoritative evidence", async () => {
+    const id = await form(), email = "already.customer@example.test"
+    const existing = await db.from("customers").insert({ shop_id: shop.shopId, name: "Existing Customer", email }).select("id").single()
+    expect(existing.error).toBeNull()
+    const input = args(id, { p_payload: { display_name: "Different Name", email } })
+    expect((await db.rpc("submit_public_intake_form", input)).error).toBeNull()
+    const envelope = await db.from("lead_intake_envelopes").select("workflow_id").eq("provider_event_id", `${id}:${input.p_submission}`).single()
+    const workflow = await db.from("lead_workflows").select("revision").eq("id", envelope.data!.workflow_id).single()
+    const beforeCustomers = (await db.from("customers").select("id", { count: "exact", head: true }).eq("shop_id", shop.shopId)).count
+    const beforeLeads = (await db.from("leads").select("id", { count: "exact", head: true }).eq("shop_id", shop.shopId)).count
+    const result = await owner.rpc("accept_public_intake_lead", {
+      p_shop: shop.shopId, p_workflow: envelope.data!.workflow_id,
+      p_revision: workflow.data!.revision, p_command: randomUUID(),
+    })
+    expect(result.error?.code).toBe("PT409")
+    expect((await db.from("customers").select("id", { count: "exact", head: true }).eq("shop_id", shop.shopId)).count).toBe(beforeCustomers)
+    expect((await db.from("leads").select("id", { count: "exact", head: true }).eq("shop_id", shop.shopId)).count).toBe(beforeLeads)
+    expect((await db.from("lead_workflows").select("state,handoff_pending,customer_id,lead_id").eq("id", envelope.data!.workflow_id).single()).data).toEqual({
+      state: "identity_review", handoff_pending: true, customer_id: null, lead_id: null,
+    })
+  })
   it("isolates identical submission ids across forms and shops without contact-based threading", async () => {
     const a = await form(), b = randomUUID(), submission = randomUUID()
     expect((await otherOwner.rpc("configure_public_intake_form", configure(b, { p_shop: other.shopId }))).error).toBeNull()
