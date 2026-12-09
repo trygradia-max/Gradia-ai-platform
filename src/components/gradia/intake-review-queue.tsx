@@ -4,6 +4,7 @@ import Link from "next/link"
 import { EmptyState } from "@/components/gradia/empty-state"
 import { ErrorState } from "@/components/gradia/error-state"
 import { IntakeIdentityForm } from "@/components/gradia/intake-identity-form"
+import { IntakeCreateLeadForm } from "@/components/gradia/intake-create-lead-form"
 import { ReviewCard } from "@/components/gradia/review-card"
 import { StatusPill } from "@/components/ui/status-pill"
 import type { IntakeCustomer } from "@/lib/intake-identity"
@@ -122,13 +123,19 @@ export function IntakeReviewQueue({
                     }
                   >
                     {!compact && customers ? (
-                      <IntakeIdentityForm
-                        shopId={shopId}
-                        workflowId={item.id}
-                        revision={item.revision}
-                        commandId={randomUUID()}
-                        customers={customers}
-                      />
+                      <div className="space-y-4">
+                        <IntakeIdentityForm
+                          shopId={shopId}
+                          workflowId={item.id}
+                          revision={item.revision}
+                          commandId={randomUUID()}
+                          customers={customers}
+                        />
+                        {item.channel==="website_form"&&item.provider==="public_website_form"?(
+                          <IntakeCreateLeadForm shopId={shopId} workflowId={item.id}
+                            revision={item.revision} commandId={randomUUID()}/>
+                        ):null}
+                      </div>
                     ) : null}
                   </ReviewCard>
                 </li>

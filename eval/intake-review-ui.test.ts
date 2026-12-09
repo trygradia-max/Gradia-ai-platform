@@ -128,4 +128,60 @@ describe("intake review presentation", () => {
     expect(html).toContain("Choose explicitly")
     expect(html).not.toContain("Reject")
   })
+
+  it("offers an explicit new-customer path only for public website inquiries", () => {
+    const publicWebsite = renderToStaticMarkup(
+      createElement(IntakeReviewQueue, {
+        shopId: id,
+        customers: [],
+        result: {
+          ok: true,
+          queue: {
+            total: 1,
+            items: [
+              {
+                id,
+                channel: "website_form",
+                provider: "public_website_form",
+                state: "identity_review",
+                revision: 2,
+                event_count: 1,
+                last_received_at: "2026-12-08T18:00:00Z",
+                payload: { display_name: "Sam", email: "sam@example.test" },
+              },
+            ],
+          },
+        },
+      })
+    )
+    expect(publicWebsite).toContain("Create customer + lead")
+    expect(publicWebsite).toContain("genuinely new customer")
+    expect(publicWebsite).toContain("never sends a message or grants consent")
+
+    const sms = renderToStaticMarkup(
+      createElement(IntakeReviewQueue, {
+        shopId: id,
+        customers: [],
+        result: {
+          ok: true,
+          queue: {
+            total: 1,
+            items: [
+              {
+                id,
+                channel: "sms",
+                provider: "twilio",
+                state: "identity_review",
+                revision: 2,
+                event_count: 1,
+                last_received_at: "2026-12-08T18:00:00Z",
+                payload: { phone: "+15555550111" },
+              },
+            ],
+          },
+        },
+      })
+    )
+    expect(sms).not.toContain("Create customer + lead")
+  })
 })
