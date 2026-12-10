@@ -146,7 +146,9 @@ export function StartingPointExperience({
       router.refresh()
     }
   }
-  const finishLater = () => (mode === "wizard" && onSkip ? onSkip() : router.push("/dashboard"))
+  // A delegated manager owns no shop, so their home is the Team workspace, not the owner dashboard.
+  const finishLater = () =>
+    mode === "wizard" && onSkip ? onSkip() : router.push(dto.role === "manager" ? "/team" : "/dashboard")
 
   const quiz = (seed: QuizSeed, startAt: "intro" | "quiz") => (
     <StartingPointQuiz
@@ -181,14 +183,21 @@ export function StartingPointExperience({
       </p>
     ) : null
 
+  // Only the owner saves a revision; a delegated manager prepares a draft, and the copy says exactly that.
+  const isManager = dto.role === "manager"
   const actions = (
     <>
       <Button type="button" className="min-h-11" onClick={() => setEditing(true)}>
-        {T.update}
+        {isManager ? T.managerUpdate : T.update}
       </Button>
-      <p className="text-xs text-muted-foreground">{T.updateNote}</p>
+      <p className="text-xs text-muted-foreground">{isManager ? T.managerUpdateNote : T.updateNote}</p>
     </>
   )
+  const draftBanner = isManager
+    ? T.managerDraftBanner
+    : dto.draft?.updatedByRole === "manager"
+      ? T.draftBannerByManager
+      : T.draftBanner
 
   if (mode === "wizard") {
     return (
@@ -223,9 +232,9 @@ export function StartingPointExperience({
       {banner}
       {dto.draft ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-muted/40 px-4 py-3 ring-1 ring-border">
-          <p className="text-sm text-foreground">{T.draftBanner}</p>
+          <p className="text-sm text-foreground">{draftBanner}</p>
           <Button type="button" variant="outline" className="min-h-11" onClick={() => setEditing(true)}>
-            {T.draftContinue}
+            {!isManager && dto.draft.updatedByRole === "manager" ? T.draftReview : T.draftContinue}
           </Button>
         </div>
       ) : null}

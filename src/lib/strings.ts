@@ -874,6 +874,18 @@ export const STRINGS = {
       managerNote:
         "Only the shop owner can save the starting point. Your answers are saved as a draft for the owner to review and submit.",
       managerSaved: "Draft saved for the owner.",
+      managerIntro:
+        "Only the shop owner can save the starting point. You can prepare the answers as a draft; the owner reviews and submits it.",
+      managerUpdate: "Prepare an update draft",
+      managerUpdateNote: "Only the owner can save a new revision. Your answers are kept as a draft for the owner to review.",
+      managerDraftBanner: "An update draft is saved for the owner to review.",
+      introDraftByManager: "A manager prepared answers for you. Review each one, then save the starting point.",
+      draftBannerByManager: "A manager prepared an update draft for you to review and submit.",
+      draftReview: "Review the draft",
+      homeDraftByManagerBody: "A manager prepared a draft for you to review and submit.",
+      homeReadyDraftBody: "An update draft is waiting for your review. The saved revision is unchanged until you submit.",
+      teamLink: (shop: string) => `Prepare the starting point draft for ${shop}`,
+      teamLinkNote: "The owner reviews and submits it. It grants no tools and contacts no one.",
       submitted: (revision: number) => `Starting point saved as revision ${revision}.`,
       reportEyebrow: "Starting point report",
       reportTitle: "Where your shop started",

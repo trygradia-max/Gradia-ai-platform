@@ -36,12 +36,13 @@ export function StartingPointStatusCard({
   let pill: { tone: "good" | "warn" | "muted"; label: string; icon: React.ReactNode }
   if (dto.status === "ready") {
     title = T.homeReady(dto.revision)
-    body = T.homeReadyBody
+    // A pending update draft does not change the saved revision; the card says it is waiting, nothing more.
+    body = dto.draft ? T.homeReadyDraftBody : T.homeReadyBody
     cta = T.open
     pill = { tone: "good", label: "Saved", icon: <CheckCircle2 className="size-3" aria-hidden /> }
   } else if (dto.status === "not_started" && dto.draft) {
     title = T.homeDraft
-    body = T.homeDraftBody
+    body = dto.draft.updatedByRole === "manager" && dto.role === "owner" ? T.homeDraftByManagerBody : T.homeDraftBody
     cta = T.resume
     pill = { tone: "warn", label: "In progress", icon: <CircleDashed className="size-3" aria-hidden /> }
   } else if (dto.status === "not_started") {
