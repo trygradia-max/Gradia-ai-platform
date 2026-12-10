@@ -10,7 +10,7 @@ import { QuotesList } from "@/components/gradia/quotes-list"
 import { SectionHeader } from "@/components/gradia/section-header"
 import { buttonVariants } from "@/components/ui/button"
 import { listCustomersForCurrentShop } from "@/lib/data/customers"
-import { listPipelineForCurrentShop } from "@/lib/data/pipeline"
+import { listPipelineForCurrentShop, pipelineBoardRevision } from "@/lib/data/pipeline"
 import { FEATURES } from "@/lib/features"
 import { cn } from "@/lib/utils"
 
@@ -94,7 +94,7 @@ export default async function CustomersPage({
 
 async function PipelineTab() {
   const pipeline = await listPipelineForCurrentShop()
-  return <PipelineBoard initial={pipeline} />
+  return <PipelineBoard key={pipelineBoardRevision(pipeline)} initial={pipeline} />
 }
 
 async function CustomersTab({ query }: { query: string }) {

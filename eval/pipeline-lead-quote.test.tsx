@@ -18,7 +18,12 @@ vi.mock("@/app/actions/pipeline", () => ({
   setLeadStage: vi.fn(),
 }))
 
-import { LeadQuoteBlock } from "@/components/gradia/pipeline-board"
+import { LeadQuoteBlock, PipelineBoard } from "@/components/gradia/pipeline-board"
+import {
+  capPipelineCards,
+  pipelineBoardRevision,
+  type PipelineCard,
+} from "@/lib/data/pipeline"
 import type { QuoteStatus } from "@/lib/types/database"
 
 afterEach(cleanup)
@@ -57,5 +62,42 @@ describe("the lead's quote block", () => {
   it("a lead with no quote still offers to start one for this lead and customer", () => {
     render(createElement(LeadQuoteBlock, { detail: detail(null) }))
     expect(screen.getByRole("link", { name: "Quote this" }).getAttribute("href")).toBe("/customers/quotes/new?customer=cust-1&lead=lead-1")
+  })
+})
+
+describe("the live pipeline board", () => {
+  it("adopts refreshed server cards after a lead is created", () => {
+    const card: PipelineCard = {
+      id: "lead-new",
+      customerId: "customer-new",
+      name: "Avery Morgan (Demo)",
+      phone: "+15035550199",
+      stage: "new",
+      stageEnteredAt: "2026-12-10T18:00:00.000Z",
+      nextActionAt: "2026-12-10T18:15:00.000Z",
+      createdAt: "2026-12-10T18:00:00.000Z",
+      vehicle: null,
+      interest: "Full interior + exterior detail (Demo)",
+      quoteId: null,
+      quoteTotalCents: null,
+      quoteStatus: null,
+      estValueCents: null,
+      source: "manual",
+      lostReason: null,
+      hasStagedSuggestion: false,
+    }
+    const empty = capPipelineCards([])
+    const renderBoard = (initial: ReturnType<typeof capPipelineCards>) =>
+      createElement(PipelineBoard, {
+        key: pipelineBoardRevision(initial),
+        initial,
+      })
+    const { rerender } = render(renderBoard(empty))
+
+    expect(screen.getByText(/Every call, text, and import/)).toBeTruthy()
+    rerender(renderBoard(capPipelineCards([card])))
+
+    expect(screen.getAllByText("Avery Morgan (Demo)").length).toBeGreaterThan(0)
+    expect(screen.queryByText(/Every call, text, and import/)).toBeNull()
   })
 })
