@@ -42,6 +42,26 @@ export type PipelineData = {
 }
 
 /**
+ * React preserves client state when a Server Action merges a refreshed RSC
+ * payload. This compact identity lets the server page remount the board only
+ * when its authoritative lead set changes, so new manual leads appear in the
+ * same roundtrip without sacrificing optimistic stage moves.
+ */
+export function pipelineBoardRevision(data: PipelineData): string {
+  return data.cards
+    .map((card) =>
+      [
+        card.id,
+        card.stage,
+        card.nextActionAt ?? "",
+        card.quoteTotalCents ?? "",
+        card.estValueCents ?? "",
+      ].join(":")
+    )
+    .join("|")
+}
+
+/**
  * PERF-001: the board rendered every one of the 500 newest leads as a card
  * (2.3 MB of HTML on Customers). A column now draws its newest cards up to
  * this cap and prints "N older" for the rest; stage totals still count them.

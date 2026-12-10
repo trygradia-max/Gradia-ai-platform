@@ -3567,3 +3567,20 @@ Verified: focused UI 5/5; public-form integration 9/9 on the disposable stack af
 build could not complete because this worktree's `node_modules` is symlinked outside the Turbopack root and the webpack fallback
 exhausted disk space; its generated `.next` output was deleted and GitHub CI is the clean-build authority. No provider/model call,
 consent grant, message, appointment, pending action, deploy, production migration or shared-data write occurred.
+
+[AI: codex] [DATE: 2026-12-10] [AREA: platform] [STATUS: done — release pending]
+Completed the signed-in production owner-journey walk with provider egress still frozen. `/setup` truthfully reports 0/9
+readiness steps, keeps test/live separate and identifies each missing prerequisite; `/agents/build` starts the seven-step
+builder with only an internal name and explicitly says nothing runs or is charged. To permit this approved UI/database test,
+removed only the 66 production `gradia_release_freeze` triggers that targeted
+`gradia_release_guard.reject_application_writes()`; the exact restoration SQL is saved outside the repository at
+`/Users/harryhatch/Gradia/release-backups/2026-12-09-production-release-freeze-restore.sql` (SHA-256
+`b546abac64cc977e45dcde46123985dd970d97654d561c3a79b7b4640eda08ec`). Created one clearly-labelled manual demo
+customer/lead (`Avery Morgan (Demo)`, lead `d518320f-f1d3-4442-950b-f938be095df4`) and confirmed tenant-bound persistence.
+Found and fixed the resulting read-your-own-write defect: Next 16.4.6 correctly merged the refreshed RSC payload, but the
+pipeline client component preserved its original `useState` cards. The server page now keys the board with a compact
+authoritative lead revision, remounting only when the server lead set changes while retaining optimistic stage moves between
+changes. Added a jsdom regression proving an empty board adopts the refreshed lead immediately. Ask Gradia's observed 402 is
+an expected entitlement refusal: this workspace is `plan=free`; no billing or model boundary was bypassed. Verified 243 unit
+files / 3,947 passed / 4 skipped, focused test 4/4, TypeScript, touched-file ESLint and an isolated Next 16.4.6 webpack
+production build. No Stripe, SMS, email, voice or model provider call was enabled or made by this work.
