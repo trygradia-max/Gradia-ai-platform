@@ -297,6 +297,8 @@ export function StartingPointQuiz({
       {phase === "intro" ? (
         <Intro
           draft={Boolean(seed.draft)}
+          draftByManager={seed.draft?.updatedByRole === "manager"}
+          role={seed.role}
           mode={mode}
           onStart={() => {
             const next = initialPlace(answers, "quiz", Boolean(seed.draft))
@@ -385,6 +387,8 @@ export function StartingPointQuiz({
 
 function Intro({
   draft,
+  draftByManager,
+  role,
   mode,
   onStart,
   onSkip,
@@ -392,6 +396,9 @@ function Intro({
   headingRef,
 }: {
   draft: boolean
+  /** The server draft was last saved by a delegated manager. */
+  draftByManager: boolean
+  role: "owner" | "manager"
   mode: "page" | "wizard"
   onStart: () => void
   onSkip?: () => void
@@ -412,7 +419,12 @@ function Intro({
         <li>{T.notAsked}</li>
         <li>{T.saveNote}</li>
       </ul>
-      {draft ? <p className="rounded-md bg-muted/40 px-4 py-3 text-sm text-foreground ring-1 ring-border">{T.introDraft}</p> : null}
+      {role === "manager" ? <p className="max-w-prose text-sm text-foreground">{T.managerIntro}</p> : null}
+      {draft ? (
+        <p className="rounded-md bg-muted/40 px-4 py-3 text-sm text-foreground ring-1 ring-border">
+          {draftByManager && role === "owner" ? T.introDraftByManager : T.introDraft}
+        </p>
+      ) : null}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <Button type="button" className="min-h-11 gap-2" onClick={onStart}>
           {draft ? T.resume : T.start}

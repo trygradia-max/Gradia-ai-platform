@@ -5,7 +5,7 @@ import { GrainOverlay } from "@/components/gradia/grain-overlay"
 import { MeshBackground } from "@/components/gradia/mesh-background"
 import { OnboardingWizard } from "@/components/gradia/onboarding-wizard"
 import { integrationAvailability } from "@/lib/data/connections"
-import { deriveWizardStep } from "@/lib/onboarding"
+import { resolveInitialWizardStep } from "@/lib/onboarding"
 import { STRINGS } from "@/lib/strings"
 import { getOptionalShop, requireUser } from "@/lib/shop"
 import { createClient } from "@/lib/supabase/server"
@@ -14,12 +14,10 @@ import type { ShopRow } from "@/lib/types/database"
 
 export const dynamic = "force-dynamic"
 
-type Step = 1 | 2 | 3 | 4
-
 export default async function OnboardingPage({
   searchParams,
 }: {
-  searchParams: Promise<{ new?: string; step?: string }>
+  searchParams: Promise<{ new?: string | string[]; step?: string | string[] }>
 }) {
   await requireUser()
   const supabase = await createClient()
@@ -47,23 +45,8 @@ export default async function OnboardingPage({
     if (!error && memberships?.length) redirect("/team")
   }
 
-  // Saved progress wins. Old links used step 5 for the number and step 6
-  // for phone help.
-  const requested = Number.parseInt(stepParam ?? "", 10)
-  const requestedStep: Step | null =
-    requested === 1 || requested === 2 || requested === 3 || requested === 4
-      ? requested
-      : requested === 5
-        ? 2
-        : requested === 6
-          ? 3
-          : null
-  const initialStep: Step =
-    requestedStep && shop && !startFresh
-      ? requestedStep
-      : startFresh
-        ? 1
-        : deriveWizardStep(shop)
+  // Old links used step 5 for the number and step 6 for phone help; see resolveInitialWizardStep.
+  const initialStep = resolveInitialWizardStep({ stepParam, shop, startFresh })
 
   const isResuming = Boolean(shop) && !startFresh
   const a2pState = shop ? await getA2pState() : { status: "none" as const, failureReason: null, business: null }

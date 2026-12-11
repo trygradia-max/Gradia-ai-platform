@@ -4,9 +4,10 @@ import { SectionHeader } from "@/components/gradia/section-header"
 import { TeamChrome } from "@/components/gradia/team-chrome"
 import { loadOperationsOverviewForWorkspace } from "@/lib/data/operations-queue"
 import type { OperationsOverview } from "@/lib/operations-queue-reader"
-import { requireUser } from "@/lib/shop"
+import { getOptionalShop, requireUser } from "@/lib/shop"
+import { STRINGS } from "@/lib/strings"
 import { createClient } from "@/lib/supabase/server"
-import type { TeamWorkspace } from "@/lib/team-permissions"
+import { delegatedBaselineWorkspace, type TeamWorkspace } from "@/lib/team-permissions"
 import { AcceptInvitation, TeamPanel, type TeamData } from "./team-panel"
 
 export const dynamic = "force-dynamic"
@@ -23,6 +24,10 @@ export default async function TeamPage({
   const { shop } = await searchParams
   // Caller-supplied IDs are selectors, never authorization.
   const workspace = shop ? workspaces.find((w) => w.id === shop) : workspaces[0]
+  // The Starting point action addresses an owned shop first, otherwise exactly this delegated workspace.
+  // Offer the draft link only where the two agree; the database still decides every read and write.
+  const baselineTarget = (await getOptionalShop()) ? undefined : delegatedBaselineWorkspace(workspaces)
+  const offerBaselineDraft = Boolean(workspace && baselineTarget && baselineTarget.id === workspace.id)
   let team: TeamData | null = null
   let operations: OperationsOverview | null = null
   if (workspace) {
@@ -123,6 +128,14 @@ export default async function TeamPage({
       {workspace && (workspace.role === "owner" || (workspace.role === "manager" && workspace.capabilities.includes("crm.read") && workspace.capabilities.includes("delivery.reconcile"))) ? <Link href={`/team/delivery-reviews?shop=${workspace.id}`} className="block min-h-11 text-sm text-accent-text underline-offset-4 hover:underline">Review held message delivery</Link> : null}
       {workspace && workspace.role === "manager" && workspace.capabilities.includes("crm.read") ? <Link href={`/team/calls?shop=${workspace.id}`} className="block min-h-11 text-sm text-accent-text underline-offset-4 hover:underline">Review calls (read only)</Link> : null}
       {workspace && workspace.role === "manager" && workspace.capabilities.includes("crm.read") && workspace.capabilities.includes("approvals.messages") ? <Link href={`/team/approvals?shop=${workspace.id}`} className="block min-h-11 text-sm text-accent-text underline-offset-4 hover:underline">Approve queued messages</Link> : null}
+      {offerBaselineDraft && workspace ? (
+        <div className="space-y-1">
+          <Link href="/starting-point" className="inline-flex min-h-11 items-center text-sm text-accent-text underline-offset-4 hover:underline">
+            {STRINGS.pages.startingPoint.teamLink(workspace.name)}
+          </Link>
+          <p className="text-xs text-muted-foreground">{STRINGS.pages.startingPoint.teamLinkNote}</p>
+        </div>
+      ) : null}
       <AcceptInvitation />
     </TeamChrome>
   )

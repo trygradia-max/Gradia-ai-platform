@@ -11,7 +11,7 @@ import {
   type CommandResult,
 } from "@/lib/onboarding-baseline/service"
 import type { ComparisonDto, StartingPointDto } from "@/lib/onboarding-baseline/dto"
-import type { TeamWorkspace } from "@/lib/team-permissions"
+import { delegatedBaselineWorkspace, type TeamWorkspace } from "@/lib/team-permissions"
 
 /**
  * Session-derived seam over the onboarding-baseline service.
@@ -42,9 +42,7 @@ async function resolveWorkspace(): Promise<Workspace> {
     if (owned) return { ok: true, shopId: owned.id, db }
     const { data, error } = await db.rpc("team_workspaces")
     if (error || !Array.isArray(data)) return { ok: false, code: "unavailable" }
-    const delegated = (data as TeamWorkspace[]).find(
-      (w) => w.role === "manager" && w.capabilities.includes("baseline.draft")
-    )
+    const delegated = delegatedBaselineWorkspace(data as TeamWorkspace[])
     return delegated ? { ok: true, shopId: delegated.id, db } : { ok: false, code: "forbidden" }
   } catch {
     return { ok: false, code: "unavailable" }

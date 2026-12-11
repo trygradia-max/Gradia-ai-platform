@@ -31,6 +31,18 @@ export function canReadOperationsQueue(workspace: Pick<TeamWorkspace, "role" | "
   if (workspace.role === "owner") return true
   return workspace.role === "manager" && workspace.capabilities.some((capability) => OPERATIONS_QUEUE_GRANTS.includes(capability))
 }
+/**
+ * The one delegated workspace the Starting point addresses for a session that owns no shop: the first
+ * active manager membership holding `baseline.draft`, in `team_workspaces` order. The baseline action seam
+ * and the Team home both call this, so a link is offered only for the workspace the action will address.
+ * A presentation/addressing rule only: the baseline RPCs re-derive owner or delegated-manager authority
+ * from live membership on every call and refuse staff, revoked and cross-shop callers.
+ */
+export function delegatedBaselineWorkspace<T extends Pick<TeamWorkspace, "role" | "capabilities">>(
+  workspaces: readonly T[]
+): T | undefined {
+  return workspaces.find((w) => w.role === "manager" && w.capabilities.includes("baseline.draft"))
+}
 export type TeamMember = {
   id: string
   user_id: string

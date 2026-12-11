@@ -54,6 +54,28 @@ export function deriveWizardStep(shop: WizardShopFields | null): WizardStep {
 }
 
 /**
+ * Where `/onboarding` opens. Stable ids 1–4 open their step; the six-step wizard's legacy links keep working
+ * (`?step=5` was the number, `?step=6` phone help). A link never jumps past shop creation: with no shop, or
+ * when adding another shop (`?new=1`), the wizard opens at the business profile. Anything else, including
+ * junk, resumes the saved place. Legacy `?step=4` (once the inbox step) now opens the Starting point, which
+ * follows the business profile; no in-app link uses it.
+ */
+export function resolveInitialWizardStep(input: {
+  /** Next delivers a repeated `?step=` as an array; only a single string value is honoured. */
+  stepParam: string | string[] | undefined
+  shop: WizardShopFields | null
+  startFresh: boolean
+}): WizardStep {
+  if (input.startFresh || !input.shop) return 1
+  const raw = typeof input.stepParam === "string" ? input.stepParam.trim() : ""
+  const requested = /^\d+$/.test(raw) ? Number(raw) : NaN
+  if (requested === 1 || requested === 2 || requested === 3 || requested === 4) return requested
+  if (requested === 5) return 2
+  if (requested === 6) return 3
+  return deriveWizardStep(input.shop)
+}
+
+/**
  * Should the dashboard route this shop into the wizard? Only shops
  * explicitly marked onboarding_done:false (set at creation). Older
  * shops have no key and are never gated.

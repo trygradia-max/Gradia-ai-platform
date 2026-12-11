@@ -234,7 +234,8 @@ describe("onboarding wizard: Starting point follows the business profile", () =>
     expect((s.match(/onboarding_step: 4/g) ?? []).length).toBe(2)
     expect(s).not.toContain("onboarding_step: 2")
     expect(src("src/app/actions/onboarding.ts")).toContain("z.literal(4)")
-    expect(src("src/app/onboarding/page.tsx")).toContain("requested === 4")
+    // The page delegates link resolution to the tested pure resolver (eval/starting-point-customer-readiness.test.tsx).
+    expect(src("src/app/onboarding/page.tsx")).toContain("resolveInitialWizardStep({ stepParam, shop, startFresh })")
   })
 })
 
