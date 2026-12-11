@@ -2,6 +2,7 @@ import Link from "next/link"
 import { FileText, Users } from "lucide-react"
 
 import { getCrmHealthForCurrentShop } from "@/app/actions/crm-cleanup"
+import { AddLeadDialog } from "@/components/gradia/add-lead-dialog"
 import { listQuotesForCurrentShop } from "@/app/actions/quotes"
 import { CrmCleanupCard } from "@/components/gradia/crm-cleanup-card"
 import { CustomersTable } from "@/components/gradia/customers-table"
@@ -63,6 +64,9 @@ export default async function CustomersPage({
               <Users className="size-4" aria-hidden />
               Import customers
             </Link>
+          ) : tab === "pipeline" ? (
+            // The pipeline is where a first lead lands; it must be addable here, not only from Home.
+            <AddLeadDialog />
           ) : undefined
         }
       />

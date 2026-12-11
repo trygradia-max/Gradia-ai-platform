@@ -56,8 +56,10 @@ import { initialPolicyDraft } from "@/lib/control-center/drafts"
 import { readDecisionOutcome } from "@/lib/data/decision-result"
 import { loadOperatingHome } from "@/lib/data/operating-home"
 import { listPipelineForCurrentShop } from "@/lib/data/pipeline"
+import { loadSetupJourneyFacts } from "@/lib/data/setup-journey"
 import { loadSetupReadiness } from "@/lib/data/setup-readiness"
 import { needsOnboarding } from "@/lib/onboarding"
+import { buildSetupJourney } from "@/lib/setup-journey"
 import { requireShop, requireUser } from "@/lib/shop"
 import { SIGNED_IN_PREFIXES, updateSession } from "@/lib/supabase/middleware"
 import { unk, validAnswers } from "../_baseline-fixtures"
@@ -258,6 +260,15 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("owner journey release acceptance", {
     expect(setup.test.state).toBe("not_ready")
     expect(setup.live.calls).not.toBe("on")
     expect(setup.unknown).toBe(0)
+    // The path to a first lead reads real rows (agents, leads, approvals) and every read succeeds: hours are not
+    // saved yet, so it starts at shop setup and claims nothing ahead (no agent, test, activation or proof).
+    const facts = await loadSetupJourneyFacts()
+    expect(facts.agents).toMatchObject({ status: "ok", canManage: true, focus: null })
+    expect(facts.proof.realLeads).not.toBeNull()
+    expect(facts.proof.approvedResults).not.toBeNull()
+    const path = buildSetupJourney(setup, facts)
+    expect(path.current).toBe("shop")
+    expect(path.stages.map((s) => s.state)).toEqual(["needs_you", "not_yet", "not_yet", "not_yet", "not_yet"])
     const home = await loadOperatingHome()
     expect(home.channels && Object.values(home.channels).map((c) => c.state)).toEqual(["unavailable", "unavailable", "unavailable", "unavailable"])
     expect(home.today).toMatchObject({ total: 0 })

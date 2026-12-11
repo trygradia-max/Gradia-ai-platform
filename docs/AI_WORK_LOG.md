@@ -3596,3 +3596,54 @@ No schema, migration, RPC, authority, model, provider, billing or production cha
 Tests: new `eval/starting-point-customer-readiness.test.tsx` (20) covering sequencing and legacy links, the addressing rule, `/team` link visibility (manager, no grant, staff, none, owned shop, two delegated shops), manager copy and destination, an owner submitting a manager-prepared draft, and status-card variants. One source-string assertion in `starting-point-navigation.test.tsx` now points at the resolver. Unknown-vs-zero, draft/resume, submit outcomes and accessible labels/errors were already covered by the existing starting-point-* / onboarding-baseline-* suites and still pass. 7/7 mutations (drop the workspace match, ignore the owned shop, manager copy off, finish-later destination, drop legacy 5, staff addressable, card draft) were caught, then restored.
 Verified (Node 24.15.0, fresh `npm ci`): focused 11 files / 174 passed; full unit 244 files / 3,967 passed / 4 skipped; `tsc --noEmit` clean; touched-file ESLint clean; `git diff --check` clean; `node scripts/isolated-check.mjs build` (sandboxed `next build --webpack` 16.4.6) exit 0, with `/onboarding`, `/starting-point` and `/team` dynamic.
 NOT run: integration suites (no schema, RPC or authority change), and no signed-in browser walk (owner/manager/staff, 200% zoom, reduced motion, real phone), which PR F acceptance still requires. Residuals: a manager delegated in two shops can draft only the first, because the action takes no shop selector by design; the `/starting-point` page runs inside the owner AppShell, so a manager sees owner navigation there (those links redirect them back to `/team`). The build's generated `.next/` and the `npm ci` `node_modules/` remain in the worktree (gitignored).
+
+[AI: claude-code] [DATE: 2026-12-10] [AREA: platform] [STATUS: done]
+Self-serve activation path on `/setup` (`codex/self-serve-activation`, base `e26b48f` = `origin/main` after PR #178; one local commit, not pushed, no PR, no deploy).
+Audit:
+- `/setup` was a nine-step, voice-centric checklist (greeting, number, texting, test call, call go-live). Its primary "Continue setup" led an owner from basics straight into phone-receptionist work. It never mentioned the Gradia Agent or a lead.
+- Nothing joined setup, the seven-step builder, the trusted evaluation, activation and the first lead.
+- After activation the builder offered only "View agent".
+- The pipeline (`/customers`) had no way to add a lead; Quick add existed only on Home.
+Change: new pure `src/lib/setup-journey.ts` builds a five-step path (set up your shop → configure your Gradia Agent → test it → activate it → prove your first lead) only from existing truth:
+- Shop: the checklist's own profile, hours/services and starting-point steps, with their existing holds and deep links.
+- Configure: a governed agent with a saved immutable revision (`getAgentsHome`).
+- Test: the builder's own `steps.test` (`getBuilderResume`). It is read only for the followed agent, and only while its latest revision is not active. An active revision counts as tested because activation already requires a passing trusted evaluation.
+- Activate: the active pointer plus lifecycle. Paused or blocked needs attention and opens the agent.
+- Prove: a real lead on file AND an approved next step with a recorded result (`status=approved` with `result_id` set, the decision record's own "confirmed outcome" rule). `create_lead` is excluded because Quick add stages one.
+Rules:
+- Demo work is excluded only by the seed's explicit markers (`source=demo`, `SMOKE:`, `payload.smoke`, demo customers), never by name.
+- A full bounded page with nothing real is unknown, not zero. Legacy agents never count.
+- Each step is a separate claim: proof on record does not make an inactive agent active.
+- Unreadable sources are "Not checked", never done.
+- Past the current step nothing is offered and nothing unproven is claimed.
+- Non-owners are never sent into owner-only builder actions.
+- `src/lib/data/setup-journey.ts` is a read-only loader through the session seams: no writes, no service client of its own, no provider, no Checkout.
+Page:
+- `/setup` now leads with the path: an ordered list with `aria-current="step"` and status as icon + text.
+- Exactly one primary action, the current step's. Once proven there is none, and Home is offered quietly.
+- The checklist stays below as "Setup details". Its voice group is renamed "Phone receptionist", with a note that channels and calls do not block the first lead.
+- Skeleton updated.
+Also:
+- Quick add lead on the pipeline tab.
+- "Prove your first lead" (→ `/setup`) after a successful activation.
+- Copy lives in `strings.ts`. Removed the now-unused setup `summary`/`continue`/`openHome` strings.
+- "Founder Pilot" was left as is: it is still the approved catalog's name (`approved-commercial-catalog.ts`) and the live checkout. No price was typed.
+Verified (Node 24.15.0; `node_modules` symlinked to `../customer-starting-point/node_modules`, identical lockfile):
+- New `eval/setup-journey.test.tsx`, 22 tests:
+  - Derivation: new shop, partial setup, no agent or unsaved agent, untested or failed test, tested but not active, active without proof (×3), proven, unknown sources, proof before activation, paused/blocked, non-owner, focus selection, demo markers and full page.
+  - Render: one primary action per state, none when proven, ordered list, no delivery/price/Founder Pilot claim.
+  - Source locks.
+- Updated the `setup-readiness` render helper.
+- Full unit 245 files / 3,989 passed / 4 skipped. `tsc --noEmit` clean. Touched-file ESLint 0 errors (1 existing warning at `definition-builder.tsx:215`). `git diff --check` clean.
+- `node scripts/isolated-check.mjs build` (sandboxed, offline `next build --webpack` 16.4.6) exit 0, `/setup` dynamic.
+- Mutation checks, each caught then restored (7/7): untested counted as tested, paused counted active, full demo page counted zero, non-owner sent to builder, proof without a lead, `create_lead` counted, activation claimed before a test.
+NOT run:
+- The extended `[setup-readiness]` stage of `eval/integration/owner-journey-acceptance.int.test.ts`. It now checks that every journey read succeeds and that the path starts at shop setup. Docker did not answer, so the real PostgREST query syntax of the new loader (`payload->>` aliases, `or` filters) is unverified locally; CI is the authority.
+- No browser walk (mobile, 200% zoom, screen reader).
+- The build's 1.5 GB `.next/` remains in the worktree (gitignored). Removing it was denied in this session.
+Residuals:
+- Proof counts the shop's lead loop, not a specific agent's runs: there is no durable run→lead link to read.
+- The lead and the approved step need not be the same customer, because payload customer ids are not reliable across action types.
+- Approved is not delivered, and the page says so.
+- The header setup pill and Home's channel panel still count the nine-step checklist.
+- A paused agent with a newer draft reports "tested" from its active revision.
