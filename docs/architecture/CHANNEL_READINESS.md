@@ -75,9 +75,15 @@ from the table. "Paused" is never derived here.
 **Meta lead ads**
 
 - `not_set_up`: no page bound to the shop.
-- `limited`: a page is bound (`page_subscription_unverified`). Signed lead
-  events for that page are routed to the shop, but Gradia can't yet confirm the
-  page's webhook subscription with Meta. **Meta is never reported `ready`.**
+- `limited`: a page is bound (`page_subscription_unverified`) but Meta has not
+  confirmed it sends this app its leads, or that evidence could not be read.
+- `action_needed`: the newest attempt to read a lead's details failed
+  (`lead_details_failing`).
+- `ready_to_test`: every page is confirmed, but a page has had no lead with
+  contact details yet (`no_lead_received`).
+- `ready`: every page is confirmed and has delivered one (updated December 11,
+  2026; see `META_LEAD_ADS.md`). The confirmation is dated evidence from when the
+  page was connected, not a live check.
 
 ## Known gaps, named rather than hidden
 
@@ -97,7 +103,8 @@ from the table. "Paused" is never derived here.
 - **A revoked mailbox grant isn't detected here.** It only surfaces when the
   token is next used, and no "reconnect" state is stored. Readiness can't see
   it without a provider call.
-- **Meta's page subscription and lead-detail retrieval aren't verified yet.**
+- **Website forms are not a channel here.** Their evidence (last inquiry, last
+  test) is on the form in Settings. See `PUBLIC_FORM_INTAKE.md`.
 - **Onboarding and Settings now use this contract.** Other legacy screens may
   still use `connectionStatus()`. `eval/channel-readiness.test.ts` lists
   the cases where the old flag said "connected" but the channel isn't ready.

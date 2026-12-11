@@ -18,6 +18,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { StatusPill } from "@/components/ui/status-pill"
 import { MotionCard } from "@/components/gradia/motion/motion-card"
+import { WebsiteFormProof } from "@/components/gradia/website-form-proof"
+import type { PublicFormEvidenceResult } from "@/app/actions/public-intake-tests"
 
 type PublicForm = z.infer<typeof publicFormResultSchema>
 
@@ -70,9 +72,13 @@ export function websiteIntakeUpdateCommand(
 export function WebsiteIntakeCard({
   shopId,
   initial,
+  appOrigin = "",
+  evidence = { ok: false },
 }: {
   shopId: string
   initial: WebsiteIntakeInitial
+  appOrigin?: string
+  evidence?: PublicFormEvidenceResult
 }) {
   const [current, setCurrent] = React.useState(initial)
   const busy = React.useRef(false)
@@ -317,6 +323,13 @@ export function WebsiteIntakeCard({
                         </Button>
                       )}
                     </div>
+                    <WebsiteFormProof
+                      shopId={shopId}
+                      formId={form.id}
+                      enabled={form.enabled}
+                      appOrigin={appOrigin}
+                      evidence={evidence}
+                    />
                   </>
                 )}
               </li>

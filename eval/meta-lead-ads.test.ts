@@ -105,7 +105,7 @@ describe("Meta hub challenge", () => {
 })
 
 describe("Meta leadgen parse and page binding", () => {
-  it("keeps event ids and drops field data, ads, and a thread", () => {
+  it("keeps event ids, threads by lead id only, and drops field data and ads", () => {
     const parsed = parseMetaLeadgenBody(notification({ fieldData: true }))
     expect(parsed).toEqual({
       ok: true,
@@ -126,7 +126,7 @@ describe("Meta leadgen parse and page binding", () => {
       createdTime: parsed.events[0].createdTime,
       receivedAt: "2026-10-02T07:00:00.000Z",
     })
-    expect(mapped.threadKey).toBeNull()
+    expect(mapped.threadKey).toBe("444555666")
     expect(mapped.provider).toBe("meta_lead_ads")
     expect(mapped.channel).toBe("meta")
     expect(mapped.providerEventId).toBe("444555666")

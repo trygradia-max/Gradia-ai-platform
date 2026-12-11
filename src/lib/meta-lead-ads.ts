@@ -10,9 +10,10 @@ import { recordLeadIntake, type LeadIntakeResult } from "@/lib/lead-intake"
  * binding. A shop id in the body is only a claim: if it disagrees with
  * the binding, nothing is written.
  *
- * Follow-up: meta_graph_lead_field_retrieval. The leadgen webhook does
- * not carry name, phone, or email. This module does not call Graph and
- * does not invent those fields. field_data in the body is ignored.
+ * meta_graph_lead_field_retrieval: the leadgen webhook does not carry name,
+ * phone, or email. This module does not call Graph and does not invent those
+ * fields; src/lib/meta-lead-details.ts reads them afterwards, as separate
+ * evidence. field_data in the body is ignored.
  */
 
 export const META_LEAD_ADS_PROVIDER = "meta_lead_ads"
@@ -31,7 +32,7 @@ export type MetaLeadgenEvent = {
 }
 
 export type MetaLeadAdsIntakeAcceptance =
-  | { ok: true; results: LeadIntakeResult[] }
+  | { ok: true; results: LeadIntakeResult[]; accepted: { event: MetaLeadgenEvent; shopId: string }[]; unbound: number }
   | { ok: false; status: 403 | 404; error: string }
 
 function configuredEnv(name: string): string | null {
@@ -224,7 +225,9 @@ export function metaLeadAdsIntakeInput(input: {
     providerEventId: leadgenId,
     receivedAt: input.receivedAt,
     evidenceRef: null,
-    threadKey: null,
+    // One thread per Meta lead id, so its retrieved contact details join the
+    // same workflow. Never a phone, email, name or page.
+    threadKey: leadgenId,
     payload: {
       page_id: input.pageId.trim(),
       form_id: input.formId.trim(),
@@ -248,9 +251,12 @@ async function shopsForPage(db: SupabaseClient, pageId: string): Promise<string[
 }
 
 /**
- * Resolve every page before any insert. Unknown, ambiguous, or a
- * disagreeing body shop id returns without calling record_lead_intake.
- * The same leadgen id stays one envelope; the first payload wins.
+ * Resolve every page before any insert. An ambiguous page or a disagreeing
+ * body shop id refuses the whole delivery. Meta may batch pages of different
+ * shops, so a page nobody bound is skipped when another event is bound: one
+ * disconnected page must not block another shop's leads. A delivery with no
+ * bound page is refused. The same leadgen id stays one envelope; the first
+ * payload wins.
  */
 export async function acceptMetaLeadAdsIntake(
   db: SupabaseClient,
@@ -258,14 +264,22 @@ export async function acceptMetaLeadAdsIntake(
   receivedAt: string,
 ): Promise<MetaLeadAdsIntakeAcceptance> {
   const resolved: Array<{ event: MetaLeadgenEvent; shopId: string }> = []
+  let unbound: { ok: false; status: 403 | 404; error: string } | null = null
+  let skipped = 0
   for (const event of events) {
     const choice = chooseMetaLeadPageShop(
       await shopsForPage(db, event.pageId),
       event.claimedShopId,
     )
-    if (!choice.ok) return choice
+    if (!choice.ok) {
+      if (choice.status !== 404) return choice
+      unbound = choice
+      skipped += 1
+      continue
+    }
     resolved.push({ event, shopId: choice.shopId })
   }
+  if (unbound && resolved.length === 0) return unbound
   const results: LeadIntakeResult[] = []
   for (const item of resolved) {
     try {
@@ -285,5 +299,5 @@ export async function acceptMetaLeadAdsIntake(
       throw err
     }
   }
-  return { ok: true, results }
+  return { ok: true, results, accepted: resolved, unbound: skipped }
 }

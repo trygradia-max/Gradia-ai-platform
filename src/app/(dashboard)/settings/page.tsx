@@ -15,6 +15,8 @@ import { JobberSettingsCard } from "@/components/gradia/jobber-settings-card"
 import { UsageMeters } from "@/components/gradia/usage-meters"
 import { KnowledgeSettingsCard } from "@/components/gradia/knowledge-settings-card"
 import { ReviewLinkCard } from "@/components/gradia/review-link-card"
+import { getMetaLeadAdsState } from "@/app/actions/meta-lead-ads"
+import { MetaLeadAdsCard } from "@/components/gradia/meta-lead-ads-card"
 import { WebsiteIntakeCard } from "@/components/gradia/website-intake-card"
 import { McpTokensCard } from "@/components/gradia/mcp-tokens-card"
 import { AutomationsCard } from "@/components/gradia/automations-card"
@@ -23,6 +25,7 @@ import { DataExportCard } from "@/components/gradia/data-export-card"
 import { WorkingHoursCard } from "@/components/gradia/working-hours-card"
 import { getAutomationSettings } from "@/app/actions/automations"
 import { listPublicIntakeForms } from "@/app/actions/public-intake-forms"
+import { listPublicIntakeEvidence } from "@/app/actions/public-intake-tests"
 import { ServiceMenuCard } from "@/components/gradia/service-menu-card"
 import { showsDetailingFields } from "@/lib/onboarding"
 import { SettingsSectionNav } from "@/components/gradia/settings-section-nav"
@@ -117,6 +120,7 @@ export default async function SettingsPage({
     email?: string
     stripe?: string
     jobber?: string
+    meta?: string
   }>
 }) {
   const notificationSettings = await getManagerNotifications()
@@ -192,6 +196,8 @@ export default async function SettingsPage({
   const services = await listServicesForCurrentShop()
   const automationEntries = await getAutomationSettings()
   const websiteForms = await listPublicIntakeForms(shopCtx.id)
+  const websiteEvidence = await listPublicIntakeEvidence(shopCtx.id)
+  const metaLeadAds = await getMetaLeadAdsState()
   const startingPoint = await getBaselineStartingPoint().catch(() => ({ status: "unavailable" }) as const)
 
   const sections = [
@@ -203,6 +209,7 @@ export default async function SettingsPage({
     { id: "email", label: "Email" },
     { id: "sms", label: "SMS" },
     { id: "website", label: "Website" },
+    { id: "meta", label: "Facebook" },
     { id: "payments", label: "Payments" },
     { id: "jobber", label: "Jobber" },
     { id: "knowledge", label: "Knowledge" },
@@ -304,7 +311,7 @@ export default async function SettingsPage({
         <SimulationModeCard initialEnabled={shop?.simulation_mode ?? false} />
       </div>
 
-      <details className="pt-10">
+      <details className="pt-10" open={Boolean(params.meta)}>
         <summary className="label-eyebrow cursor-pointer select-none text-muted-foreground transition-colors hover:text-foreground">
           Manage individual connections
         </summary>
@@ -374,7 +381,11 @@ export default async function SettingsPage({
         </section>
 
         <section id="website">
-          <WebsiteIntakeCard shopId={shopCtx.id} initial={websiteForms} />
+          <WebsiteIntakeCard shopId={shopCtx.id} initial={websiteForms} appOrigin={baseUrl} evidence={websiteEvidence} />
+        </section>
+
+        <section id="meta">
+          <MetaLeadAdsCard state={metaLeadAds} callbackStatus={params.meta ?? null} />
         </section>
 
         {integrationEnabled("payments") && (

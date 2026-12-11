@@ -5,6 +5,7 @@ import {
   configuredChannels,
   type ChannelKey,
   type ChannelReadiness,
+  type MetaPageEvidence,
   type ReadinessShop,
 } from "@/lib/channel-readiness"
 
@@ -27,9 +28,10 @@ export async function loadChannelReadiness(
   shopId: string,
   env: Record<string, string | undefined> = process.env
 ): Promise<{ ok: true; channels: Record<ChannelKey, ChannelReadiness> } | { ok: false; error: string }> {
-  const [shop, bindings] = await Promise.all([
+  const [shop, bindings, pages] = await Promise.all([
     service.from("shops").select(SHOP_FIELDS).eq("id", shopId).maybeSingle(),
     service.from("meta_lead_page_bindings").select("page_id", { count: "exact", head: true }).eq("shop_id", shopId),
+    service.from("meta_lead_page_bindings").select("subscription_verified_at, last_details_at, last_details_error_at").eq("shop_id", shopId),
   ])
   if (shop.error || !shop.data || bindings.error) {
     return { ok: false, error: "Couldn't check channel readiness. Try again." }
@@ -38,7 +40,23 @@ export async function loadChannelReadiness(
     ok: true,
     channels: channelReadiness(shop.data as unknown as ReadinessShop, {
       metaPageBindings: bindings.count ?? 0,
+      // An unreadable row set stays unverified; it never reads as ready.
+      metaEvidence: pages.error ? undefined : metaPageEvidence(pages.data ?? []),
       configured: configuredChannels(env),
     }),
+  }
+}
+
+export type MetaPageStamps = { subscription_verified_at: string | null; last_details_at: string | null; last_details_error_at: string | null }
+
+export const metaDetailsFailing = (page: MetaPageStamps) =>
+  Boolean(page.last_details_error_at) &&
+  (!page.last_details_at || Date.parse(page.last_details_error_at!) > Date.parse(page.last_details_at))
+
+export function metaPageEvidence(pages: readonly MetaPageStamps[]): MetaPageEvidence {
+  return {
+    verified: pages.filter((p) => p.subscription_verified_at).length,
+    received: pages.filter((p) => p.last_details_at).length,
+    failing: pages.filter(metaDetailsFailing).length,
   }
 }

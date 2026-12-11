@@ -5,9 +5,10 @@
  * any parse or write. The shop is the page binding in
  * meta_lead_page_bindings. A shop id in the body is not the tenant.
  *
- * Follow-up: meta_graph_lead_field_retrieval. Name, phone, and email are
- * not read from Graph here, and field_data in the body is not stored.
- * This route does not connect OAuth or render a Settings tile.
+ * The notification is stored first. Contact details are then read for pages
+ * the owner connected (src/lib/meta-lead-details.ts); a failure there leaves the
+ * lead in intake review with a retry and never fails the delivery, because Meta
+ * switches off webhooks that keep failing. field_data in the body is not stored.
  */
 
 import {
@@ -18,10 +19,14 @@ import {
   readMetaHubChallenge,
   verifyMetaLeadAdsSignature,
 } from "@/lib/meta-lead-ads"
+import { retrieveMetaLeadDetails } from "@/lib/meta-lead-details"
 import { createServiceClient } from "@/lib/supabase/service"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
+
+/** Details read while Meta waits. The rest stay visible with an owner retry. */
+const DETAILS_PER_DELIVERY = 10
 
 function json(body: unknown, status = 200): Response {
   return Response.json(body, {
@@ -80,6 +85,10 @@ export async function POST(request: Request) {
   try {
     const accepted = await acceptMetaLeadAdsIntake(db, parsed.events, receivedAt)
     if (!accepted.ok) return json({ ok: false, error: accepted.error }, accepted.status)
+    if (accepted.unbound > 0) console.warn("[meta-lead-ads] skipped events for unconnected pages", accepted.unbound)
+    await Promise.allSettled(accepted.accepted.slice(0, DETAILS_PER_DELIVERY).map(({ event, shopId }) =>
+      retrieveMetaLeadDetails(db, { ...event, shopId, notifiedAt: receivedAt }),
+    ))
     const first = accepted.results[0]
     if (!first) return json({ ok: true, recorded: 0 })
     return json({

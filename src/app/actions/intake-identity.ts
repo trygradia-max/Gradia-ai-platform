@@ -21,7 +21,7 @@ export async function acceptPublicIntakeLead(input:unknown):Promise<
  {ok:true;message:string;leadId:string}|{ok:false;message:string}
 >{
  const parsed=intakeCreateLeadSchema.safeParse(input)
- if(!parsed.success)return {ok:false,message:'Confirm the reviewed website inquiry first.'}
+ if(!parsed.success)return {ok:false,message:'Confirm the reviewed inquiry first.'}
  await requireUser()
  const db=await createClient(),c=parsed.data
  try{

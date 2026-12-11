@@ -135,3 +135,26 @@ must warn before abandoning an uncertain inquiry. Do not automatically create a
 replacement inquiry after reload, edits or timeout. Persistent recovery, an actual
 embed, browser-origin acceptance and anti-bot controls remain separate tasks.
 This helper neither configures/enables a form nor changes the database contract.
+
+## Install code and removable test — December 11
+
+Settings → Website now gives each enabled form copy-and-paste code
+(`src/lib/public-form-install.ts`) that follows the submission contract above,
+including reusing the same submission id until the outcome is known.
+
+**Send a test inquiry** registers one submission id for the owner's own enabled
+form, sends a fixed, labelled synthetic inquiry (`gradia-intake-test@example.com`,
+no phone) through the ordinary public handler, and passes only if the stored
+evidence is found. **Remove test inquiry** deletes only the workflow opened by that
+registered id. Migration `20261211120000_public_intake_form_tests.sql`:
+
+- Active owner session only; no table access for any role, including service role.
+- One open test per shop, 20 per 24 hours.
+- An inquiry that already arrived cannot be registered as a test, so a real
+  inquiry can never be removed this way.
+- A test cannot be linked to a customer or accepted as a lead, by any path.
+- A short receipt (ids and times) stays after removal.
+
+The test proves Gradia's side only. The form on the shop's own site, its browser
+and its network path still need one inquiry sent from that site. Anti-bot
+protection is still not built.

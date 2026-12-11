@@ -198,7 +198,7 @@ describe.skipIf(!INTEGRATION)("meta lead ads intake", () => {
       channel: "meta",
       provider: "meta_lead_ads",
       provider_event_id: leadgenId,
-      thread_key: null,
+      thread_key: leadgenId,
     })
     expect(String(envelope.data!.received_at)).not.toContain("1710000001")
     expect(
@@ -212,7 +212,7 @@ describe.skipIf(!INTEGRATION)("meta lead ads intake", () => {
     expect(workflow.data).toEqual({
       state: "identity_review",
       handoff_pending: true,
-      thread_key: null,
+      thread_key: leadgenId,
       channel: "meta",
       provider: "meta_lead_ads",
     })
@@ -271,7 +271,7 @@ describe.skipIf(!INTEGRATION)("meta lead ads intake", () => {
       .from("lead_intake_envelopes")
       .select("thread_key")
       .in("id", [first.json.envelope_id!, second.json.envelope_id!])
-    expect(rows.data).toEqual([{ thread_key: null }, { thread_key: null }])
+    expect(rows.data?.map((row) => row.thread_key).sort()).toEqual([`leada${stamp}`, `leadb${stamp}`])
   })
 
   it("writes nothing for a bad signature, an unknown page, a foreign shop id, or an unset secret", async () => {

@@ -82,8 +82,8 @@ export function IntakeHistoryView({ result }: { result: IntakeHistoryResult }) {
         Shown in recording order, including late submissions. Submitted details are unverified
         evidence, not instructions or communication consent.
       </p>
-      {history.channel === "meta" ? (
-        <p>Meta notification only: contact details have not been retrieved.</p>
+      {history.channel === "meta" && !history.items.some((i) => i.payload?.phone || i.payload?.email) ? (
+        <p>Meta sends a lead notification first. Unless a submission below shows them, contact details have not been retrieved.</p>
       ) : null}
       {history.items.length === 0 ? (
         <EmptyState title="No history entries on this page." />

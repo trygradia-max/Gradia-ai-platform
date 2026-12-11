@@ -19,7 +19,7 @@ import { voiceLaunchGate } from "@/lib/voice-launch-gate"
  *
  * "ready" is never a delivery or activation claim: providers stay held by the
  * release lane, and checks that need a live provider call (a revoked mailbox
- * grant, a Meta page's webhook subscription) are named as limits instead.
+ * grant) are named as limits instead.
  * A checked setting alone is never `ready` (ONBOARDING_AND_BUSINESS_UX_HANDOFF.md).
  * `readinessStatusLabel` maps each result to the handoff's status vocabulary.
  */
@@ -37,7 +37,7 @@ export type ReadinessReason =
   // email
   | "no_mailbox" | "inbound_not_subscribed"
   // meta
-  | "no_page_connected" | "page_subscription_unverified"
+  | "no_page_connected" | "page_subscription_unverified" | "lead_details_failing" | "no_lead_received"
 
 export type ChannelReadiness = {
   channel: ChannelKey
@@ -54,9 +54,20 @@ export type ReadinessShop = Pick<
   | "aurinko_access_token_enc" | "aurinko_account_id" | "aurinko_subscription_id"
 >
 
+export type MetaPageEvidence = {
+  /** Pages Meta itself listed as sending leads to this app. */
+  verified: number
+  /** Pages with a lead whose contact details were read and stored. */
+  received: number
+  /** Pages whose newest attempt to read a lead's details failed. */
+  failing: number
+}
+
 export type ReadinessFacts = {
   /** Meta pages bound to this shop (meta_lead_page_bindings). */
   metaPageBindings: number
+  /** Evidence on those pages. Omitted or unreadable counts as unverified. */
+  metaEvidence?: MetaPageEvidence
   /** Server configuration present per channel (env presence only, never values). */
   configured: Record<ChannelKey, boolean>
 }
@@ -128,12 +139,14 @@ export function emailReadiness(shop: ReadinessShop, configured: boolean): Channe
   return result("email", "ready", [], "Your mailbox is connected.")
 }
 
-export function metaReadiness(bindings: number, configured: boolean): ChannelReadiness {
+export function metaReadiness(bindings: number, configured: boolean, evidence: MetaPageEvidence = { verified: 0, received: 0, failing: 0 }): ChannelReadiness {
   if (!configured) return result("meta", "unavailable", ["server_not_configured"], "Meta lead ads aren't available on this deployment yet.")
   if (bindings < 1) return result("meta", "not_set_up", ["no_page_connected"], "No Facebook page is connected for lead ads.")
-  // Gradia routes signed lead events for bound pages, but cannot yet confirm the
-  // page's webhook subscription with Meta.
-  return result("meta", "limited", ["page_subscription_unverified"], "Lead ads from your connected page are routed to Gradia. Gradia can't yet confirm the page's subscription with Meta.")
+  if (evidence.failing > 0) return result("meta", "action_needed", ["lead_details_failing"], "Gradia couldn't read the contact details of a recent lead. Retry it in intake review, or reconnect the page.")
+  // Signed events for a bound page are routed, but Meta hasn't confirmed it sends them.
+  if (evidence.verified < bindings) return result("meta", "limited", ["page_subscription_unverified"], "Lead ads from your connected page are routed to Gradia. Gradia can't yet confirm the page's subscription with Meta.")
+  if (evidence.received < bindings) return result("meta", "ready_to_test", ["no_lead_received"], "Your page is connected. Send a test lead before relying on it.")
+  return result("meta", "ready", [], "Your page is connected and a lead's contact details have arrived.")
 }
 
 export function channelReadiness(shop: ReadinessShop, facts: ReadinessFacts): Record<ChannelKey, ChannelReadiness> {
@@ -141,7 +154,7 @@ export function channelReadiness(shop: ReadinessShop, facts: ReadinessFacts): Re
     calls: callsReadiness(shop, facts.configured.calls),
     texting: textingReadiness(shop, facts.configured.texting),
     email: emailReadiness(shop, facts.configured.email),
-    meta: metaReadiness(facts.metaPageBindings, facts.configured.meta),
+    meta: metaReadiness(facts.metaPageBindings, facts.configured.meta, facts.metaEvidence),
   }
 }
 
@@ -170,7 +183,7 @@ export function configuredChannels(env: Record<string, string | undefined> = pro
     calls: has("VAPI_API_KEY") && has("TWILIO_ACCOUNT_SID") && has("TWILIO_AUTH_TOKEN"),
     texting: has("TWILIO_ACCOUNT_SID") && has("TWILIO_AUTH_TOKEN"),
     email: has("AURINKO_CLIENT_ID") && has("AURINKO_CLIENT_SECRET"),
-    meta: has("META_APP_SECRET") && has("META_WEBHOOK_VERIFY_TOKEN"),
+    meta: has("META_APP_ID") && has("META_APP_SECRET") && has("META_WEBHOOK_VERIFY_TOKEN"),
   }
 }
 
