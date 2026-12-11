@@ -8,6 +8,7 @@ vi.mock("server-only", () => ({}))
 import { SetupReadinessView } from "@/components/gradia/setup-readiness-view"
 import { channelReadiness, type ChannelKey, type ReadinessShop, type ReadinessState } from "@/lib/channel-readiness"
 import { SIGNED_IN_PREFIXES } from "@/lib/supabase/middleware"
+import { buildSetupJourney } from "@/lib/setup-journey"
 import { buildSetupReadiness, type SetupFacts, type SetupShop, type SetupStepId } from "@/lib/setup-readiness"
 
 const confirmedZone = { timezone_confirmed: { zone: "America/Los_Angeles", at: "2026-11-01T17:00:00.000Z" } }
@@ -116,12 +117,16 @@ describe("setup readiness derivation", () => {
 })
 
 describe("setup readiness render", () => {
-  const html = (f: SetupFacts) => renderToStaticMarkup(createElement(SetupReadinessView, { setup: buildSetupReadiness(f) }))
+  const html = (f: SetupFacts) => {
+    const setup = buildSetupReadiness(f)
+    const journey = buildSetupJourney(setup, { agents: { status: "ok", canManage: true, focus: null, focusTest: null }, proof: { realLeads: 0, proven: false, waiting: 0 } })
+    return renderToStaticMarkup(createElement(SetupReadinessView, { setup, journey }))
+  }
   it("announces progress, opens exactly one hold-up, and keeps the test and live claims apart", () => {
     const out = html(facts(FULL))
     expect(out).toContain('role="progressbar"')
     expect(out).toContain('aria-valuetext="5 of 9 steps complete"')
-    expect(out).toContain("Test calls do not count as live readiness.")
+    expect(out).toContain("5 of 9 on record.")
     expect(out.match(/<details open=""/g)).toHaveLength(1)
     expect(out).toContain("A connected account is not proof that a channel is ready.")
     expect(out).toContain("Calls not live")

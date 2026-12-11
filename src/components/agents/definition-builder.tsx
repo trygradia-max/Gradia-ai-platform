@@ -483,9 +483,15 @@ function ActivationResult({ outcome, agentId }: { outcome: ActivateOutcome | { k
     return (
       <div role="status" className="space-y-2 rounded-md bg-status-success-bg px-4 py-3 text-sm text-status-success-fg">
         <p className="font-medium">{outcome.alreadyActive ? "This revision was already active." : `Revision ${outcome.revision} is active.`}</p>
-        <GuardedLink href={`/agents/${agentId}`} className={cn(buttonVariants({ variant: "outline" }), "min-h-11")}>
-          View agent
-        </GuardedLink>
+        <p>Next, prove one real lead end to end. Setup shows what is on record and the one thing to do.</p>
+        <div className="flex flex-wrap gap-2">
+          <GuardedLink href="/setup" className={cn(buttonVariants({ variant: "outline" }), "min-h-11")}>
+            Prove your first lead
+          </GuardedLink>
+          <GuardedLink href={`/agents/${agentId}`} className={cn(buttonVariants({ variant: "outline" }), "min-h-11")}>
+            View agent
+          </GuardedLink>
+        </div>
       </div>
     )
   }

@@ -4,9 +4,11 @@ import {
 } from "lucide-react"
 
 import { CallsPill } from "@/components/gradia/home/side-panels"
+import { SetupJourneyPanel } from "@/components/gradia/setup-journey-panel"
 import { DetailRows, PageHeading, Panel, PanelBody, PanelNote, panelButton } from "@/components/gradia/operating-panel"
 import { StatusPill, type StatusPillTone } from "@/components/ui/status-pill"
 import type { SetupReadiness, SetupState, SetupStep } from "@/lib/setup-readiness"
+import type { SetupJourney } from "@/lib/setup-journey"
 import { STRINGS } from "@/lib/strings"
 import { cn } from "@/lib/utils"
 
@@ -78,30 +80,40 @@ function StepRow({ step, open }: { step: SetupStep; open: boolean }) {
 }
 
 /**
- * Setup Readiness. Each row says what is on record, the Test card says whether a
- * test can be placed, and the Live card says which switches are on. Nothing here
- * sends, calls, activates or changes a setting.
+ * Setup. The path to a first lead comes first and owns the page's one primary
+ * action; the checklist below says what else is on record, the Test card says
+ * whether a test call can be placed, and the Live card says which switches are on.
+ * Nothing here sends, calls, activates or changes a setting.
  */
-export function SetupReadinessView({ setup }: { setup: SetupReadiness }) {
+export function SetupReadinessView({ setup, journey }: { setup: SetupReadiness; journey: SetupJourney }) {
   const { test, live } = setup
+  const J = T.journey
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6">
       <PageHeading
         title={T.title}
-        summary={[T.summary(setup.complete, setup.total), setup.unknown > 0 ? T.summaryUnknown(setup.unknown) : null].filter(Boolean).join(" ")}
+        summary={journey.summary}
         actions={
-          setup.next?.hold ? (
-            <Link href={setup.next.hold.href} className={panelButton("default")}>
-              {T.continue}
-              <span className="sr-only">: {setup.next.title}</span>
+          journey.next ? (
+            <Link href={journey.next.href} className={panelButton("default")}>
+              {journey.next.label}
             </Link>
           ) : (
             <Link href="/dashboard" className={panelButton()}>
-              {T.openHome}
+              {J.doneAction}
             </Link>
           )
         }
       />
+
+      <SetupJourneyPanel journey={journey} />
+
+      <div className="space-y-1">
+        <h2 className="text-lg font-semibold text-foreground">{T.checklistTitle}</h2>
+        <p className="text-xs text-muted-foreground">
+          {[T.checklistSummary(setup.complete, setup.total), setup.unknown > 0 ? T.summaryUnknown(setup.unknown) : null].filter(Boolean).join(" ")}
+        </p>
+      </div>
 
       <div
         role="progressbar"

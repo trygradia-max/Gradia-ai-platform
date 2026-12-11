@@ -56,8 +56,10 @@ import { initialPolicyDraft } from "@/lib/control-center/drafts"
 import { readDecisionOutcome } from "@/lib/data/decision-result"
 import { loadOperatingHome } from "@/lib/data/operating-home"
 import { listPipelineForCurrentShop } from "@/lib/data/pipeline"
+import { loadSetupJourneyFacts } from "@/lib/data/setup-journey"
 import { loadSetupReadiness } from "@/lib/data/setup-readiness"
 import { needsOnboarding } from "@/lib/onboarding"
+import { buildSetupJourney } from "@/lib/setup-journey"
 import { requireShop, requireUser } from "@/lib/shop"
 import { SIGNED_IN_PREFIXES, updateSession } from "@/lib/supabase/middleware"
 import { unk, validAnswers } from "../_baseline-fixtures"
@@ -258,6 +260,14 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("owner journey release acceptance", {
     expect(setup.test.state).toBe("not_ready")
     expect(setup.live.calls).not.toBe("on")
     expect(setup.unknown).toBe(0)
+    // The path to a first lead reads real rows (agents, leads, approvals) and every read succeeds: hours are not
+    // saved yet, so it starts at shop setup and claims nothing ahead (no agent, test, activation or proof).
+    const facts = await loadSetupJourneyFacts()
+    expect(facts.agents).toMatchObject({ status: "ok", canManage: true, focus: null })
+    expect(facts.proof).toMatchObject({ realLeads: 0, proven: false })
+    const path = buildSetupJourney(setup, facts)
+    expect(path.current).toBe("shop")
+    expect(path.stages.map((s) => s.state)).toEqual(["needs_you", "not_yet", "not_yet", "not_yet", "not_yet"])
     const home = await loadOperatingHome()
     expect(home.channels && Object.values(home.channels).map((c) => c.state)).toEqual(["unavailable", "unavailable", "unavailable", "unavailable"])
     expect(home.today).toMatchObject({ total: 0 })
@@ -436,6 +446,10 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("owner journey release acceptance", {
     expect(all[1]).toMatchObject({ status: "draft", total_cents: 70_000, sent_at: null, customer_id: quote.customer_id, vehicle_id: quote.vehicle_id })
     expect((await db.from("appointments").select("id").eq("shop_id", shopId)).data).toEqual([])
 
+    // First-lead proof: a real lead (Avery) and two approved drafts for someone else (Jordan) are on file. Not proof.
+    const proof = async () => (await loadSetupJourneyFacts()).proof
+    expect(await proof()).toMatchObject({ realLeads: 1, proven: false })
+
     // Lead continuity: a quote proposal that names the lead proposal it came from waits until that lead is saved,
     // then creates its one draft linked both ways. Pipeline, slide-over and decision record all read that draft.
     const stageAction = async (action_type: string, payload: Record<string, unknown>) => {
@@ -464,6 +478,36 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("owner journey release acceptance", {
     const decided = (await db.from("pending_actions").select("id,action_type,status,result_id,payload,decided_at").eq("id", quoteAction).single()).data!
     const outcome = await readDecisionOutcome(decided as Parameters<typeof readDecisionOutcome>[0])
     expect(outcome.kind === "result" && outcome.facts).toContain("Linked to the lead for Riley Example (Demo)")
+
+    // The same linked draft is not proof while its proposal is marked demo, and is once it is not.
+    expect(await proof()).toMatchObject({ proven: false })
+    const unmark = await db.from("pending_actions").update({ payload: { ...(decided.payload as Record<string, unknown>), source: "voice" } }).eq("id", quoteAction)
+    expect(unmark.error).toBeNull()
+    expect(await proof()).toMatchObject({ proven: true })
+    const proveStage = buildSetupJourney((await loadSetupReadiness())!, await loadSetupJourneyFacts()).stages.find((s) => s.id === "prove")
+    expect(proveStage?.state).toBe("done")
+    // A one-way link (the lead no longer points at the draft) is not proof.
+    expect((await db.from("leads").update({ quote_id: null }).eq("id", leadId)).error).toBeNull()
+    expect(await proof()).toMatchObject({ proven: false })
+
+    // Where the result has no lead column (a note), only the same customer with exactly one lead counts. The note's
+    // record is synthetic because recordInteraction is stubbed in this suite; the reads and RLS are real.
+    const note = await db.from("interactions").insert({ shop_id: shopId, customer_id: null, channel: "note", role: "gradia", content: "Prefers mornings." }).select("id").single()
+    expect(note.error).toBeNull()
+    const noteAction = await stageAction("add_note", { content: "Prefers mornings.", customer_name: null, phone: null })
+    expect((await db.from("pending_actions").update({ status: "approved", decided_at: new Date(Date.now() + 60_000).toISOString(), result_id: note.data!.id }).eq("id", noteAction)).error).toBeNull()
+    const noteFor = async (customer_id: string | null) => {
+      expect((await db.from("interactions").update({ customer_id }).eq("id", note.data!.id)).error).toBeNull()
+      return (await proof()).proven
+    }
+    expect(await noteFor(null)).toBe(false)
+    expect(await noteFor(quote.customer_id)).toBe(false)
+    expect(await noteFor(draft.customer_id)).toBe(true)
+    const second = await db.from("leads").insert({ shop_id: shopId, customer_id: draft.customer_id, customer_name: "Riley Example (Demo)", phone: "+15555550188", status: "new" }).select("id").single()
+    expect(second.error).toBeNull()
+    expect(await noteFor(draft.customer_id)).toBe(false)
+    expect((await db.from("leads").delete().eq("id", second.data!.id)).error).toBeNull()
+    expect((await db.from("leads").update({ quote_id: draft.id }).eq("id", leadId)).error).toBeNull()
     expect((await db.from("appointments").select("id").eq("shop_id", shopId)).data).toEqual([])
     expect(await drafts()).toHaveLength(1)
     expect(h.sends).toBe(0)
