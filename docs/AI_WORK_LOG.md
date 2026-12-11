@@ -3643,7 +3643,26 @@ NOT run:
 - The build's 1.5 GB `.next/` remains in the worktree (gitignored). Removing it was denied in this session.
 Residuals:
 - Proof counts the shop's lead loop, not a specific agent's runs: there is no durable run→lead link to read.
-- The lead and the approved step need not be the same customer, because payload customer ids are not reliable across action types.
+- The lead and the approved step need not be the same customer, because payload customer ids are not reliable across action types. (Superseded: fixed by the 2026-12-11 entry below. The "Prove" rule above is replaced there too.)
 - Approved is not delivered, and the page says so.
 - The header setup pill and Home's channel panel still count the nine-step checklist.
 - A paused agent with a newer draft reports "tested" from its active revision.
+
+[AI: claude-code] [DATE: 2026-12-11] [AREA: platform] [STATUS: done]
+Merge-blocker fix on `codex/self-serve-activation` (on top of `95d8b21`; one local commit, not pushed, no PR, no deploy): "Prove your first lead" no longer adds up two independent counts.
+Defect: `realLeads > 0 && approvedResults > 0` called the stage done for a real lead of customer A plus an unrelated approved result for customer B, or one tied to nobody.
+Rule now (`leadProven` in `src/lib/setup-journey.ts`; records read by `src/lib/data/setup-journey.ts`): an approved action's own recorded result (`result_id`) must lead, by stored ids, to a real lead.
+- Exact lead: `create_quote` → the quote's `lead_id`, and the lead must point back at that quote (the decision record's own rule); `book_appointment` → the lead it recorded; `reschedule_appointment` → the appointment's `lead_id`. If that record names no lead, it is not proof; there is no customer fallback.
+- Texts, emails and notes: `interactions` has no lead column. The lead or quote the approved proposal named is used when there is one; a named lead that does not resolve never falls back. Otherwise the recorded customer must have exactly one lead on file.
+- `update_customer` → that customer, same one-lead rule.
+- For the customer rule only, a decision dated before the lead existed is ruled out. Dates never create a match. Names and phones are never compared.
+- Not proof any more: `cancel_appointment` (it deletes the record its result names), `resolve_customer` and `record_interaction` (identity filing and unverified reported history). `create_lead` still is not.
+- A lead/record customer mismatch, a missing record, or two leads for the customer: not proven. A failed or capped read, or a full page (100) of results with no proof in it: unknown.
+- Demo: existing markers, plus the seed's `payload.source = demo`, plus the customer on the result record.
+Unchanged: session client and RLS, explicit shop scope on every read, HITL, billing, providers. No schema, RPC or write. Copy for the prove stage now says the step must belong to that lead.
+Verified (Node 24.15.0, existing symlinked `node_modules`):
+- New `eval/setup-journey-proof.test.ts` runs the real loader against a filtering fake database: same lead, other lead, same customer, other customer, missing ids, two leads, demo, other shop, waiting/no result, each read failing, full and capped pages. With `setup-journey` and `setup-readiness`: 3 files / 85 passed.
+- 14/14 mutations caught, then restored, including putting the original defect back.
+- Full unit 246 files / 4,032 passed / 4 skipped. `tsc --noEmit` clean. `npm run lint` 0 errors, 3 warnings, none in touched files. `git diff --check` clean. `node scripts/isolated-check.mjs build` exit 0, `/setup` dynamic.
+NOT run: `eval/integration/owner-journey-acceptance.int.test.ts`. Docker did not answer (`docker ps` hung twice). Its `[setup-readiness]` and `[draft-quote]` stages now assert, over real rows and RLS: a lead plus another customer's approved drafts is not proof; a linked draft is not proof while marked demo, and is once unmarked; a one-way link is not; a note counts only for the same customer with exactly one lead. Those assertions typecheck only; CI is the authority for them and for the loader's PostgREST syntax. No browser walk.
+Residuals: a customer with two leads needs a step that names its lead (a linked quote, a booking, or a message naming the lead or its quote). Only the 100 oldest approved next steps are examined, so a shop whose first 100 are all unlinked reads "Not checked". Proof is still about the lead, not which agent proposed the step.

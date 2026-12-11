@@ -1,6 +1,7 @@
 import type { AgentSummaryDto, StepStatus } from "@/lib/agent-os/definition-dto"
 import type { SetupReadiness, SetupStepId } from "@/lib/setup-readiness"
 import { STRINGS } from "@/lib/strings"
+import type { PendingActionType } from "@/lib/types/database"
 
 /**
  * The owner's path to a first lead: set up -> configure the Gradia Agent -> test ->
@@ -12,9 +13,9 @@ import { STRINGS } from "@/lib/strings"
  *   test       the builder's own `steps.test` for that revision (trusted evaluator evidence);
  *              an activated revision passed the activation gate, which requires that evidence
  *   activate   the agent's active revision pointer and lifecycle
- *   prove      a real (non-demo) lead on file AND an approved next step (anything but filing
- *              the lead itself) whose result was recorded: the same "approved + result" rule
- *              the decision record uses for a confirmed outcome
+ *   prove      an approved next step whose recorded result belongs to a real (non-demo) lead:
+ *              the lead its record names or, where that record has no lead column, the one
+ *              lead of its customer. A lead and an unrelated approval never add up to proof
  *
  * Configured, tested, active and proven are separate claims and never promoted into
  * one another. An unreadable source is `unknown`: not done, not missing. Approved is
@@ -65,8 +66,8 @@ export type AgentFacts =
 export type ProofFacts = {
   /** Real (non-demo) leads on file; null when the read failed or could not be proven complete. */
   realLeads: number | null
-  /** Approved next steps (not `create_lead`) with a recorded result, demo work excluded; null when unread. */
-  approvedResults: number | null
+  /** An approved next step's recorded result is tied to one real lead; null when that could not be fully checked. */
+  proven: boolean | null
   /** Proposals waiting for a decision; null when unread. */
   waiting: number | null
 }
@@ -175,11 +176,11 @@ function activateEvidence(agents: AgentFacts, tested: boolean): Evidence {
     : { kind: "todo", detail: T.activate.ready(focus.latestRevision.revision), body: T.ownerOnly, action: { label: T.openAgents, href: "/agents" } }
 }
 
-function proveEvidence({ realLeads, approvedResults, waiting }: ProofFacts): Evidence {
-  if (realLeads === null || approvedResults === null) {
+function proveEvidence({ realLeads, proven, waiting }: ProofFacts): Evidence {
+  if (proven) return { kind: "done", detail: T.prove.done }
+  if (realLeads === null || proven === null) {
     return { kind: "unknown", detail: T.prove.unknown, action: { label: T.prove.openPipeline, href: "/customers" } }
   }
-  if (realLeads > 0 && approvedResults > 0) return { kind: "done", detail: T.prove.done }
   if (realLeads === 0) {
     return { kind: "todo", detail: T.prove.noLead, body: T.prove.noLeadBody, action: { label: T.prove.addLead, href: "/customers" } }
   }
@@ -237,7 +238,17 @@ export function buildSetupJourney(readiness: SetupReadiness, facts: JourneyFacts
 export type DemoMarkers = { demoCustomerIds: ReadonlySet<string> }
 
 export type LeadEvidenceRow = { id: string; customer_id: string | null; source: string | null; customer_name: string | null }
-export type ResultEvidenceRow = { id: string; customer_id: string | null; smoke: string | null }
+/** An approved action with a recorded result. The last four fields are read from its payload. */
+export type ResultEvidenceRow = {
+  id: string
+  action_type: PendingActionType
+  result_id: string
+  decided_at: string | null
+  smoke: string | null
+  source: string | null
+  lead_id: string | null
+  quote_id: string | null
+}
 
 const isDemoCustomer = (id: string | null, m: DemoMarkers) => id !== null && m.demoCustomerIds.has(id)
 
@@ -245,8 +256,8 @@ export function isRealLead(row: LeadEvidenceRow, m: DemoMarkers): boolean {
   return row.source !== "demo" && !(row.customer_name ?? "").startsWith("SMOKE:") && !isDemoCustomer(row.customer_id, m)
 }
 
-export function isRealResult(row: ResultEvidenceRow, m: DemoMarkers): boolean {
-  return row.smoke !== "true" && !isDemoCustomer(row.customer_id, m)
+export function isRealResult(row: Pick<ResultEvidenceRow, "smoke" | "source">): boolean {
+  return row.smoke !== "true" && row.source !== "demo"
 }
 
 /**
@@ -257,4 +268,125 @@ export function countReal<R>(rows: readonly R[] | null, isReal: (row: R) => bool
   if (rows === null) return null
   const real = rows.filter(isReal).length
   return real === 0 && rows.length >= pageSize ? null : real
+}
+
+// ---------- Which lead an approved result belongs to ----------
+
+/**
+ * The record each next step's `result_id` points at, as the approval executor writes it
+ * (`lib/approvals.ts`). An action that is not listed is never proof: `create_lead`,
+ * `resolve_customer` and `record_interaction` file who wrote in or what was reported, and
+ * `cancel_appointment` deletes the record its result names.
+ */
+const RESULT_RECORD: Partial<Record<PendingActionType, "quote" | "lead" | "appointment" | "interaction" | "customer">> = {
+  create_quote: "quote",
+  // The lead it booked. A booking that kept no lead records its appointment, which matches no lead.
+  book_appointment: "lead",
+  reschedule_appointment: "appointment",
+  send_sms: "interaction",
+  send_email: "interaction",
+  add_note: "interaction",
+  update_customer: "customer",
+}
+export const NEXT_STEP_ACTIONS = Object.keys(RESULT_RECORD) as PendingActionType[]
+
+type OnLead = { id: string; lead_id: string | null; customer_id: string | null }
+export type ProofLeadRow = LeadEvidenceRow & { quote_id: string | null; created_at: string }
+/** The records the results point at, and every lead they name or whose customer they name. */
+export type ProofRecords = {
+  quotes: readonly OnLead[]
+  appointments: readonly OnLead[]
+  interactions: readonly { id: string; customer_id: string | null }[]
+  leads: readonly ProofLeadRow[]
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+/** Distinct well-formed ids. A malformed payload id names nothing and must not fail the read of the rest. */
+const ids = (values: (string | null | undefined)[]) => [...new Set(values.filter((v): v is string => Boolean(v && UUID.test(v))))]
+const resultsOf = (rows: readonly ResultEvidenceRow[], record: string) => rows.filter((r) => RESULT_RECORD[r.action_type] === record)
+
+/** The records to read first: the ones the results point at. */
+export function proofRecordIds(rows: readonly ResultEvidenceRow[]) {
+  const interactions = resultsOf(rows, "interaction")
+  return {
+    quotes: ids([...resultsOf(rows, "quote").map((r) => r.result_id), ...interactions.map((r) => r.quote_id)]),
+    appointments: ids(resultsOf(rows, "appointment").map((r) => r.result_id)),
+    interactions: ids(interactions.map((r) => r.result_id)),
+  }
+}
+
+/** Then the leads: by id where one is named, and all leads of a customer where only the customer is. */
+export function proofLeadIds(rows: readonly ResultEvidenceRow[], records: Omit<ProofRecords, "leads">) {
+  return {
+    leads: ids([
+      ...resultsOf(rows, "lead").map((r) => r.result_id),
+      ...resultsOf(rows, "interaction").map((r) => r.lead_id),
+      ...[...records.quotes, ...records.appointments].map((r) => r.lead_id),
+    ]),
+    customers: ids([...resultsOf(rows, "customer").map((r) => r.result_id), ...records.interactions.map((r) => r.customer_id)]),
+  }
+}
+
+/** What one result durably points at; null when its record is gone, unlinked or names two leads. */
+function resultLink(row: ResultEvidenceRow, rec: ProofRecords): { leadId: string | null; customerId: string | null } | null {
+  // A quote is on a lead only when both point at each other, the decision record's own rule.
+  const quoteLead = (q: OnLead) => (q.lead_id && rec.leads.some((l) => l.id === q.lead_id && l.quote_id === q.id) ? q.lead_id : null)
+  switch (RESULT_RECORD[row.action_type]) {
+    case "quote": {
+      const quote = rec.quotes.find((q) => q.id === row.result_id)
+      const leadId = quote ? quoteLead(quote) : null
+      return quote && leadId ? { leadId, customerId: quote.customer_id } : null
+    }
+    case "appointment": {
+      const job = rec.appointments.find((a) => a.id === row.result_id)
+      return job?.lead_id ? { leadId: job.lead_id, customerId: job.customer_id } : null
+    }
+    case "lead":
+      return { leadId: row.result_id, customerId: null }
+    case "customer":
+      return { leadId: null, customerId: row.result_id }
+    case "interaction": {
+      const entry = rec.interactions.find((i) => i.id === row.result_id)
+      if (!entry) return null
+      // Messages and notes have no lead column; the approved proposal may name the lead or its quote.
+      let leadId = row.lead_id
+      if (row.quote_id) {
+        const quote = rec.quotes.find((q) => q.id === row.quote_id)
+        if (!quote) return null
+        if (quote.lead_id) {
+          const onLead = quoteLead(quote)
+          if (!onLead || (leadId && leadId !== onLead)) return null
+          leadId = onLead
+        }
+      }
+      return { leadId, customerId: entry.customer_id }
+    }
+    default:
+      return null
+  }
+}
+
+/** Does this approved result belong to one real lead? Only by recorded ids: never by name, phone or recency. */
+export function provesLead(row: ResultEvidenceRow, rec: ProofRecords, m: DemoMarkers): boolean {
+  if (!isRealResult(row)) return false
+  const link = resultLink(row, rec)
+  if (!link || isDemoCustomer(link.customerId, m)) return false
+  if (link.leadId) {
+    const lead = rec.leads.find((l) => l.id === link.leadId)
+    if (!lead || !isRealLead(lead, m)) return false
+    return !lead.customer_id || !link.customerId || lead.customer_id === link.customerId
+  }
+  if (!link.customerId) return false
+  const [lead, ...others] = rec.leads.filter((l) => l.customer_id === link.customerId)
+  // Two leads for one customer: nothing on record says which one this step was for.
+  if (!lead || others.length > 0 || !isRealLead(lead, m)) return false
+  // Dates only ever rule this out: a decision made before the lead existed was not its next step.
+  return Date.parse(row.decided_at ?? "") >= Date.parse(lead.created_at)
+}
+
+/** Null when any source was unread, or when a full page holds no proof: later results were not checked. */
+export function leadProven(rows: readonly ResultEvidenceRow[] | null, rec: ProofRecords | null, m: DemoMarkers | null, pageSize: number): boolean | null {
+  if (!rows || !rec || !m) return null
+  if (rows.some((r) => provesLead(r, rec, m))) return true
+  return rows.length >= pageSize ? null : false
 }

@@ -61,8 +61,8 @@ function agent(over: Partial<AgentSummaryDto> = {}): AgentSummaryDto {
 }
 const agents = (focus: AgentSummaryDto | null, focusTest: Extract<AgentFacts, { status: "ok" }>["focusTest"] = null, canManage = true): AgentFacts =>
   ({ status: "ok", canManage, focus, focusTest })
-const NO_PROOF: ProofFacts = { realLeads: 0, approvedResults: 0, waiting: 0 }
-const PROVEN: ProofFacts = { realLeads: 1, approvedResults: 1, waiting: 0 }
+const NO_PROOF: ProofFacts = { realLeads: 0, proven: false, waiting: 0 }
+const PROVEN: ProofFacts = { realLeads: 1, proven: true, waiting: 0 }
 
 const configured = agent({ latestRevision: ref(1), hasUnactivatedDraft: true })
 const active = agent({ lifecycle: "active", enabled: true, activeRevision: ref(1), latestRevision: ref(1) })
@@ -125,13 +125,18 @@ describe("path to a first lead: the five owner states", () => {
     expect(states(noLead)).toMatchObject({ test: "done", activate: "done", prove: "needs_you" })
     expect(noLead.stages[2].detail).toBe("Active revision 1 passed its test before activation")
     expect(noLead.next).toEqual({ label: "Add your first lead", href: "/customers" })
-    const waiting = journey(SET_UP, { agents: agents(active), proof: { realLeads: 1, approvedResults: 0, waiting: 2 } })
+    const waiting = journey(SET_UP, { agents: agents(active), proof: { realLeads: 1, proven: false, waiting: 2 } })
     expect(waiting.stages[4].detail).toBe("A real lead is on file. 2 proposals wait for your decision")
     expect(waiting.next).toEqual({ label: "Review what's waiting", href: "/approvals" })
-    const idle = journey(SET_UP, { agents: agents(active), proof: { realLeads: 3, approvedResults: 0, waiting: 0 } })
+    const idle = journey(SET_UP, { agents: agents(active), proof: { realLeads: 3, proven: false, waiting: 0 } })
     expect(idle.next).toEqual({ label: "Open your pipeline", href: "/customers" })
-    // An approved result without a real lead is not proof either.
-    expect(journey(SET_UP, { agents: agents(active), proof: { realLeads: 0, approvedResults: 4, waiting: 0 } }).current).toBe("prove")
+    // Approved work that is not tied to the lead is said to be missing, not counted (see setup-journey-proof.test.ts).
+    expect(idle.stages[4].detail).toBe("A real lead is on file. No approved next step with a recorded result is linked to it yet")
+    expect(idle.stages[4].body).toContain("approved work for another customer, does not count")
+    // A lead on file whose approved work could not be fully checked is unknown: not proven, not missing.
+    const unchecked = journey(SET_UP, { agents: agents(active), proof: { realLeads: 3, proven: null, waiting: 0 } })
+    expect(unchecked.stages[4]).toMatchObject({ state: "unknown", detail: "Leads and approvals could not be fully checked" })
+    expect(unchecked.current).toBe("prove")
   })
 
   it("proven: every stage done, no next action, and the summary says proven on record", () => {
@@ -145,7 +150,7 @@ describe("path to a first lead: the five owner states", () => {
 
 describe("path to a first lead: truthfulness", () => {
   it("unreadable sources are unknown, never done and never the owner's fault", () => {
-    const j = journey(SET_UP, { agents: { status: "unavailable" }, proof: { realLeads: null, approvedResults: null, waiting: null } })
+    const j = journey(SET_UP, { agents: { status: "unavailable" }, proof: { realLeads: null, proven: null, waiting: null } })
     expect(states(j)).toEqual({ shop: "done", configure: "unknown", test: "unknown", activate: "unknown", prove: "unknown" })
     expect(j.next).toEqual({ label: "Open Gradia Agents", href: "/agents" })
     expect(j.stages[1].body).toBe("This could not be read just now. Nothing is assumed done or missing.")
@@ -198,12 +203,12 @@ describe("path to a first lead: truthfulness", () => {
     expect(isRealLead({ id: "4", customer_id: "demo-customer", source: null, customer_name: "Ada" }, m)).toBe(false)
     // A name that merely says "Demo" is not a marker; nothing is guessed from names.
     expect(isRealLead({ id: "5", customer_id: null, source: null, customer_name: "Avery (Demo)" }, m)).toBe(true)
-    expect(isRealResult({ id: "a", customer_id: null, smoke: null }, m)).toBe(true)
-    expect(isRealResult({ id: "b", customer_id: null, smoke: "true" }, m)).toBe(false)
-    expect(isRealResult({ id: "c", customer_id: "demo-customer", smoke: null }, m)).toBe(false)
-    const demoPage = Array.from({ length: 50 }, (_, i) => ({ id: String(i), customer_id: null, smoke: "true" }))
-    expect(countReal(demoPage, (r) => isRealResult(r, m), 50)).toBeNull()
-    expect(countReal(demoPage.slice(0, 3), (r) => isRealResult(r, m), 50)).toBe(0)
+    expect(isRealResult({ smoke: null, source: "voice" })).toBe(true)
+    expect(isRealResult({ smoke: "true", source: null })).toBe(false)
+    expect(isRealResult({ smoke: null, source: "demo" })).toBe(false)
+    const demoPage = Array.from({ length: 50 }, (_, i) => ({ id: String(i), customer_id: null, source: "demo", customer_name: "Ada" }))
+    expect(countReal(demoPage, (r) => isRealLead(r, m), 50)).toBeNull()
+    expect(countReal(demoPage.slice(0, 3), (r) => isRealLead(r, m), 50)).toBe(0)
     expect(countReal(null, () => true, 50)).toBeNull()
   })
 })
@@ -262,10 +267,12 @@ describe("path sources and dead-end links", () => {
     expect(loader).toContain("getAgentsHome()")
     expect(loader).toContain("getBuilderResume(focus.agentId)")
     expect(loader).not.toMatch(/\.(insert|update|upsert|delete)\(|createServiceClient|activateAgent|runAgentRevisionEvaluation|Checkout|fetch\(/)
-    expect(loader).toContain('.neq("action_type", "create_lead")')
+    expect(loader).toContain('.in("action_type", NEXT_STEP_ACTIONS)')
     expect(loader).toContain('.not("result_id", "is", null)')
-    for (const table of ["customers", "leads", "pending_actions"])
-      expect(loader).toMatch(new RegExp(`from\\("${table}"\\)[\\s\\S]{0,160}?\\.eq\\("shop_id", shop\\.id\\)`))
+    // Every table read is scoped to the active shop.
+    const reads = loader.split(/\.from\(/).slice(1)
+    expect(reads).toHaveLength(9)
+    for (const read of reads) expect(read.slice(0, 320)).toMatch(/\.eq\("shop_id", (shop\.id|shopId)\)/)
   })
   it("the path panel and page view stay server-rendered with no write affordance", () => {
     for (const file of ["src/components/gradia/setup-journey-panel.tsx", "src/components/gradia/setup-readiness-view.tsx"])

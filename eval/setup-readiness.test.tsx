@@ -119,7 +119,7 @@ describe("setup readiness derivation", () => {
 describe("setup readiness render", () => {
   const html = (f: SetupFacts) => {
     const setup = buildSetupReadiness(f)
-    const journey = buildSetupJourney(setup, { agents: { status: "ok", canManage: true, focus: null, focusTest: null }, proof: { realLeads: 0, approvedResults: 0, waiting: 0 } })
+    const journey = buildSetupJourney(setup, { agents: { status: "ok", canManage: true, focus: null, focusTest: null }, proof: { realLeads: 0, proven: false, waiting: 0 } })
     return renderToStaticMarkup(createElement(SetupReadinessView, { setup, journey }))
   }
   it("announces progress, opens exactly one hold-up, and keeps the test and live claims apart", () => {
