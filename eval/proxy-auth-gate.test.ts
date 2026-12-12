@@ -35,8 +35,8 @@ describe("signed-out gate at the proxy", () => {
     expect(ungated).toEqual([])
   })
 
-  it("only the four intended pages are public", () => {
-    expect([...PUBLIC_PAGE_PATHS]).toEqual(["/", "/login", "/how-it-works", "/q/[token]"])
+  it("only the five intended pages are public", () => {
+    expect([...PUBLIC_PAGE_PATHS]).toEqual(["/", "/login", "/how-it-works", "/privacy", "/q/[token]"])
     for (const route of PUBLIC_PAGE_PATHS) expect(pathRequiresSession(route.replace(/\[[^\]]+\]/g, "x"))).toBe(false)
   })
 
@@ -92,7 +92,7 @@ describe("updateSession redirect and return path", () => {
 
   it("lets signed-out visitors reach public pages and callbacks without redirect", async () => {
     mocks.getUser.mockResolvedValue({ data: { user: null } })
-    for (const path of ["/", "/login", "/how-it-works", "/q/some-token", "/auth/callback", "/api/health"]) {
+    for (const path of ["/", "/login", "/how-it-works", "/privacy", "/q/some-token", "/auth/callback", "/api/health"]) {
       const response = await updateSession(request(path))
       expect(response.headers.get("location"), path).toBeNull()
     }

@@ -4,7 +4,7 @@ import { loadChannelReadiness } from "@/lib/data/channel-readiness"
 import { INTEGRATION, serviceClient, seedShop, cleanup, type Seeded } from "./_db"
 
 // Readiness from real rows. Disposable stack only; no provider is called.
-const ENV = { VAPI_API_KEY: "x", TWILIO_ACCOUNT_SID: "x", TWILIO_AUTH_TOKEN: "x", AURINKO_CLIENT_ID: "x", AURINKO_CLIENT_SECRET: "x", META_APP_SECRET: "x", META_WEBHOOK_VERIFY_TOKEN: "x" }
+const ENV = { VAPI_API_KEY: "x", TWILIO_ACCOUNT_SID: "x", TWILIO_AUTH_TOKEN: "x", AURINKO_CLIENT_ID: "x", AURINKO_CLIENT_SECRET: "x", META_APP_ID: "x", META_APP_SECRET: "x", META_WEBHOOK_VERIFY_TOKEN: "x" }
 
 describe.skipIf(!INTEGRATION)("channel readiness from stored evidence", () => {
   let db: SupabaseClient, a: Seeded, b: Seeded, c: Seeded

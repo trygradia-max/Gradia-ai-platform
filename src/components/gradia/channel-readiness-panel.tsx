@@ -3,7 +3,7 @@ import type { ChannelReadinessResult } from "@/app/actions/channel-readiness"
 import { readinessStatusLabel, type ChannelKey } from "@/lib/channel-readiness"
 
 const names: Record<ChannelKey, string> = { calls: "Calls", texting: "Texting", email: "Email", meta: "Meta lead ads" }
-const links: Record<ChannelKey, string> = { calls: "/settings#voice", texting: "/settings#sms", email: "/settings#email", meta: "/settings" }
+const links: Record<ChannelKey, string> = { calls: "/settings#voice", texting: "/settings#sms", email: "/settings#email", meta: "/settings#meta" }
 
 /** Setup evidence, not a claim that a provider is active or a message delivered. */
 export function ChannelReadinessPanel({ result, channels = ["calls", "texting", "email", "meta"] }: {
@@ -20,7 +20,7 @@ export function ChannelReadinessPanel({ result, channels = ["calls", "texting", 
           <h3 className="font-medium">{names[key]}</h3>
           <p className="mt-1 text-sm font-medium">{label}</p>
           <p className="mt-2 text-sm text-muted-foreground">{channel.message}</p>
-          {key !== "meta" ? <Link href={links[key]} className="mt-2 inline-flex min-h-11 items-center text-sm underline">Manage {names[key].toLowerCase()}</Link> : null}
+          <Link href={links[key]} className="mt-2 inline-flex min-h-11 items-center text-sm underline">Manage {key === "meta" ? names.meta : names[key].toLowerCase()}</Link>
         </article>
       })}
     </div>

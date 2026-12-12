@@ -269,7 +269,7 @@ export function buildSetupReadiness(facts: SetupFacts): SetupReadiness {
     optional: (["email", "meta"] as const).map((key) => ({
       key,
       title: T.optional[key],
-      href: key === "email" ? "/settings#email" : "/settings",
+      href: key === "email" ? "/settings#email" : "/settings#meta",
       label: channels ? T.channelState[channels[key].state] : T.badge.unknown,
       detail: channels ? channels[key].message : T.optionalUnknown,
     })),

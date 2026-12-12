@@ -105,6 +105,10 @@ describe("service-role importer inventory (sweep visibility)", () => {
     // never used to authorize, and a refused claim never touches it.
     "src/app/actions/delegated-approvals.ts",
     "src/app/actions/jobs.ts",
+    // Meta Lead Ads connection. The shop comes only from requireShop (or, for the intake retry, must be one of the
+    // person's own shops). Every row read or write filters by that shop id, except one read of meta_lead_page_bindings
+    // by page id: it returns only the bound shop id, to refuse a page another shop holds. Tokens are never returned.
+    "src/app/actions/meta-lead-ads.ts",
     "src/app/actions/payments.ts",
     "src/app/actions/quote-response.ts",
     // I1: shops.twilio_phone_number is server-written. saveTwilioNumber and

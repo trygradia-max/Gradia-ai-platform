@@ -7,8 +7,8 @@ import { toast } from "sonner"
 import { acceptPublicIntakeLead } from "@/app/actions/intake-identity"
 import { Button } from "@/components/ui/button"
 
-export function IntakeCreateLeadForm({shopId,workflowId,revision,commandId}:{
- shopId:string;workflowId:string;revision:number;commandId:string
+export function IntakeCreateLeadForm({shopId,workflowId,revision,commandId,source="website inquiry"}:{
+ source?:string;shopId:string;workflowId:string;revision:number;commandId:string
 }){
  const [confirmed,setConfirmed]=useState(false)
  const [message,setMessage]=useState("")
@@ -28,7 +28,7 @@ export function IntakeCreateLeadForm({shopId,workflowId,revision,commandId}:{
  }}>
   <p className="text-sm font-medium text-foreground">New customer?</p>
   <p className="text-sm text-muted-foreground">
-   Create one customer and one New pipeline lead from this website inquiry. Search existing customers first; this action never sends a message or grants consent.
+   Create one customer and one New pipeline lead from this {source}. Search existing customers first; this action never sends a message or grants consent.
   </p>
   <label className="flex min-h-11 items-start gap-2 text-sm text-foreground">
    <input type="checkbox" className="mt-1 size-4 accent-primary" checked={confirmed} disabled={busy}

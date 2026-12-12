@@ -1389,6 +1389,61 @@ export const STRINGS = {
    *  never an env var, never a vendor, never "coming soon" for something that
    *  is a server setting rather than a roadmap item. */
   connections: {
+    websiteProof: {
+      disabled: "Enable this form to install and test it.",
+      neverTested: "Not tested yet.",
+      tested: (when: string) => `Gradia's side last passed a test ${when}.`,
+      noInquiry: "No website inquiry has arrived yet.",
+      lastInquiry: (when: string) => `Last website inquiry arrived ${when}.`,
+      unread: "Test history could not be read. Refresh to check it.",
+      open: "A test inquiry is waiting in intake review.",
+      run: "Send a test inquiry",
+      running: "Sending test…",
+      remove: "Remove test inquiry",
+      removing: "Removing…",
+      scope: "The test checks Gradia's side only. Send one inquiry from your own website to check the installed form.",
+      install: "Install on your website",
+      installHelp: "Paste this into the page where the form should appear. It only works on the exact address above.",
+      snippetLabel: "Form code",
+      copy: "Copy code",
+      copied: "Form code copied.",
+      copyFailed: "Couldn't copy. Select the code and copy it.",
+      noSnippet: "Form code is not available on this deployment.",
+    },
+    metaLeads: {
+      title: "Facebook lead ads",
+      help: "Leads from your Facebook and Instagram lead forms arrive in intake review. Gradia reads leads only: it can't change ads, post, or message anyone.",
+      intro: "Connect the Facebook page your lead forms belong to. New leads land in intake review as unverified details. Filling in a form is not consent to text or call.",
+      unavailable: "Facebook lead ads are not available on this deployment.",
+      unread: "Connected pages could not be read. Refresh before making changes.",
+      none: "No page connected.",
+      connect: "Connect with Facebook",
+      reconnect: "Connect or repair a page",
+      status: { ready: "Receiving leads", test: "Connected, not tested", unverified: "Not confirmed by Facebook", failing: "Needs reconnecting" },
+      lastLead: (when: string) => `Last lead details arrived ${when}.`,
+      noLead: "No lead details have arrived yet. Send a test lead from Meta's lead ads testing tool.",
+      disconnect: "Disconnect",
+      disconnecting: "Disconnecting…",
+      pickTitle: "Choose the page to connect",
+      pickNone: "Your Facebook account has no pages Gradia can see. Connect again and select your page when Facebook asks.",
+      noPermission: "You can't manage ads on this page.",
+      confirm: "This page belongs to my business. Send its new leads to Gradia.",
+      connectPage: "Connect page",
+      connecting: "Connecting…",
+      cancel: "Cancel",
+      pagesFailed: "Facebook didn't return your pages. Connect with Facebook again.",
+      retryHelp: "Facebook sent only a lead notification. Read the contact details to review this lead.",
+      retry: "Get contact details",
+      retrying: "Getting details…",
+      uncertain: "The result is uncertain. Refresh before trying again.",
+      callback: {
+        not_configured: "Facebook lead ads are not available on this deployment.",
+        state_mismatch: "That sign-in couldn't be matched to this workspace. Start again.",
+        denied: "Facebook access was declined. Nothing was connected.",
+        missing_params: "Facebook didn't finish the sign-in. Start again.",
+        exchange_failed: "Facebook sign-in couldn't be completed. Nothing was connected.",
+      },
+    },
     connected: "Connected",
     notAvailable: "Not available yet",
     connect: "Connect",
@@ -1525,6 +1580,16 @@ export const STRINGS = {
 
   /** Public quote page (/q/[token]) — P0-009. The expired state is the
    *  MINIMAL honest one; a richer re-quote CTA awaits decision Q-04. */
+  /** Page furniture for /privacy. The notice itself is src/lib/privacy-notice.ts. */
+  privacy: {
+    title: "Privacy notice",
+    description: "What information the Gradia app handles, why, who receives it, and how to have it corrected or deleted.",
+    updated: (date: string) => `Last updated ${date}`,
+    contents: "On this page",
+    link: "Privacy",
+    quoteLink: "How Gradia handles this information",
+    leadsLink: "How Gradia handles lead information",
+  },
   quotePublic: {
     validThrough: (date: string) => `Good through ${date}.`,
     expiredNotice: (date: string) =>

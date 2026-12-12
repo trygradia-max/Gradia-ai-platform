@@ -23,6 +23,7 @@ import {
   RevealOnScroll,
 } from "@/components/gradia/motion/reveal-on-scroll"
 import { buttonVariants } from "@/components/ui/button"
+import { STRINGS } from "@/lib/strings"
 import { cn } from "@/lib/utils"
 
 export const metadata: Metadata = {
@@ -395,7 +396,12 @@ export default function HowItWorksPage() {
               <Globe className="size-3" aria-hidden />
               trygradia.com — built for working detail shops.
             </p>
-            <p>© {new Date().getFullYear()} Gradia</p>
+            <p className="flex items-center gap-4">
+              <Link href="/privacy" className="inline-flex min-h-11 items-center underline-offset-4 hover:text-foreground hover:underline">
+                {STRINGS.privacy.link}
+              </Link>
+              © {new Date().getFullYear()} Gradia
+            </p>
           </div>
         </footer>
       </main>

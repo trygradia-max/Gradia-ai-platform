@@ -5,10 +5,12 @@ import { EmptyState } from "@/components/gradia/empty-state"
 import { ErrorState } from "@/components/gradia/error-state"
 import { IntakeIdentityForm } from "@/components/gradia/intake-identity-form"
 import { IntakeCreateLeadForm } from "@/components/gradia/intake-create-lead-form"
+import { MetaLeadRetry } from "@/components/gradia/meta-lead-retry"
 import { ReviewCard } from "@/components/gradia/review-card"
 import { StatusPill } from "@/components/ui/status-pill"
 import type { IntakeCustomer } from "@/lib/intake-identity"
 import type { IntakeReviewResult } from "@/lib/data/intake-review"
+import { META_LEAD_ADS_PROVIDER } from "@/lib/meta-lead-ads"
 
 const channels = {
   sms: "SMS",
@@ -25,6 +27,9 @@ const fields = {
   service_text: "Service",
   message: "Message",
 }
+
+/** A Meta notification carries ids only; contact details arrive as a second submission. */
+const hasContact = (payload: Record<string, string>) => Boolean(payload.phone || payload.email)
 
 const historyLink =
   "inline-flex min-h-11 items-center text-sm text-accent-text underline-offset-4 hover:underline"
@@ -102,7 +107,7 @@ export function IntakeReviewQueue({
                               ) : null
                             )}
                           </dl>
-                          {item.channel === "meta" ? (
+                          {item.channel === "meta" && !hasContact(item.payload) ? (
                             <p className="mt-2 text-sm">
                               Only notification identifiers have been received. Contact details have
                               not been retrieved from Meta.
@@ -134,6 +139,11 @@ export function IntakeReviewQueue({
                         {item.channel==="website_form"&&item.provider==="public_website_form"?(
                           <IntakeCreateLeadForm shopId={shopId} workflowId={item.id}
                             revision={item.revision} commandId={randomUUID()}/>
+                        ):item.channel==="meta"&&item.provider===META_LEAD_ADS_PROVIDER?(
+                          hasContact(item.payload)?(
+                            <IntakeCreateLeadForm shopId={shopId} workflowId={item.id} source="Facebook lead"
+                              revision={item.revision} commandId={randomUUID()}/>
+                          ):<MetaLeadRetry shopId={shopId} workflowId={item.id}/>
                         ):null}
                       </div>
                     ) : null}

@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import Link from "next/link"
 import { notFound } from "next/navigation"
 
 import { loadPublicQuote } from "@/app/actions/quote-response"
@@ -109,6 +110,10 @@ export default async function PublicQuotePage({
 
         <footer className="text-center text-xs text-muted-foreground">
           Questions? {shop.phone ? `Call or text us at ${shop.phone}.` : "Reply to our message anytime."}
+          <br />
+          <Link href="/privacy" className="inline-flex min-h-11 items-center underline-offset-4 hover:text-foreground hover:underline">
+            {STRINGS.privacy.quoteLink}
+          </Link>
         </footer>
       </div>
     </main>

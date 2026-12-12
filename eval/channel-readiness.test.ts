@@ -1,3 +1,4 @@
+import { metaPageEvidence } from "@/lib/data/channel-readiness"
 import { describe, expect, it } from "vitest"
 import { callsReadiness, channelReadiness, configuredChannels, emailReadiness, metaReadiness, readinessStatusLabel, textingReadiness, type ReadinessShop } from "@/lib/channel-readiness"
 import { connectionStatus } from "@/lib/data/connections"
@@ -92,9 +93,25 @@ describe("email and Meta readiness", () => {
     expect(state(emailReadiness(shop({ aurinko_access_token_enc: "enc", aurinko_account_id: 1 as never }), true))).toEqual(["limited", "inbound_not_subscribed"])
     expect(state(emailReadiness(shop({ aurinko_access_token_enc: "enc", aurinko_account_id: 1 as never, aurinko_subscription_id: "sub" }), true))).toEqual(["ready"])
   })
-  it("Meta is never 'ready': the page subscription can't be confirmed yet", () => {
-    expect(state(metaReadiness(0, true))).toEqual(["not_set_up", "no_page_connected"])
+  it("Meta is ready only once every page is verified and a lead's details were read", () => {
+    const ready = { verified: 2, received: 2, failing: 0 }
+    expect(state(metaReadiness(0, true, ready))).toEqual(["not_set_up", "no_page_connected"])
     expect(state(metaReadiness(2, true))).toEqual(["limited", "page_subscription_unverified"])
+    expect(state(metaReadiness(2, true, { ...ready, verified: 1 }))).toEqual(["limited", "page_subscription_unverified"])
+    expect(state(metaReadiness(2, true, { ...ready, received: 1 }))).toEqual(["ready_to_test", "no_lead_received"])
+    expect(state(metaReadiness(2, true, { ...ready, failing: 1 }))).toEqual(["action_needed", "lead_details_failing"])
+    expect(state(metaReadiness(2, true, ready))).toEqual(["ready"])
+  })
+  it("a later failed read outranks an earlier success, and the reverse", () => {
+    const page = (ok: string | null, failed: string | null) => ({ subscription_verified_at: "2026-12-11T00:00:00Z", last_details_at: ok, last_details_error_at: failed })
+    expect(metaPageEvidence([page("2026-12-11T01:00:00+00:00", "2026-12-11T02:00:00Z")])).toEqual({ verified: 1, received: 1, failing: 1 })
+    expect(metaPageEvidence([page("2026-12-11T03:00:00Z", "2026-12-11T02:00:00+00:00")])).toEqual({ verified: 1, received: 1, failing: 0 })
+    expect(metaPageEvidence([page(null, null)])).toEqual({ verified: 1, received: 0, failing: 0 })
+  })
+  it("Meta needs the app id as well as the webhook secrets", () => {
+    const env = { META_APP_SECRET: "s", META_WEBHOOK_VERIFY_TOKEN: "t", ENCRYPTION_KEY: "k", NEXT_PUBLIC_SUPABASE_URL: "u", SUPABASE_SERVICE_ROLE_KEY: "r" }
+    expect(configuredChannels(env).meta).toBe(false)
+    expect(configuredChannels({ ...env, META_APP_ID: "1" }).meta).toBe(true)
   })
   it("an unconfigured deployment reports every channel unavailable, whatever the shop has", () => {
     const all = channelReadiness(shop({ twilio_phone_number: GRADIA, gradia_number_e164: GRADIA, a2p_status: "approved" }), {
