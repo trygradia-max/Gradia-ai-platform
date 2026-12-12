@@ -1580,6 +1580,16 @@ export const STRINGS = {
 
   /** Public quote page (/q/[token]) — P0-009. The expired state is the
    *  MINIMAL honest one; a richer re-quote CTA awaits decision Q-04. */
+  /** Page furniture for /privacy. The notice itself is src/lib/privacy-notice.ts. */
+  privacy: {
+    title: "Privacy notice",
+    description: "What information the Gradia app handles, why, who receives it, and how to have it corrected or deleted.",
+    updated: (date: string) => `Last updated ${date}`,
+    contents: "On this page",
+    link: "Privacy",
+    quoteLink: "How Gradia handles this information",
+    leadsLink: "How Gradia handles lead information",
+  },
   quotePublic: {
     validThrough: (date: string) => `Good through ${date}.`,
     expiredNotice: (date: string) =>

@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Megaphone } from "lucide-react"
 import { toast } from "sonner"
@@ -176,6 +177,10 @@ export function MetaLeadAdsCard({ state, callbackStatus }: { state: MetaLeadAdsS
       ) : (
         <p className="text-sm text-muted-foreground">{T.unavailable}</p>
       )}
+
+      <Link href="/privacy#facebook-leads" className="flex min-h-11 w-fit items-center text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+        {STRINGS.privacy.leadsLink}
+      </Link>
     </MotionCard>
   )
 }

@@ -137,7 +137,8 @@ describe("what the owner sees", () => {
   it("Facebook: unavailable, unread and not connected are different states", async () => {
     await render(<MetaLeadAdsCard state={{ ...state, configured: false }} callbackStatus={null} />)
     expect(document.body.textContent).toContain("not available on this deployment")
-    expect(document.querySelector("a")).toBeNull()
+    // The privacy notice is the only link: nothing offers to connect.
+    expect([...document.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["/privacy#facebook-leads"])
     await render(<MetaLeadAdsCard state={{ ...state, pages: null }} callbackStatus="toString" />)
     expect(document.body.textContent).toContain("could not be read")
     expect(document.querySelector("[role=alert]")).toBeNull()

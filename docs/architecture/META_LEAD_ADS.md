@@ -67,7 +67,9 @@ from reaching a Preview address; check that before blaming the webhook.
    `20261211130000_meta_lead_page_connection.sql` before deploying the code. If
    the code arrives first, Meta reads "limited" and lead details are not read;
    receiving is unaffected.
-2. Create the Meta app and publish a privacy policy that covers lead data.
+2. Have the founder review `/privacy` (`PRIVACY_NOTICE.md`), then create the Meta app. Enter
+   `https://<host>/privacy` as its privacy policy and `https://<host>/privacy#deletion` as its
+   data deletion instructions once that deployment is reachable without sign-in.
 3. Set the three required names on Preview, add the Preview-only egress exception, redeploy.
 4. Verify the webhook in Meta's dashboard. Its **Test** button sends a made-up
    page id, so a 404 for that sample is the correct answer.

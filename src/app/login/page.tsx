@@ -5,6 +5,7 @@ import { ArrowRight, Sparkles } from "lucide-react"
 import { GrainOverlay } from "@/components/gradia/grain-overlay"
 import { LoginForm } from "@/components/gradia/login-form"
 import { MeshBackground } from "@/components/gradia/mesh-background"
+import { STRINGS } from "@/lib/strings"
 
 export default function LoginPage() {
   return (
@@ -54,6 +55,13 @@ export default function LoginPage() {
           className="size-3 transition-transform duration-200 group-hover:translate-x-0.5"
           aria-hidden
         />
+      </Link>
+
+      <Link
+        href="/privacy"
+        className="relative -mt-8 inline-flex min-h-11 items-center text-xs text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
+      >
+        {STRINGS.privacy.link}
       </Link>
     </div>
   )

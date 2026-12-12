@@ -3677,3 +3677,20 @@ Verified (Node 24; `node_modules` symlinked to `../customer-starting-point/node_
 - All 140 migrations applied from zero in an embedded Postgres (PGlite), then owner/other-owner/anon/service grants, one open test, exact removal, replay, stale revision, test never becoming a person, Meta acceptance and no consent were checked there. It found one real defect, fixed: default privileges let the service role move a page between shops.
 NOT run: `eval/integration/*` (Docker did not answer), including the new `intake-connections.int.test.ts` and the changed `meta-lead-ads.int.test.ts`; CI is the authority. No browser walk. Nothing has run against Meta.
 Residuals: no Meta app, app review, business verification or platform privacy policy exists; `subscribed_fields` in Meta's reply is unconfirmed (the code refuses the connection without it); website forms still have no anti-bot control and are not a channel in readiness.
+
+[AI: claude-code] [DATE: 2026-12-11] [AREA: platform] [STATUS: done]
+Public privacy notice for the app, on the same branch as the connection slice (`claude/intake-connections`, on top of `7c919da`, base `a7d2bc2`). Pushed for one PR to `main`. Not merged, not deployed. No migration, env, proxy, Meta, billing, provider or production change. This supersedes "no platform privacy policy exists" in the entry above.
+Audit of `7c919da`: re-read in full (both migrations, page binding grants, OAuth state, token handling, replay, website test, acceptance). No defect found and no behavior changed.
+Added:
+- `/privacy`: public, prerendered, no session or request input. All text, the company name and the contact are in `src/lib/privacy-notice.ts`. Added to the public list in `src/lib/supabase/middleware.ts`.
+- Linked once each from sign-in, how-it-works, the customer quote page and the Facebook lead card (below the actions). Not added to the website form code: that form belongs to the shop's own site and its own notice.
+- It covers shop and customer roles, data held, Meta lead data, AI providers, approval and consent, named service providers, cookies, security, provisional retention, export, deletion and contact. It makes no certification or response-time claim, and says clean-up and in-app deletion are incomplete.
+- `docs/architecture/PRIVACY_NOTICE.md`: sources, Meta values and the review list.
+Identity: "Gradia.ai LLC" and the contact address come from Gradia's own published policies. The live consulting legal pages print "Gradia.aiLLC"; the founder must confirm the registered spelling.
+Tests: new `eval/privacy-notice.test.tsx`. `eval/proxy-auth-gate.test.ts` now lists five public pages. One assertion in `eval/website-intake-proof.test.tsx` changed from "no link" to "only the privacy link", which still proves an unavailable Facebook card offers no connection.
+Verified (Node 24.15.0, existing symlinked `node_modules`):
+- Full unit 250 files / 4,085 passed / 4 skipped. `tsc --noEmit` clean. ESLint 0 errors, 3 existing warnings. `git diff --check` clean.
+- `node scripts/isolated-check.mjs build` exit 0, `/privacy` static. 13/13 mutations caught, then restored (one was missed at first and the test was tightened).
+- Signed-out Chrome on the production build at 320, 390 and 1280 px: 200 with no redirect or cookie, no clipping, no console error, 44px contents links, sign-in link works.
+NOT run locally: `eval/integration/*` and migrations on a real stack, because Docker did not answer. CI is the authority. No screen reader pass.
+Residuals: founder and legal review before broad release; no job enforces the provisional audio, content or rejected-candidate periods; deletion is a manual email request; the phone receptionist's default greeting does not mention recording or AI; `trygradia.com/privacy` redirects to the consulting policy, which does not cover the app. Migrations in this PR are still only `20261211120000` and `20261211130000`, applied before the code.
