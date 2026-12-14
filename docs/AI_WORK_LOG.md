@@ -3695,3 +3695,34 @@ Verified (Node 24.15.0, existing symlinked `node_modules`):
 NOT run locally: `eval/integration/*` and migrations on a real stack, because Docker did not answer. CI is the authority. No screen reader pass.
 PR #180, first CI run: `checks` passed; `integration` had 2 failures in `channel-readiness.int.test.ts` (1,423 passed), caused by this branch. `7c919da` requires `META_APP_ID` for Facebook readiness, but that test's synthetic settings lacked it. The setting was added there; readiness code and assertions are unchanged.
 Residuals: founder and legal review before broad release; no job enforces the provisional audio, content or rejected-candidate periods; deletion is a manual email request; the phone receptionist's default greeting does not mention recording or AI; `trygradia.com/privacy` redirects to the consulting policy, which does not cover the app. Migrations in this PR are still only `20261211120000` and `20261211130000`, applied before the code.
+
+[AI: claude-code] [DATE: 2026-12-14] [AREA: platform] [STATUS: done]
+**CLAUDE LAUNCH-READINESS SWEEP** (`claude/launch-connections-sweep`, base `aa577c4` = `origin/main`; 15 local commits plus this entry, not pushed, no PR, no merge, no deploy, no env or provider change, no shared data touched, no prompt or model change). The four migrations are not applied to any shared database.
+Audit: each step of the core loop existed, but owners fell out between steps. An accepted inquiry's page refused to open; an inquiry linked to an existing customer could not become a lead; nothing could be closed; Setup did not mention the website form; a lead could be quoted but not booked; an accepted quote was silent; and several failures were saved to fields no screen read.
+Changed, by commit. Details are in `docs/architecture/LEAD_INTAKE_REVIEW.md`.
+- `7526dd9`: the page of an accepted website or Facebook inquiry opens. It allowed only four older history reasons and rejected the rest.
+- `9fe4e68` (migration `20261214120000`): a linked inquiry becomes a lead, joins an open one, or gets a vehicle. Owner only, replay-safe, bound to what the owner reviewed.
+- `261850e` (migration `20261214130000`): close with a reason, reopen, or ask again who it is. A text's own lead approval settles its inquiry. Home lists linked inquiries with no lead.
+- `8f3e5b0` (migration `20261214140000`): Setup lists website, Facebook, texts and Call Copilot with their real state. Only a real inquiry makes a source "Receiving". Call Copilot reads as not available.
+- `75d2a93`: "Book this job" from a lead prepares one booking card for Approvals.
+- `789935c`: Home says when a customer accepted a quote and no time is set.
+- `6f85a22`: confirmations, "Reply YES" texts and reminders use the shop's clock and name the zone. A 10:00 AM Pacific job was drafted as "6:00 PM".
+- `deb26ee`, `3c88c8f` (migration `20261214150000`): a lead shows what was asked, where it came from, what is still unknown, and a way back to its inquiry.
+- `184e477`: approving or dragging a job, and Call Copilot review, say when Google Calendar did not confirm it (`calendar_sync` was never read). A cancellation with no calendar connection now records the event it left behind.
+- `9e1e998`: a quote whose message is waiting, unconfirmed, or sent but not marked is no longer listed as unsent with a send button. `sendQuote` refuses a second one. "Mark as sent" finishes the bookkeeping from a recorded send.
+- `73909ac`: an owner who sends a quote link by hand, the only way to reach a Facebook customer, can open it for an answer. Before, the customer's "Book it" was refused.
+- `d146c13`: a saved draft can go by email. `2ac83f3`: a lead's history uses the shop's clock and says when it could not be read. `06a0973`: a race in this branch's own booking test, 5 failures in 24 loaded runs before, 0 in 24 after.
+Unchanged: approvals, consent, STOP/DNC, replay, the one executor and send path, tenant scope, the Google Calendar requirement for approving a booking, pricing, providers and the egress freeze.
+Verified (Node 24.15.0):
+- On the final tree: `tsc --noEmit` clean; ESLint clean on all 98 changed TypeScript files; `git diff --check` clean. `vitest related` on every changed source file: 106 files passed, 50 skipped; 1,742 tests passed, 678 skipped. The changed test files: 19 passed, 2 skipped; 339 tests passed, 12 skipped.
+- All migrations applied from zero in an embedded Postgres (scripts outside the repo), then logic, grants, other-owner, anon and service refusal, replay and stale revision: 101 + 124 + 20 + 10 + 10 checks, 0 failed. One connection only, so concurrency is not proven.
+- Old code failed the new tests where that was tried: the accepted-inquiry page (2), the shop's clock (7), the quote send guard switched off (4).
+- 390px renders of the new screens were looked at, from static markup.
+NOT run: `eval/integration/*`, because Docker does not answer here. That includes the new `intake-pipeline.int.test.ts` and `intake-close.int.test.ts`; CI is the authority for them and for real PostgREST syntax and RLS (for example `.in("payload->>quote_id", …)` in `quote-send-state.ts`). Also not run: the full unit suite (the founder deferred it), a production build, a signed-in browser walk, and any provider.
+Deploy order: apply the four migrations right before the code. The approval-follow trigger is live once applied, and the current build cannot open an inquiry page whose history has the new reasons. Without `…140000` Setup says website and texts could not be checked; without `…150000` every lead panel says its inquiry could not be read.
+Blocked outside the code: the Meta app is in Development mode (review, business verification); provider egress is frozen; Preview uses the production database, so a pushed branch's preview would run this code on production data without its migrations; no route hands Call Copilot a live call.
+Needs a founder decision:
+- The assistant works out "Saturday 3pm" from a UTC date and is not told the shop's zone (`src/lib/owner-agent.ts`). It is a prompt change, so it waits for the evals. Approvals shows the time before anything is booked.
+- Every inbound text, including STOP, "YES" and "thanks", opens an inquiry that needs a decision.
+- A shop without a connected Google Calendar cannot approve any booking.
+Residuals: texts already waiting keep the words they were drafted with, so check the time before approving an old one. Accepted quotes are on Home only, not in the managers' queue. Older leads have no recorded source and were not backfilled. Two tabs can prepare two booking cards; each still needs approval. A quote whose send has no confirmed result needs a new quote.
