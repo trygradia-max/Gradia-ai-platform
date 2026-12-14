@@ -14,7 +14,7 @@ import { STRINGS } from "@/lib/strings"
 
 const S = STRINGS.pages.customers.quoteSend
 const quote = (over: Partial<QuoteListEntry> = {}) => ({
-  id: "q-1", status: "draft", total_cents: 25000, line_items: [{}], created_at: new Date().toISOString(), created_by: "owner", public_token: "tok", customer_name: "Dana Reyes", send: null, ...over,
+  id: "q-1", status: "draft", total_cents: 25000, line_items: [{}], created_at: new Date().toISOString(), created_by: "owner", public_token: "tok", customer_name: "Dana Reyes", customer_id: "cust-1", reach: { sms: true, email: false }, send: null, ...over,
 }) as QuoteListEntry
 const section = (title: string) => within(screen.getByText(new RegExp(`^${title} · `)).closest("section")!)
 
@@ -109,5 +109,33 @@ describe("sending the link by hand", () => {
     cleanup()
     panel("sent")
     expect(screen.getByRole("button", { name: "Book it" })).toBeTruthy()
+  })
+})
+
+describe("how a draft can be sent", () => {
+  const sends = () => screen.queryAllByRole("button", { name: /^Send by/ }).map((b) => b.textContent)
+  it("offers only what can reach the customer", () => {
+    for (const [reach, offered] of [
+      [{ sms: true, email: false }, [S.byText]],
+      [{ sms: false, email: true }, [S.byEmail]],
+      [{ sms: true, email: true }, [S.byText, S.byEmail]],
+    ] as const) {
+      render(<QuotesList quotes={[quote({ reach })]} />)
+      expect(sends()).toEqual(offered)
+      cleanup()
+    }
+  })
+  it("an email-only customer's quote goes by email", async () => {
+    mocks.send.mockResolvedValue({ ok: true, via: "email" })
+    render(<QuotesList quotes={[quote({ reach: { sms: false, email: true } })]} />)
+    fireEvent.click(screen.getByRole("button", { name: S.byEmail }))
+    await waitFor(() => expect(mocks.toast.success).toHaveBeenCalledWith(S.sentByEmail))
+    expect(mocks.send).toHaveBeenCalledWith("q-1", "email")
+  })
+  it("with no phone or email it says so and leads to the record", () => {
+    render(<QuotesList quotes={[quote({ reach: { sms: false, email: false } })]} />)
+    expect(sends()).toEqual([])
+    expect(screen.getByText(S.noReach)).toBeTruthy()
+    expect(screen.getByRole("link", { name: S.openCustomer }).getAttribute("href")).toBe("/customers/cust-1")
   })
 })

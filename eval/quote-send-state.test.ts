@@ -38,7 +38,7 @@ const wentOut = (over: Row = {}) => send({ status: "approved", result_id: "msg-1
 /** Filters for real, so a row from another shop or quote is only found if the code asks for it. */
 function database(actions: Row[], quote: Row = {}, broken: string[] = []) {
   const tables: Record<string, Row[]> = {
-    quotes: [{ id: Q, shop_id: "shop-1", customer_id: "cust-1", lead_id: "lead-1", status: "draft", sent_via: null, sent_at: null, total_cents: 25000, public_token: "tok", customers: { name: "Dana Reyes" }, ...quote }],
+    quotes: [{ id: Q, shop_id: "shop-1", customer_id: "cust-1", lead_id: "lead-1", status: "draft", sent_via: null, sent_at: null, total_cents: 25000, public_token: "tok", customers: { name: "Dana Reyes", phone: null, email: "dana@example.test" }, ...quote }],
     customers: [{ id: "cust-1", shop_id: "shop-1", name: "Dana Reyes", phone: "+15035550142", email: "dana@example.test" }],
     pending_actions: actions.map((a) => ({ ...a })),
   }
@@ -132,7 +132,7 @@ describe("sending a draft", () => {
 describe("the list", () => {
   it("carries the state for drafts only", async () => {
     database([send()])
-    expect((await listQuotesForCurrentShop())![0]).toMatchObject({ customer_name: "Dana Reyes", send: { state: "waiting" } })
+    expect((await listQuotesForCurrentShop())![0]).toMatchObject({ customer_name: "Dana Reyes", reach: { sms: false, email: true }, send: { state: "waiting" } })
     database([wentOut()], { status: "sent" })
     expect((await listQuotesForCurrentShop())![0]!.send).toBeNull()
   })

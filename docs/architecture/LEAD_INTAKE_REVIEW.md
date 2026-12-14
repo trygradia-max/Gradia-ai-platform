@@ -554,3 +554,14 @@ can't be responded to anymore". The owner was not told.
 - The customer's page offers no button for a draft and says the quote is not open yet.
 - Copying the link of a quote whose message is waiting in Approvals says it cannot be
   answered until that message goes out.
+
+### A saved draft can be sent by email
+
+The Quotes tab offered a saved draft only by text. A customer with just an email got "No
+phone on file — try email", with no such button. Quotes drafted by Gradia can only be sent
+from this tab.
+
+- A draft offers **Send by text** when a phone is on file and **Send by email** when an email
+  is. With neither, it says so and leads to the customer's record.
+- Being on file is not permission to send. Consent, opt-out, quiet hours and the connected
+  inbox are still checked by the one send path, and a held message waits in Approvals.

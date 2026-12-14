@@ -374,6 +374,8 @@ export async function markQuoteSharedByOwner(quoteId: string): Promise<{ ok: tru
 
 export type QuoteListEntry = QuoteRow & {
   customer_name: string | null
+  /** Which messages could reach this customer: a phone or an email is on file. Not a permission to send. */
+  reach: { sms: boolean; email: boolean }
   /** For a draft: where its own message stands. "unreadable" is not "none". */
   send: QuoteSendState | "unreadable" | null
 }
@@ -384,7 +386,7 @@ export async function listQuotesForCurrentShop(): Promise<QuoteListEntry[] | nul
   const supabase = await createClient()
   const { data, error } = await supabase
     .from("quotes")
-    .select("*, customers(name)")
+    .select("*, customers(name, phone, email)")
     .eq("shop_id", shop.id)
     .order("created_at", { ascending: false })
     .limit(200)
@@ -392,11 +394,12 @@ export async function listQuotesForCurrentShop(): Promise<QuoteListEntry[] | nul
     console.warn("[quotes] list could not be read:", error.message)
     return null
   }
-  const quotes = (data as (QuoteRow & { customers: { name: string | null } | null })[] | null) ?? []
+  const quotes = (data as (QuoteRow & { customers: Pick<CustomerRow, "name" | "phone" | "email"> | null })[] | null) ?? []
   const sends = await readQuoteSends(supabase, shop.id, quotes.filter((q) => q.status === "draft").map((q) => q.id))
   return quotes.map(({ customers, ...q }) => ({
     ...q,
     customer_name: customers?.name ?? null,
+    reach: { sms: Boolean(customers?.phone?.trim()), email: Boolean(customers?.email?.trim()) },
     send: q.status !== "draft" ? null : sends ? quoteSendState(sends.get(q.id) ?? []) : "unreadable",
   }))
 }

@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { Check, CircleAlert, ExternalLink, FileText, Loader2, MessageSquare } from "lucide-react"
+import { Check, CircleAlert, ExternalLink, FileText, Loader2, Mail, MessageSquare } from "lucide-react"
 import { toast } from "sonner"
 
 import { markQuoteAsSent, markQuoteSharedByOwner, sendQuote, type QuoteListEntry } from "@/app/actions/quotes"
@@ -50,9 +50,9 @@ export function QuotesList({ quotes }: { quotes: QuoteListEntry[] | null }) {
   const change = (id: string, patch: Partial<QuoteListEntry>) =>
     setRows((prev) => prev.map((q) => (q.id === id ? { ...q, ...patch } : q)))
 
-  async function sendDraft(id: string) {
+  async function sendDraft(id: string, via: "sms" | "email") {
     setSending(id)
-    const result = await sendQuote(id, "sms")
+    const result = await sendQuote(id, via)
     setSending(null)
     if (!result.ok) {
       toast[result.held ? "info" : "error"](
@@ -62,7 +62,7 @@ export function QuotesList({ quotes }: { quotes: QuoteListEntry[] | null }) {
       if (result.send) change(id, { send: result.send })
       return
     }
-    toast.success("Quote sent by text.")
+    toast.success(via === "sms" ? S.sentByText : S.sentByEmail)
     change(id, { status: "sent", send: null })
   }
 
@@ -159,9 +159,11 @@ export function QuotesList({ quotes }: { quotes: QuoteListEntry[] | null }) {
                         <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
                         {S.state[send.state][send.via]}
                       </p>
+                    ) : q.status === "draft" && !q.reach.sms && !q.reach.email ? (
+                      <p className="mt-1 max-w-xl text-sm text-muted-foreground">{S.noReach}</p>
                     ) : null}
                   </div>
-                  <div className="flex shrink-0 items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     {send?.state === "unmarked" ? (
                       <Button type="button" size="sm" className="min-h-11 gap-1.5 sm:min-h-8" disabled={sending === q.id} onClick={() => markSent(q.id, markQuoteAsSent)}>
                         {sending === q.id ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Check className="size-3.5" aria-hidden />}
@@ -172,20 +174,28 @@ export function QuotesList({ quotes }: { quotes: QuoteListEntry[] | null }) {
                         {send.state === "waiting" ? S.openApproval : S.openRecord}
                       </Link>
                     ) : q.status === "draft" ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        className="h-8 gap-1.5"
-                        disabled={sending === q.id}
-                        onClick={() => sendDraft(q.id)}
-                      >
-                        {sending === q.id ? (
-                          <Loader2 className="size-3.5 animate-spin" aria-hidden />
-                        ) : (
-                          <MessageSquare className="size-3.5" aria-hidden />
-                        )}
-                        Send by text
-                      </Button>
+                      (["sms", "email"] as const).filter((via) => q.reach[via]).map((via, i) => {
+                        const Icon = sending === q.id ? Loader2 : via === "sms" ? MessageSquare : Mail
+                        return (
+                          <Button
+                            key={via}
+                            type="button"
+                            size="sm"
+                            variant={i === 0 ? "default" : "outline"}
+                            className="min-h-11 gap-1.5 sm:min-h-8"
+                            disabled={sending === q.id}
+                            onClick={() => sendDraft(q.id, via)}
+                          >
+                            <Icon className={sending === q.id ? "size-3.5 animate-spin" : "size-3.5"} aria-hidden />
+                            {via === "sms" ? S.byText : S.byEmail}
+                          </Button>
+                        )
+                      })
+                    ) : null}
+                    {q.status === "draft" && !send && !q.reach.sms && !q.reach.email ? (
+                      <Link href={`/customers/${q.customer_id}`} className={buttonVariants({ size: "sm", className: "min-h-11 sm:min-h-8" })}>
+                        {S.openCustomer}
+                      </Link>
                     ) : null}
                     {q.status === "accepted" ? (
                       <Link href={`/customers/bookings/new?quote=${q.id}`} className={buttonVariants({ size: "sm", className: "h-8" })}>
