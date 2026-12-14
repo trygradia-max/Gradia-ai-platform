@@ -22,6 +22,7 @@ import {
   renderTemplate,
   type AutomationConfig,
 } from "@/lib/automations"
+import { bookingZone } from "@/lib/shop-day"
 import { draftAppointmentReminderSms } from "@/lib/sms-drafter"
 import { createServiceClient } from "@/lib/supabase/service"
 import type { AppointmentRow, CustomerRow, ShopRow } from "@/lib/types/database"
@@ -36,7 +37,7 @@ const WINDOW_UPPER_HOURS = 25
 type JoinedAppointment = AppointmentRow & {
   shop: Pick<
     ShopRow,
-    "id" | "name" | "owner_id" | "twilio_phone_number" | "plan" | "voice_addon" | "credit_period_start"
+    "id" | "name" | "owner_id" | "twilio_phone_number" | "plan" | "voice_addon" | "credit_period_start" | "timezone"
   > | null
   customer: Pick<CustomerRow, "id" | "name" | "phone"> | null
 }
@@ -67,7 +68,7 @@ async function handle(request: Request) {
     .select(
       `
         *,
-        shop:shops!inner(id, name, owner_id, twilio_phone_number, plan, voice_addon, credit_period_start),
+        shop:shops!inner(id, name, owner_id, twilio_phone_number, plan, voice_addon, credit_period_start, timezone),
         customer:customers(id, name, phone)
       `
     )
@@ -146,7 +147,7 @@ async function stageReminder(
         customerName: appt.customer.name ?? "there",
         service: appt.service_name,
         isoStartTime: appt.scheduled_at,
-        timezone: appt.timezone,
+        timezone: bookingZone(appt.timezone, appt.shop.timezone),
         vehicle: null,
       })
   if (!draft) return false

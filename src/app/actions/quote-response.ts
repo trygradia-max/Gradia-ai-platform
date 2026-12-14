@@ -6,6 +6,7 @@ import { recordInteraction } from "@/lib/memory"
 import { moveLeadToStage } from "@/lib/pipeline"
 import { isQuoteExpired, quoteDurationMinutes, type QuotableService } from "@/lib/quotes"
 import { checkRateLimit } from "@/lib/rate-limit"
+import { formatDateTime, resolveTimeZone } from "@/lib/shop-day"
 import { STRINGS } from "@/lib/strings"
 import { createServiceClient } from "@/lib/supabase/service"
 import type { QuoteRow, ShopRow, VehicleSizeClass } from "@/lib/types/database"
@@ -25,7 +26,7 @@ import type { QuoteRow, ShopRow, VehicleSizeClass } from "@/lib/types/database"
  */
 
 type QuoteWithShop = QuoteRow & {
-  shops: Pick<ShopRow, "id" | "name" | "phone" | "location" | "owner_id" | "voice_config"> | null
+  shops: Pick<ShopRow, "id" | "name" | "phone" | "location" | "owner_id" | "voice_config" | "timezone"> | null
   customers: { id: string; name: string | null; phone: string | null; email: string | null } | null
   vehicles: { year: number | null; make: string | null; model: string | null; color: string | null } | null
 }
@@ -36,7 +37,7 @@ export async function loadPublicQuote(token: string): Promise<QuoteWithShop | nu
   const { data } = await supabase
     .from("quotes")
     .select(
-      "*, shops(id, name, phone, location, owner_id, voice_config), customers(id, name, phone, email), vehicles(year, make, model, color)"
+      "*, shops(id, name, phone, location, owner_id, voice_config, timezone), customers(id, name, phone, email), vehicles(year, make, model, color)"
     )
     .eq("public_token", token)
     .maybeSingle()
@@ -143,7 +144,7 @@ export async function respondToQuote(
   const supabase = createServiceClient()
   const { data } = await supabase
     .from("quotes")
-    .select("*, shops(id, name, owner_id, voice_config), customers(id, name, phone, email)")
+    .select("*, shops(id, name, owner_id, voice_config, timezone), customers(id, name, phone, email)")
     .eq("public_token", token)
     .maybeSingle()
   const quote = data as QuoteWithShop | null
@@ -312,7 +313,8 @@ export async function respondToQuote(
 
   // P0-009: never a silent drop — the customer accepted and asked for a
   // time we could not stage; the owner learns it from the timeline.
-  if (stagingIssue) {
+  if (stagingIssue && start) {
+    const asked = formatDateTime(start, resolveTimeZone(quote.shops.timezone).zone, { withZone: true })
     console.warn(
       `[quote-response] acceptance without booking (${stagingIssue}) — quote ${quote.id} shop ${quote.shop_id}`
     )
@@ -323,8 +325,8 @@ export async function respondToQuote(
       role: "system",
       content:
         stagingIssue === "no_phone"
-          ? `Customer accepted and asked for ${start?.toISOString()}, but no phone is on file — no booking was staged. Reach out to schedule.`
-          : `Customer accepted and asked for ${start?.toISOString()}, but staging the booking failed — no booking was staged. Reach out to schedule.`,
+          ? `Customer accepted and asked for ${asked}, but no phone is on file — no booking was staged. Reach out to schedule.`
+          : `Customer accepted and asked for ${asked}, but staging the booking failed — no booking was staged. Reach out to schedule.`,
       metadata: {
         kind: "quote",
         quote_id: quote.id,

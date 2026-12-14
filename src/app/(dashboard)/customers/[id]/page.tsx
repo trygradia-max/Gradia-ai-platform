@@ -38,6 +38,7 @@ import {
 import { SIZE_CLASS_LABELS } from "@/lib/service-menu"
 import { formatPriceUsd } from "@/lib/service-pricing"
 import { requireShop } from "@/lib/shop"
+import { formatDateTime, resolveTimeZone } from "@/lib/shop-day"
 import { STRINGS } from "@/lib/strings"
 import { createClient } from "@/lib/supabase/server"
 import type {
@@ -62,15 +63,6 @@ const LEAD_STATUS_LABEL: Record<LeadStatus, string> = {
   booked: "Booked",
 }
 
-function formatAbsolute(iso: string): string {
-  return new Intl.DateTimeFormat(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(new Date(iso))
-}
-
 export default async function CustomerDetailPage({
   params,
 }: {
@@ -89,10 +81,11 @@ export default async function CustomerDetailPage({
   const supabase = await createClient()
   const { data: shopRow } = await supabase
     .from("shops")
-    .select("twilio_phone_number")
+    .select("twilio_phone_number, timezone")
     .eq("id", shopCtx.id)
     .single()
-  const shop = shopRow as Pick<ShopRow, "twilio_phone_number"> | null
+  const shop = shopRow as Pick<ShopRow, "twilio_phone_number" | "timezone"> | null
+  const { zone } = resolveTimeZone(shop?.timezone)
   // One connection truth (UX-001): same predicate as Home/Settings.
   const canSms = Boolean(connectionStatus(shop).sms.connected && customer.phone)
 
@@ -163,7 +156,7 @@ export default async function CustomerDetailPage({
       {/* minmax(0, …): long text wraps or truncates inside its column instead of widening the page. */}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <InteractionTimeline interactions={interactions} />
-        <PipelineCard leads={leads} appointments={appointments} quotes={quotes} />
+        <PipelineCard leads={leads} appointments={appointments} quotes={quotes} zone={zone} />
       </div>
 
       {canSms ? (
@@ -308,7 +301,7 @@ const QUOTE_TONE: Record<QuoteStatus, StatusPillTone> = {
   expired: "muted",
 }
 
-function QuotesList({ quotes }: { quotes: CustomerQuoteLine[] | null }) {
+function QuotesList({ quotes, zone }: { quotes: CustomerQuoteLine[] | null; zone: string }) {
   return (
     <div className="space-y-2.5 border-t border-border pt-5">
       <div className="flex items-center justify-between gap-2">
@@ -333,7 +326,7 @@ function QuotesList({ quotes }: { quotes: CustomerQuoteLine[] | null }) {
                     {q.is_range ? "Range" : formatPriceUsd(q.total_cents)}
                   </span>
                   <span className="block text-xs text-muted-foreground">
-                    {formatAbsolute(q.created_at)}
+                    {formatDateTime(q.created_at, zone)}
                     {q.created_by === "agent" ? ` · ${STRINGS.pages.customers.draftedByGradia}` : ""}
                   </span>
                 </span>
@@ -353,10 +346,13 @@ function PipelineCard({
   leads,
   appointments,
   quotes,
+  zone,
 }: {
   leads: LeadRow[]
   appointments: AppointmentRow[]
   quotes: CustomerQuoteLine[] | null
+  /** The shop's clock. */
+  zone: string
 }) {
   const totalCount = leads.length + appointments.length
 
@@ -397,7 +393,7 @@ function PipelineCard({
           )}
         </div>
 
-        <QuotesList quotes={quotes} />
+        <QuotesList quotes={quotes} zone={zone} />
 
         <div className="space-y-2.5 border-t border-border pt-5">
           <div className="flex items-center justify-between gap-2">
@@ -428,7 +424,7 @@ function PipelineCard({
                       ) : null}
                     </p>
                     <p className="font-data text-xs text-muted-foreground">
-                      {formatAbsolute(a.scheduled_at)}
+                      {formatDateTime(a.scheduled_at, zone)}
                     </p>
                   </div>
                 </li>

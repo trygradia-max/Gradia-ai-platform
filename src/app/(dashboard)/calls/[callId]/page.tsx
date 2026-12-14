@@ -4,23 +4,12 @@ import { ArrowLeft, PhoneCall, Sparkles, User } from "lucide-react"
 
 import { StatusPill } from "@/components/ui/status-pill"
 import { getCallRecordView } from "@/lib/data/call-records"
+import { readShopZone } from "@/lib/data/proposal-context"
 import { requireShop } from "@/lib/shop"
+import { formatDateTime } from "@/lib/shop-day"
 import { STRINGS } from "@/lib/strings"
 
 export const dynamic = "force-dynamic"
-
-function fmtWhen(iso: string | null): string | null {
-  if (!iso) return null
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return null
-  return d.toLocaleString(undefined, {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  })
-}
 
 function fmtDuration(seconds: number | null): string | null {
   if (!seconds || seconds <= 0) return null
@@ -55,7 +44,7 @@ export default async function CallRecordPage({
 
   const s = STRINGS.pages.call
   const { record } = view
-  const when = fmtWhen(record?.started_at ?? null)
+  const when = record?.started_at ? formatDateTime(record.started_at, await readShopZone()) : null
   const duration = fmtDuration(record?.duration_seconds ?? null)
   const endedReason = fmtEndedReason(record?.ended_reason ?? null)
 

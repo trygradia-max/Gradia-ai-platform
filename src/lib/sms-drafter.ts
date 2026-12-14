@@ -32,6 +32,7 @@ import {
   type BoundaryModelClient,
   type BoundaryResult,
 } from "@/lib/provider-boundary"
+import { formatDateTime } from "@/lib/shop-day"
 
 const CLAUDE_MODEL = "claude-haiku-4-5-20251001"
 const TOOL_NAME = "draft_sms_reply"
@@ -207,28 +208,14 @@ function firstName(full: string): string {
   return full.trim().split(/\s+/)[0] || full
 }
 
-function formatWhen(iso: string, timezone: string | null): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return iso
-  const opts: Intl.DateTimeFormatOptions = {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone: timezone ?? undefined,
-    timeZoneName: timezone ? "short" : undefined,
-  }
-  return new Intl.DateTimeFormat("en-US", opts).format(d)
-}
-
 export async function draftBookingConfirmationSms(input: {
   shopName: string
   customerName: string
   service: string | null
   isoStartTime: string
   durationMinutes: number
-  timezone: string | null
+  /** Never null: see bookingZone(). */
+  timezone: string
   vehicle: string | null
 }): Promise<string | null> {
   const llm = new ChatAnthropic({
@@ -243,7 +230,7 @@ export async function draftBookingConfirmationSms(input: {
     shop_name: input.shopName.trim() || "the shop",
     first_name: firstName(input.customerName) || "there",
     service: input.service?.trim() || "your detail",
-    when_text: formatWhen(input.isoStartTime, input.timezone),
+    when_text: formatDateTime(input.isoStartTime, input.timezone, { withZone: true }),
     duration_min: String(input.durationMinutes),
     vehicle: input.vehicle?.trim() || "(not specified)",
   })
@@ -383,7 +370,8 @@ export async function draftAppointmentReminderSms(input: {
   customerName: string
   service: string | null
   isoStartTime: string
-  timezone: string | null
+  /** Never null: see bookingZone(). */
+  timezone: string
   vehicle: string | null
 }): Promise<string | null> {
   const llm = new ChatAnthropic({
@@ -398,7 +386,7 @@ export async function draftAppointmentReminderSms(input: {
     shop_name: input.shopName.trim() || "the shop",
     first_name: firstName(input.customerName) || "there",
     service: input.service?.trim() || "your detail",
-    when_text: formatWhen(input.isoStartTime, input.timezone),
+    when_text: formatDateTime(input.isoStartTime, input.timezone, { withZone: true }),
     vehicle: input.vehicle?.trim() || "(not specified)",
   })
 

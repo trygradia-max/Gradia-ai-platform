@@ -52,6 +52,7 @@ import {
   draftAppointmentReminderSms,
   draftCustomSmsForCustomer,
 } from "@/lib/sms-drafter"
+import { bookingZone, formatDateTime } from "@/lib/shop-day"
 import type {
   AgentConfig,
   AppointmentRow,
@@ -464,7 +465,7 @@ async function executeAppointmentReminderEmail(
       customerName: appt.customer?.name ?? "there",
       service: appt.service_name,
       isoStartTime: appt.scheduled_at,
-      timezone: appt.timezone,
+      timezone: bookingZone(appt.timezone, shop.timezone),
       vehicle: null,
     }).catch(() => null)
     if (!draft) continue
@@ -643,7 +644,7 @@ async function executeAppointmentReminderSms(
       customerName: appt.customer?.name ?? "there",
       service: appt.service_name,
       isoStartTime: appt.scheduled_at,
-      timezone: appt.timezone,
+      timezone: bookingZone(appt.timezone, shop.timezone),
       vehicle: null,
     }).catch(() => null)
     if (!body) continue
@@ -1449,20 +1450,7 @@ async function executeBookingApprovedPrepEmail(
     agent.config.action.intent_summary?.trim() ||
     "Send a brief pre-appointment note with anything they should know before we see them."
 
-  const whenText = (() => {
-    try {
-      return new Date(event.isoStartTime).toLocaleString(undefined, {
-        weekday: "long",
-        month: "short",
-        day: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
-        timeZone: event.timezone ?? undefined,
-      })
-    } catch {
-      return event.isoStartTime
-    }
-  })()
+  const whenText = formatDateTime(event.isoStartTime, bookingZone(event.timezone, shop.timezone), { withZone: true })
 
   const draft = await draftCustomEmailForCustomer({
     shopName: shop.name,

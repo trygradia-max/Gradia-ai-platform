@@ -456,3 +456,24 @@ them scheduled" with no button.
 - If any of those reads fails, Home says accepted quotes could not be checked. It never
   shows an all-clear.
 - Home only. The shared operations queue, and so a manager's queue, does not carry it yet.
+
+### Whose clock a booking is told on
+
+A booking made from an accepted quote, by the assistant or by Call Copilot stores no time
+zone. The texts built from it used the server's clock and named no zone, so a 10:00 AM
+Pacific job was drafted as "6:00 PM".
+
+- No zone on a booking means the shop's clock, read when the message is written
+  (`bookingZone` in `src/lib/shop-day.ts`). Nothing is copied onto the appointment, so a
+  corrected shop time zone also corrects messages not yet drafted.
+- The confirmation, the "Reply YES" text, the text and email reminders and the
+  after-booking email name the zone ("10:00 AM PST"). The drafters no longer accept a
+  missing zone, so a new caller has to choose one.
+- The customer's file and the call record show the shop's clock, like Home.
+- When an accepted quote's preferred time could not be turned into a booking card, the
+  note gives that time on the shop's clock instead of a raw timestamp.
+- Texts already waiting in Approvals keep the words they were drafted with. Read the time
+  before approving one drafted earlier.
+- Not changed: the assistant works out "Saturday 3pm" from a UTC date and is not told the
+  shop's zone (`src/lib/owner-agent.ts`). That is a prompt change, so it waits for the
+  evals. Approvals shows the resulting time before anything is booked.

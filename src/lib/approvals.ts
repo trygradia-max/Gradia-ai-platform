@@ -57,6 +57,7 @@ import { moveLeadToStage, stageFromLegacyStatus } from "@/lib/pipeline"
 import { buildQuoteLineItem, computeQuoteTotals, matchMenuServices } from "@/lib/quotes"
 import { parseVehicle } from "@/lib/vehicle"
 import { upsertCustomerVehicle, vehiclesByCustomerIds } from "@/lib/vehicles"
+import { bookingZone } from "@/lib/shop-day"
 import { draftBookingConfirmationSms } from "@/lib/sms-drafter"
 import { bookingDurationHold, resolveBookingDuration } from "@/lib/booking-duration"
 import { smsGateForShop } from "@/lib/telephony-provider"
@@ -1953,7 +1954,7 @@ async function queueBookingConfirmationSms(
     service: proposal.service,
     isoStartTime: proposal.iso_start_time,
     durationMinutes: proposal.duration_minutes,
-    timezone: proposal.timezone,
+    timezone: bookingZone(proposal.timezone, shop.timezone),
     vehicle: proposal.car_info,
   })
   if (!draft) return null

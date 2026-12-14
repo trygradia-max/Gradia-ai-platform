@@ -6,6 +6,7 @@ import * as aurinko from "@/lib/aurinko"
 import * as availability from "@/lib/availability"
 import * as pipeline from "@/lib/pipeline"
 import { executeApproval } from "@/lib/approvals"
+import { draftBookingConfirmationSms } from "@/lib/sms-drafter"
 
 /**
  * P0-009 — quote-backed booking execution, Tier 1. Locks the executor-level
@@ -38,6 +39,8 @@ vi.mock("@/lib/crm-provider", () => ({
   pushBookingToCrm: vi.fn(async () => undefined),
   pushLeadToCrm: vi.fn(async () => undefined),
 }))
+// No draft, so no confirmation card: these tests check the booking, and what the drafter is told.
+vi.mock("@/lib/sms-drafter", () => ({ draftBookingConfirmationSms: vi.fn(async () => null) }))
 vi.mock("@/lib/agent-events", () => ({
   dispatchAgentEvent: vi.fn(async () => undefined),
 }))
@@ -116,6 +119,8 @@ function mockDb(opts: {
   rpcResult?: Record<string, unknown> | Error
   /** maybeSingle/single terminal rows per table (quotes, leads, appointments…). */
   tables?: Record<string, Record<string, unknown> | null>
+  /** Extra columns on the shop row. */
+  shop?: Record<string, unknown>
   /** Per-table read ERROR (a real fault, distinct from a clean not-found). */
   readErrors?: Record<string, { message: string }>
   writes?: Write[]
@@ -152,6 +157,7 @@ function mockDb(opts: {
                 aurinko_account_id: null,
                 aurinko_access_token_enc: "enc",
                 aurinko_token_expires_at: null,
+                ...opts.shop,
               }
             : (opts.tables?.[table] ?? null)
       const chain: Record<string, unknown> = {}
@@ -210,6 +216,14 @@ afterEach(() => {
 })
 
 describe("executeBookAppointment — quote refs resolve the EXISTING lead (P0-009)", () => {
+  it("the confirmation is told on the shop's clock: an accepted quote carries no time zone", async () => {
+    const shop = { name: "Shine Co", twilio_phone_number: "+15035550101", timezone: "Pacific/Honolulu" }
+    for (const [timezone, told] of [[null, "Pacific/Honolulu"], ["America/Denver", "America/Denver"]] as const) {
+      const db = mockDb({ tables: RESOLVING_TABLES, shop, payload: quotePayload({ timezone }) })
+      expect((await executeApproval(db, "pa-1", "shop-1", { userId: "owner-1" })).ok).toBe(true)
+      expect(vi.mocked(draftBookingConfirmationSms)).toHaveBeenLastCalledWith(expect.objectContaining({ isoStartTime: RANGE.start, timezone: told }))
+    }
+  })
   it("payload with quote_id/lead_id: NO new lead; existing lead moves to booked; appointment linked", async () => {
     const writes: Write[] = []
     const db = mockDb({ tables: RESOLVING_TABLES, writes })

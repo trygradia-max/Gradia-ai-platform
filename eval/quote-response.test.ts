@@ -318,6 +318,7 @@ describe("respondToQuote — no-phone / staging-failure acceptance is never sile
     const calls: Call[] = []
     currentDb = mockDb({
       quote: baseQuote({
+        shops: { id: "shop-1", name: "Shine Co", owner_id: "owner-1", voice_config: null, timezone: "Pacific/Honolulu" },
         customers: { id: "cust-1", name: "Ada", phone: null, email: "ada@example.test" },
       }),
       calls,
@@ -332,6 +333,8 @@ describe("respondToQuote — no-phone / staging-failure acceptance is never sile
     expect(note).toBeDefined()
     expect((note?.[1].metadata as { reason?: string }).reason).toBe("no_phone")
     expect(note?.[1].content).toContain("no phone")
+    // The owner reads the time the customer asked for on the shop's clock, not as a raw timestamp.
+    expect(note?.[1].content).toMatch(/asked for Fri, Feb 1, 7:00\sAM HST, but/)
   })
 
   it("staging insert failure: accepted, bookingStaged false, note records the drop", async () => {
