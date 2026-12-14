@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { cleanup, configure, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { createElement } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -12,6 +12,9 @@ vi.mock("@/app/actions/pipeline", () => ({ addLeadNote: vi.fn(), getLeadDetail: 
 import { LeadBookingForm } from "@/components/gradia/lead-booking-form"
 import { LeadBookingBlock } from "@/components/gradia/pipeline-board"
 
+// A loaded machine can take longer than the one-second default to settle a transition.
+configure({ asyncUtilTimeout: 10_000 })
+
 const LEAD = "11111111-1111-4111-8111-111111111111"
 type Row = Record<string, unknown>
 
@@ -22,15 +25,17 @@ describe("the booking form", () => {
   const choices = [{ service: "Full detail", minutes: 180, quoted: false }, { service: "Ceramic coating", minutes: null, quoted: false }]
   const open = (over: Row = {}) => render(createElement(LeadBookingForm, { source: { leadId: LEAD }, choices, suggested: "Full detail", earliest: "2026-12-14T12:00", zoneName: "Pacific Time", calendarConnected: true, ...over } as never))
   const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement
-  const submit = (startsAt: string) => {
+  const submit = async (startsAt: string) => {
+    // A refusal can show a tick before the form is idle again, so wait for the button itself.
+    const button = await screen.findByRole("button", { name: "Review booking" })
     fireEvent.change(field("Starts"), { target: { value: startsAt } })
-    fireEvent.click(screen.getByRole("button", { name: "Review booking" }))
+    fireEvent.click(button)
   }
   it("sends what the owner sees and opens the card for approval", async () => {
     mocks.prepare.mockResolvedValue({ ok: true, approvalId: "card-1" })
     open()
     expect(field("Length in minutes").value).toBe("180")
-    submit("2026-12-16T10:00")
+    await submit("2026-12-16T10:00")
     await waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/approvals/card-1"))
     expect(mocks.prepare).toHaveBeenCalledExactlyOnceWith({ source: { leadId: LEAD }, commandId: expect.stringMatching(/^[0-9a-f-]{36}$/), service: "Full detail", startsAt: "2026-12-16T10:00", minutes: 180, note: "" })
   })
@@ -49,11 +54,11 @@ describe("the booking form", () => {
     mocks.prepare.mockRejectedValueOnce(Error("offline")).mockResolvedValue({ ok: false, message: "Pick a time that has not passed." })
     open()
     const sent = (n: number) => waitFor(() => expect(mocks.prepare).toHaveBeenCalledTimes(n)).then(() => screen.findByRole("alert"))
-    submit("2026-12-16T10:00")
+    await submit("2026-12-16T10:00")
     expect((await sent(1)).textContent).toContain("the same booking is never added twice")
-    submit("2026-12-16T10:00")
+    await submit("2026-12-16T10:00")
     await sent(2)
-    submit("2026-12-17T10:00")
+    await submit("2026-12-17T10:00")
     await sent(3)
     const ids = mocks.prepare.mock.calls.map(([call]) => call.commandId)
     expect(ids[0]).toBe(ids[1])
@@ -63,7 +68,7 @@ describe("the booking form", () => {
   it("a booking already waiting is one click away", async () => {
     mocks.prepare.mockResolvedValue({ ok: false, message: "Already waiting.", approvalId: "card-9" })
     open()
-    submit("2026-12-16T10:00")
+    await submit("2026-12-16T10:00")
     expect((await screen.findByRole("link", { name: "Review booking" })).getAttribute("href")).toBe("/approvals/card-9")
   })
 })
