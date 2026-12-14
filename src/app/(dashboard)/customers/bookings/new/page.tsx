@@ -9,6 +9,7 @@ import { DetailRows } from "@/components/gradia/operating-panel"
 import { SectionHeader } from "@/components/gradia/section-header"
 import { buttonVariants } from "@/components/ui/button"
 import { readLeadBooking, type LeadBookingRead } from "@/lib/data/lead-booking"
+import type { BookingSource } from "@/lib/lead-booking"
 import { formatPriceUsd } from "@/lib/service-pricing"
 import { requireShop } from "@/lib/shop"
 import { formatDateTime, shopDate, toZonedInputValue, zoneDisplayName } from "@/lib/shop-day"
@@ -26,8 +27,8 @@ const action = (href: string, label: string) => (
   </Link>
 )
 
-function Body({ read }: { read: LeadBookingRead | null }): ReactNode {
-  if (!read || read.status === "missing") {
+function Body({ source, read }: { source: BookingSource | null; read: LeadBookingRead | null }): ReactNode {
+  if (!source || !read || read.status === "missing") {
     return <EmptyState title={S.chooseTitle} description={S.chooseBody} action={action("/customers", B.back)} />
   }
   if (read.status === "unreadable" || read.booking.state.kind === "unreadable") {
@@ -71,7 +72,7 @@ function Body({ read }: { read: LeadBookingRead | null }): ReactNode {
         />
       </div>
       <LeadBookingForm
-        leadId={booking.leadId}
+        source={source}
         choices={booking.choices}
         suggested={booking.suggested}
         earliest={toZonedInputValue(new Date(), booking.zone)}
@@ -83,18 +84,21 @@ function Body({ read }: { read: LeadBookingRead | null }): ReactNode {
 }
 
 /**
- * Books a lead from inside the shop (?lead=…). It prepares a card for Approvals and
- * changes nothing else; the lead, customer, quote and car are read here, never passed in.
+ * Books a lead (?lead=…) or a quote (?quote=…) from inside the shop. It prepares a card for
+ * Approvals and changes nothing else; every fact is read here, never passed in.
  */
-export default async function NewBookingPage({ searchParams }: { searchParams: Promise<{ lead?: string | string[] }> }) {
+export default async function NewBookingPage({ searchParams }: { searchParams: Promise<{ lead?: string | string[]; quote?: string | string[] }> }) {
   const params = await searchParams
   const shop = await requireShop()
-  const leadId = z.string().uuid().safeParse(params.lead)
-  const read = leadId.success ? await readLeadBooking(await createClient(), shop.id, leadId.data) : null
+  const id = z.string().uuid()
+  const lead = id.safeParse(params.lead)
+  const quote = id.safeParse(params.quote)
+  const source = lead.success ? { leadId: lead.data } : quote.success ? { quoteId: quote.data } : null
+  const read = source ? await readLeadBooking(await createClient(), shop.id, source) : null
   return (
     <div className="mx-auto w-full max-w-2xl space-y-8">
       <SectionHeader level={1} eyebrow={B.eyebrow} title={B.title} subhead={B.subhead} />
-      <Body read={read} />
+      <Body source={source} read={read} />
     </div>
   )
 }

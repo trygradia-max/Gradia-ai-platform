@@ -6,7 +6,7 @@ import { ExternalLink, FileText, Loader2, MessageSquare } from "lucide-react"
 import { toast } from "sonner"
 
 import { sendQuote, type QuoteListEntry } from "@/app/actions/quotes"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { formatPriceUsd } from "@/lib/service-pricing"
 import { STRINGS } from "@/lib/strings"
 import { quotePath } from "@/lib/quotes"
@@ -132,6 +132,11 @@ export function QuotesList({ quotes }: { quotes: QuoteListEntry[] }) {
                         )}
                         Send by text
                       </Button>
+                    ) : null}
+                    {q.status === "accepted" ? (
+                      <Link href={`/customers/bookings/new?quote=${q.id}`} className={buttonVariants({ size: "sm", className: "h-8" })}>
+                        {STRINGS.pages.customers.leadBooking.book}
+                      </Link>
                     ) : null}
                     <Button
                       type="button"

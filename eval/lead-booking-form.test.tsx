@@ -20,7 +20,7 @@ afterEach(cleanup)
 
 describe("the booking form", () => {
   const choices = [{ service: "Full detail", minutes: 180, quoted: false }, { service: "Ceramic coating", minutes: null, quoted: false }]
-  const open = (over: Row = {}) => render(createElement(LeadBookingForm, { leadId: LEAD, choices, suggested: "Full detail", earliest: "2026-12-14T12:00", zoneName: "Pacific Time", calendarConnected: true, ...over } as never))
+  const open = (over: Row = {}) => render(createElement(LeadBookingForm, { source: { leadId: LEAD }, choices, suggested: "Full detail", earliest: "2026-12-14T12:00", zoneName: "Pacific Time", calendarConnected: true, ...over } as never))
   const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement
   const submit = (startsAt: string) => {
     fireEvent.change(field("Starts"), { target: { value: startsAt } })
@@ -32,7 +32,7 @@ describe("the booking form", () => {
     expect(field("Length in minutes").value).toBe("180")
     submit("2026-12-16T10:00")
     await waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/approvals/card-1"))
-    expect(mocks.prepare).toHaveBeenCalledExactlyOnceWith({ leadId: LEAD, commandId: expect.stringMatching(/^[0-9a-f-]{36}$/), service: "Full detail", startsAt: "2026-12-16T10:00", minutes: 180, note: "" })
+    expect(mocks.prepare).toHaveBeenCalledExactlyOnceWith({ source: { leadId: LEAD }, commandId: expect.stringMatching(/^[0-9a-f-]{36}$/), service: "Full detail", startsAt: "2026-12-16T10:00", minutes: 180, note: "" })
   })
   it("a job the menu cannot time leaves the length blank for the owner", () => {
     open()

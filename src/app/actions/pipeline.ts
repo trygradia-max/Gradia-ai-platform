@@ -190,7 +190,7 @@ export async function getLeadDetail(leadId: string): Promise<LeadDetail | null> 
     }
   }
 
-  const [bookingState, zone] = await Promise.all([readLeadBookingState(supabase, shop.id, lead.id), readShopZone()])
+  const [bookingState, zone] = await Promise.all([readLeadBookingState(supabase, shop.id, { leadId: lead.id }), readShopZone()])
   const booking: LeadPanelBooking =
     bookingState.kind === "booked"
       ? {

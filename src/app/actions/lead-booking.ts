@@ -19,14 +19,14 @@ export type LeadBookingResult =
 const refuse = (message: string): LeadBookingResult => ({ ok: false, message })
 
 /**
- * Prepares a booking for one lead, for the owner to approve. It books nothing and messages
- * no one: the card goes through the same approval, conflict and calendar checks as every
- * other booking. The customer, quote and car come from the lead, never from the browser.
+ * Prepares a booking for one lead or quote, for the owner to approve. It books nothing and
+ * messages no one: the card goes through the same approval, conflict and calendar checks as
+ * every other booking. Customer, quote and car come from the records, never the browser.
  */
 export async function prepareLeadBooking(input: unknown): Promise<LeadBookingResult> {
   const parsed = leadBookingSchema.safeParse(input)
   if (!parsed.success) return refuse(R.incomplete)
-  const { leadId, commandId, service, startsAt, minutes, note } = parsed.data
+  const { source, commandId, service, startsAt, minutes, note } = parsed.data
   const user = await requireUser()
   const shop = await requireShop()
   const db = await createClient()
@@ -39,7 +39,6 @@ export async function prepareLeadBooking(input: unknown): Promise<LeadBookingRes
       .eq("id", commandId)
       .eq("shop_id", shop.id)
       .eq("action_type", "book_appointment")
-      .eq("payload->>lead_id", leadId)
       .maybeSingle()
     if (error) return refuse(R.uncertain)
     return data ? { ok: true, approvalId: commandId } : null
@@ -48,7 +47,7 @@ export async function prepareLeadBooking(input: unknown): Promise<LeadBookingRes
   const replay = await prepared()
   if (replay) return replay
 
-  const read = await readLeadBooking(db, shop.id, leadId)
+  const read = await readLeadBooking(db, shop.id, source)
   if (read.status === "missing") return refuse(R.missing)
   if (read.status === "unreadable" || read.booking.state.kind === "unreadable") return refuse(R.unreadable)
   const { booking } = read
@@ -84,7 +83,7 @@ export async function prepareLeadBooking(input: unknown): Promise<LeadBookingRes
       duration_source: "owner",
       timezone: booking.zone,
       pin_notes: notes || null,
-      lead_id: booking.leadId,
+      ...(booking.leadId ? { lead_id: booking.leadId } : {}),
       ...(booking.customerId ? { customer_id: booking.customerId } : {}),
       ...(booking.quote ? { quote_id: booking.quote.id } : {}),
       ...(availability.summary ? { availability: availability.summary } : {}),

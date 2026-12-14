@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { createRequestIdTracker } from "@/lib/agent-os/builder/form"
-import type { BookingChoice } from "@/lib/lead-booking"
+import type { BookingChoice, BookingSource } from "@/lib/lead-booking"
 import { STRINGS } from "@/lib/strings"
 
 const B = STRINGS.pages.customers.leadBooking
@@ -18,14 +18,14 @@ const F = B.fields
 
 /** The owner picks the job, time and length. Submitting prepares one card and opens it for approval. */
 export function LeadBookingForm({
-  leadId,
+  source,
   choices,
   suggested,
   earliest,
   zoneName,
   calendarConnected,
 }: {
-  leadId: string
+  source: BookingSource
   choices: BookingChoice[]
   suggested: string
   /** Now, as a datetime-local value in the shop's zone. */
@@ -54,7 +54,7 @@ export function LeadBookingForm({
         const commandId = requests.current.idFor(JSON.stringify([service, startsAt, minutes, note]))
         start(async () => {
           try {
-            const result = await prepareLeadBooking({ leadId, commandId, service, startsAt, minutes: Number(minutes), note })
+            const result = await prepareLeadBooking({ source, commandId, service, startsAt, minutes: Number(minutes), note })
             if (!result.ok) return setRefusal(result)
             requests.current.settle()
             router.push(`/approvals/${result.approvalId}`)

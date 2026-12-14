@@ -4,13 +4,13 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 
 import { normalizeEmail, normalizePhone } from "@/lib/customers"
 import { connectionStatus } from "@/lib/data/connections"
-import { bookingCar, bookingChoices, isBookableQuote, suggestedChoice, type BookingChoice } from "@/lib/lead-booking"
+import { bookingCar, bookingChoices, isBookableQuote, suggestedChoice, type BookingChoice, type BookingSource } from "@/lib/lead-booking"
 import { resolveTimeZone } from "@/lib/shop-day"
 import type { CustomerRow, LeadRow, QuoteRow, ServiceRow, ShopRow } from "@/lib/types/database"
 import { vehiclesByCustomerIds } from "@/lib/vehicles"
 
 /**
- * Whether this lead already has a job on the calendar or a booking card waiting. A read
+ * Whether this work already has a job on the calendar or a booking card waiting. A read
  * that failed is "unreadable": showing it as "none" would invite a second booking.
  */
 export type LeadBookingState =
@@ -19,14 +19,15 @@ export type LeadBookingState =
   | { kind: "booked"; appointmentId: string; scheduledAt: string }
   | { kind: "unreadable" }
 
-export async function readLeadBookingState(db: SupabaseClient, shopId: string, leadId: string): Promise<LeadBookingState> {
+export async function readLeadBookingState(db: SupabaseClient, shopId: string, source: BookingSource): Promise<LeadBookingState> {
+  const [column, id] = "leadId" in source ? ["lead_id", source.leadId] : ["quote_id", source.quoteId]
   const [jobs, cards] = await Promise.all([
     // A cancelled job is deleted, so any row here is a job that stands.
     db
       .from("appointments")
       .select("id, scheduled_at")
       .eq("shop_id", shopId)
-      .eq("lead_id", leadId)
+      .eq(column, id)
       .order("scheduled_at", { ascending: false })
       .limit(1),
     db
@@ -35,7 +36,7 @@ export async function readLeadBookingState(db: SupabaseClient, shopId: string, l
       .eq("shop_id", shopId)
       .eq("action_type", "book_appointment")
       .in("status", ["pending", "edit_requested"])
-      .eq("payload->>lead_id", leadId)
+      .eq(`payload->>${column}`, id)
       .order("created_at", { ascending: false })
       .limit(1),
   ])
@@ -50,7 +51,8 @@ export async function readLeadBookingState(db: SupabaseClient, shopId: string, l
 }
 
 export type LeadBookingContext = {
-  leadId: string
+  /** Null for a quote made without a lead; approving the booking adds one. */
+  leadId: string | null
   customerId: string | null
   name: string
   /** Only destinations the approval step can match to a customer. */
@@ -70,26 +72,47 @@ export type LeadBookingRead =
   | { status: "missing" }
   | { status: "unreadable" }
 
-type BookableLead = Pick<LeadRow, "id" | "customer_id" | "customer_name" | "phone" | "car_info" | "vehicle_id" | "pin_notes"> & {
+type BookableLead = Pick<LeadRow, "customer_id" | "customer_name" | "phone" | "car_info" | "vehicle_id" | "pin_notes"> & {
+  id: string | null
   quote_id: string | null
 }
+type BookableQuote = Pick<QuoteRow, "id" | "status" | "lead_id" | "customer_id" | "vehicle_id" | "line_items" | "total_cents">
 
-/** Everything the booking form shows and the booking action re-checks, read from the lead itself. */
-export async function readLeadBooking(db: SupabaseClient, shopId: string, leadId: string): Promise<LeadBookingRead> {
-  const leadRes = await db
+const QUOTE_COLUMNS = "id, status, lead_id, customer_id, vehicle_id, line_items, total_cents"
+const none = { data: null, error: null }
+
+/** The work being booked: the lead, or a quote standing in for one when it has no lead. */
+async function readWork(db: SupabaseClient, shopId: string, source: BookingSource): Promise<BookableLead | "missing" | "unreadable"> {
+  let leadId = "leadId" in source ? source.leadId : null
+  let quote: BookableQuote | null = null
+  if ("quoteId" in source) {
+    const { data, error } = await db.from("quotes").select(QUOTE_COLUMNS).eq("id", source.quoteId).eq("shop_id", shopId).maybeSingle()
+    if (error) return "unreadable"
+    quote = data as BookableQuote | null
+    // A booked one goes on, so the page can show the job that is already there.
+    if (!quote || !(isBookableQuote(quote.status) || quote.status === "booked")) return "missing"
+    leadId = quote.lead_id
+  }
+  if (!leadId) {
+    return { id: null, customer_id: quote!.customer_id, customer_name: "", phone: "", car_info: null, vehicle_id: quote!.vehicle_id, pin_notes: null, quote_id: quote!.id }
+  }
+  const { data, error } = await db
     .from("leads")
     .select("id, customer_id, customer_name, phone, car_info, vehicle_id, pin_notes, quote_id")
     .eq("id", leadId)
     .eq("shop_id", shopId)
     .maybeSingle()
-  if (leadRes.error) {
-    console.error("[data/lead-booking] lead read failed:", leadRes.error.message)
-    return { status: "unreadable" }
-  }
-  const lead = leadRes.data as BookableLead | null
-  if (!lead) return { status: "missing" }
+  if (error) return "unreadable"
+  const lead = data as BookableLead | null
+  // The quote the owner opened is the one to book, even if the lead has a newer one.
+  return lead ? { ...lead, quote_id: quote?.id ?? lead.quote_id } : "missing"
+}
 
-  const none = { data: null, error: null }
+/** Everything the booking form shows and the booking action re-checks, read from the records themselves. */
+export async function readLeadBooking(db: SupabaseClient, shopId: string, source: BookingSource): Promise<LeadBookingRead> {
+  const lead = await readWork(db, shopId, source)
+  if (lead === "missing" || lead === "unreadable") return { status: lead }
+
   const [shopRes, servicesRes, customerRes, quoteRes, vehicles, state] = await Promise.all([
     db.from("shops").select("timezone, aurinko_access_token_enc, aurinko_account_id").eq("id", shopId).maybeSingle(),
     db
@@ -101,10 +124,10 @@ export async function readLeadBooking(db: SupabaseClient, shopId: string, leadId
       ? db.from("customers").select("id, name, phone, email").eq("id", lead.customer_id).eq("shop_id", shopId).maybeSingle()
       : none,
     lead.quote_id
-      ? db.from("quotes").select("id, status, lead_id, customer_id, line_items, total_cents").eq("id", lead.quote_id).eq("shop_id", shopId).maybeSingle()
+      ? db.from("quotes").select(QUOTE_COLUMNS).eq("id", lead.quote_id).eq("shop_id", shopId).maybeSingle()
       : none,
     vehiclesByCustomerIds(db, shopId, lead.customer_id ? [lead.customer_id] : []),
-    readLeadBookingState(db, shopId, lead.id),
+    readLeadBookingState(db, shopId, lead.id ? { leadId: lead.id } : { quoteId: lead.quote_id! }),
   ])
   const failed = shopRes.error ?? servicesRes.error ?? customerRes.error ?? quoteRes.error
   if (failed || !shopRes.data) {
@@ -116,7 +139,7 @@ export async function readLeadBooking(db: SupabaseClient, shopId: string, leadId
   const services = (servicesRes.data as Pick<ServiceRow, "id" | "name" | "duration_minutes" | "duration_by_size" | "active">[] | null) ?? []
   // The customer's own record wins: the approval step finds the customer by these.
   const customer = customerRes.data as Pick<CustomerRow, "id" | "name" | "phone" | "email"> | null
-  const row = quoteRes.data as Pick<QuoteRow, "id" | "status" | "lead_id" | "customer_id" | "line_items" | "total_cents"> | null
+  const row = quoteRes.data as BookableQuote | null
   const quote = row && row.lead_id === lead.id && row.customer_id === lead.customer_id && isBookableQuote(row.status) ? row : null
   const car = bookingCar(vehicles.get(lead.customer_id ?? "") ?? [], lead)
   const choices = bookingChoices(services, car.size, quote)

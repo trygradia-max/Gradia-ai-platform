@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { CircleAlert, CircleDashed, ClipboardCheck, Info, Pencil, TriangleAlert, X, type LucideIcon } from "lucide-react"
+import { CalendarPlus, CircleAlert, CircleDashed, ClipboardCheck, Info, Pencil, TriangleAlert, X, type LucideIcon } from "lucide-react"
 
 import { Panel, PanelUnavailable, WorkRow, panelButton } from "@/components/gradia/operating-panel"
 import { StatusPill, type StatusPillTone } from "@/components/ui/status-pill"
@@ -12,6 +12,7 @@ const VISIBLE = 5
 const BADGE: Record<AttentionKind, { tone: StatusPillTone; icon: LucideIcon }> = {
   unconfirmed: { tone: "warn", icon: CircleAlert },
   conflict: { tone: "bad", icon: X },
+  accepted: { tone: "warn", icon: CalendarPlus },
   unchecked: { tone: "warn", icon: TriangleAlert },
   edit: { tone: "warn", icon: Pencil },
   approval: { tone: "warn", icon: ClipboardCheck },
@@ -58,7 +59,7 @@ export function AttentionPanel({ view }: { view: AttentionView }) {
     <Panel id="attention" title={T.title} subtitle={T.subtitle}>
       {view.status === "unavailable" ? (
         <PanelUnavailable title={T.unavailableTitle} body={T.unavailableBody} action={{ label: T.openApprovals, href: "/approvals" }} />
-      ) : view.items.length === 0 ? (
+      ) : view.items.length === 0 && view.accepted === null ? null : view.items.length === 0 ? (
         <div className="space-y-1 border-t border-border px-4 py-5">
           <p className="text-base font-medium text-foreground">{T.emptyTitle}</p>
           <p className="text-xs text-muted-foreground">{T.emptyBody}</p>
@@ -84,6 +85,14 @@ export function AttentionPanel({ view }: { view: AttentionView }) {
           ) : null}
         </>
       )}
+      {view.status === "ready" && view.accepted === null ? (
+        <p className="flex flex-wrap items-center gap-x-3 border-t border-border px-4 py-2 text-xs text-muted-foreground">
+          {T.acceptedUnread}
+          <Link href="/customers?tab=quotes" className="inline-flex min-h-11 items-center text-accent-text underline underline-offset-4 md:min-h-6">
+            {T.openQuotes}
+          </Link>
+        </p>
+      ) : null}
       {view.status === "ready" && view.hasMore ? (
         <p className="flex flex-wrap items-center gap-x-3 border-t border-border px-4 py-2 text-xs text-muted-foreground">
           {T.partial}

@@ -15,7 +15,8 @@ import { leadVehicle, matchCustomerVehicle, type VehicleLite } from "@/lib/vehic
 
 export const leadBookingSchema = z
   .object({
-    leadId: z.string().uuid(),
+    /** The lead this job is for, or the quote when it was made without a lead. */
+    source: z.union([z.object({ leadId: z.string().uuid() }).strict(), z.object({ quoteId: z.string().uuid() }).strict()]),
     /** Becomes the card's id, so a double click or a retry can never prepare two. */
     commandId: z.string().uuid(),
     service: z.string().trim().min(1).max(200),
@@ -25,7 +26,7 @@ export const leadBookingSchema = z
     note: z.string().trim().max(1500),
   })
   .strict()
-export type LeadBookingInput = z.infer<typeof leadBookingSchema>
+export type BookingSource = z.infer<typeof leadBookingSchema>["source"]
 
 /** A quote the customer has seen. A draft, declined or expired one is never booked against. */
 const BOOKABLE_QUOTE: readonly QuoteStatus[] = ["sent", "viewed", "accepted"]

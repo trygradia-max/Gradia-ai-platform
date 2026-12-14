@@ -7,12 +7,15 @@ import { readActivityFeed, type ActivityFeedItem } from "@/lib/data/activity"
 import { loadOperationsQueueForCurrentShop } from "@/lib/data/operations-queue"
 import type { ChannelKey, ChannelReadiness } from "@/lib/channel-readiness"
 import {
+  ACCEPTED_WINDOW_DAYS,
+  acceptedWithoutBooking,
   buildAttention,
   buildBooked,
   buildOpenQuotes,
   buildToday,
   callSwitch,
   customerActionPermission,
+  type AcceptedQuoteRow,
   type Amount,
   type AttentionAction,
   type AttentionView,
@@ -28,6 +31,7 @@ import { shopDate, shopDay, shopWeek } from "@/lib/shop-day"
 import { readShopTimeZone } from "@/lib/shop-time-zone"
 import { requireShop } from "@/lib/shop"
 import { createClient } from "@/lib/supabase/server"
+import type { CrmStage } from "@/lib/types/database"
 import { describeVehicle } from "@/lib/vehicles"
 
 export type OperatingHome = {
@@ -96,7 +100,7 @@ export async function loadOperatingHome(now: Date = new Date()): Promise<Operati
   const day = shopDay(now, zone)
   const week = shopWeek(now, zone)
 
-  const [queue, jobsRes, callsRes, quotesRes, autopilotRes, readiness, activity] = await Promise.all([
+  const [queue, jobsRes, callsRes, quotesRes, acceptedRes, autopilotRes, readiness, activity] = await Promise.all([
     settled("queue", loadOperationsQueueForCurrentShop({ limit: 20 })),
     settled(
       "jobs",
@@ -128,6 +132,17 @@ export async function loadOperatingHome(now: Date = new Date()): Promise<Operati
         .limit(ROW_LIMIT)
     ),
     settled(
+      "accepted quotes",
+      db
+        .from("quotes")
+        .select("id, lead_id, total_cents, is_range, line_items, responded_at, customers(name)")
+        .eq("shop_id", shop.id)
+        .eq("status", "accepted")
+        .gte("responded_at", new Date(now.getTime() - ACCEPTED_WINDOW_DAYS * 24 * 60 * 60 * 1000).toISOString())
+        .order("responded_at", { ascending: false })
+        .limit(ROW_LIMIT)
+    ),
+    settled(
       "automations",
       db
         .from("automations")
@@ -153,10 +168,13 @@ export async function loadOperatingHome(now: Date = new Date()): Promise<Operati
     queue?.status === "ready"
       ? ids(queue.items.flatMap((i) => i.sources.map((s) => (s.kind === "pending_action" ? s.id : null))))
       : []
+  const acceptedRows = rows<AcceptedQuoteRow>("accepted quotes", acceptedRes)
+  const acceptedIds = ids((acceptedRows ?? []).map((q) => q.id))
+  const acceptedLeadIds = ids((acceptedRows ?? []).map((q) => q.lead_id))
   const none = Promise.resolve({ data: [], error: null } as Result<unknown>)
 
   // One follow-up batch; every read stays tenant-scoped and bounded by the ids above.
-  const [queueActionsRes, decisionsRes, linkedQuotesRes, callActionsRes, vehiclesRes, assignmentsRes, membersRes] = await Promise.all([
+  const [queueActionsRes, decisionsRes, linkedQuotesRes, callActionsRes, vehiclesRes, assignmentsRes, membersRes, bookingCardsRes, quoteJobsRes, leadJobsRes, quoteLeadsRes] = await Promise.all([
     queueActionIds.length
       ? settled("queue actions", db.from("pending_actions").select("id, action_type, status, payload").eq("shop_id", shop.id).in("id", queueActionIds))
       : none,
@@ -179,12 +197,35 @@ export async function loadOperatingHome(now: Date = new Date()): Promise<Operati
     todayIds.length
       ? settled("members", db.from("shop_memberships").select("id, display_name").eq("shop_id", shop.id).eq("active", true))
       : none,
+    // Whether an accepted quote is already being booked, is booked, or was settled by hand.
+    acceptedIds.length
+      ? settled("booking cards", db.from("pending_actions").select("payload").eq("shop_id", shop.id).eq("action_type", "book_appointment").in("status", ["pending", "edit_requested"]).limit(ROW_LIMIT))
+      : none,
+    acceptedIds.length
+      ? settled("quote jobs", db.from("appointments").select("lead_id, quote_id").eq("shop_id", shop.id).in("quote_id", acceptedIds))
+      : none,
+    acceptedLeadIds.length
+      ? settled("lead jobs", db.from("appointments").select("lead_id, quote_id").eq("shop_id", shop.id).in("lead_id", acceptedLeadIds))
+      : none,
+    acceptedLeadIds.length
+      ? settled("quote leads", db.from("leads").select("id, stage").eq("shop_id", shop.id).in("id", acceptedLeadIds))
+      : none,
   ])
 
   const queueActions = rows<AttentionAction>("queue actions", queueActionsRes)
   const decisions = rows<{ pending_action_id: string; because: string }>("decisions", decisionsRes)
   const linkedQuotes = rows<LinkedQuote>("linked quotes", linkedQuotesRes)
   const callActions = rows<{ id: string }>("call actions", callActionsRes)
+
+  const bookingCards = rows<{ payload: Record<string, unknown> | null }>("booking cards", bookingCardsRes)
+  const quoteJobs = rows<{ lead_id: string | null; quote_id: string | null }>("quote jobs", quoteJobsRes)
+  const leadJobs = rows<{ lead_id: string | null; quote_id: string | null }>("lead jobs", leadJobsRes)
+  const quoteLeads = rows<{ id: string; stage: CrmStage | null }>("quote leads", quoteLeadsRes)
+  // One unread part could hide a booking that exists, so then nothing is claimed.
+  const accepted =
+    acceptedRows && bookingCards && quoteJobs && leadJobs && quoteLeads
+      ? acceptedWithoutBooking(acceptedRows, { cards: bookingCards, jobs: [...quoteJobs, ...leadJobs], leads: quoteLeads })
+      : null
 
   // Labels only: a missing vehicle or assignee is simply not shown.
   const vehicles = new Map<string, string>()
@@ -216,7 +257,8 @@ export async function loadOperatingHome(now: Date = new Date()): Promise<Operati
           queue,
           queueActions && new Map(queueActions.map((a) => [a.id, a])),
           zone,
-          decisions && new Map(decisions.map((d) => [d.pending_action_id, d.because]))
+          decisions && new Map(decisions.map((d) => [d.pending_action_id, d.because])),
+          accepted
         )
       : { status: "unavailable" },
     callsToday: countOf(callsRes),

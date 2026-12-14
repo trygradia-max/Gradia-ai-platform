@@ -65,7 +65,7 @@ function database(over: Record<string, Row[]> = {}, opts: { fail?: string; inser
 }
 const car = (id: string, year: number | null, make: string | null, model: string | null, over: Partial<VehicleLite> = {}) =>
   ({ id, shop_id: "shop-a", customer_id: "cust-1", year, make, model, color: null, size_class: null, ...over }) as VehicleLite & Row
-const input = (over: Row = {}) => ({ leadId: LEAD, commandId: COMMAND, service: "Full detail", startsAt: "2026-12-16T10:00", minutes: 180, note: "", ...over })
+const input = (over: Row = {}) => ({ source: { leadId: LEAD }, commandId: COMMAND, service: "Full detail", startsAt: "2026-12-16T10:00", minutes: 180, note: "", ...over })
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] })
@@ -148,6 +148,37 @@ describe("preparing a booking", () => {
     expect(await named({ status: "viewed" })).toBe("q-1")
     for (const over of [{ status: "draft" }, { status: "declined" }, { status: "expired" }, { lead_id: "other" }, { customer_id: "other" }, { shop_id: "shop-b" }]) expect(await named(over)).toBeUndefined()
   })
+  describe("from a quote", () => {
+    const QUOTE = "33333333-3333-4333-8333-333333333333"
+    const quote = (over: Row = {}) => ({ id: QUOTE, shop_id: "shop-a", status: "accepted", lead_id: null, customer_id: "cust-1", vehicle_id: "car-1", line_items: [{ service_id: "svc-1", name: "Full detail" }], total_cents: 70000, ...over })
+    const bookQuote = (over: Row = {}) => prepareLeadBooking(input({ source: { quoteId: QUOTE }, ...over }))
+    it("one made without a lead is booked from its own customer and car, naming no lead", async () => {
+      const { inserts } = database({ quotes: [quote()] })
+      expect((await bookQuote()).ok).toBe(true)
+      expect(inserts[0].payload).toMatchObject({ customer_name: "Dana Reyes", phone: "+15035550142", car_info: "2012 Honda Civic", quote_id: QUOTE, customer_id: "cust-1" })
+      expect(inserts[0].payload).not.toHaveProperty("lead_id")
+    })
+    it("one with a lead books that lead, with this quote even when the lead has a newer one", async () => {
+      const { inserts, tables } = database({ quotes: [quote({ lead_id: LEAD })] })
+      tables.leads[0].quote_id = "newer"
+      expect((await bookQuote()).ok).toBe(true)
+      expect(inserts[0].payload).toMatchObject({ lead_id: LEAD, quote_id: QUOTE, car_info: "2021 Tesla Model 3" })
+    })
+    it("never a second booking, a refused quote or another shop's", async () => {
+      const card = { id: "card-9", shop_id: "shop-a", action_type: "book_appointment", status: "pending", payload: { quote_id: QUOTE } }
+      for (const [tables, message] of [
+        [{ quotes: [quote()], pending_actions: [card] }, "already waiting"],
+        [{ quotes: [quote({ status: "booked" })], appointments: [{ id: "job-1", shop_id: "shop-a", quote_id: QUOTE, scheduled_at: "2026-12-20T18:00:00Z" }] }, "already on the calendar"],
+        [{ quotes: [quote({ status: "declined" })] }, "no longer on file"],
+        [{ quotes: [quote({ status: "draft" })] }, "no longer on file"],
+        [{ quotes: [quote({ shop_id: "shop-b" })] }, "no longer on file"],
+      ] as const) {
+        const { inserts } = database(tables as unknown as Record<string, Row[]>)
+        expect(await bookQuote()).toMatchObject({ ok: false, message: expect.stringContaining(message) })
+        expect(inserts).toEqual([])
+      }
+    })
+  })
   it("names a car it cannot hand over in the notes, so approval never attaches another one", async () => {
     const { inserts } = database({ vehicles: [car("car-1", 2012, "Honda", "Civic"), car("car-2", 2024, "Zzyzx", "One")] })
     await prepareLeadBooking(input({ note: "Call first" }))
@@ -164,7 +195,7 @@ describe("preparing a booking", () => {
   })
   it.each([
     ["another shop's lead", { leads: [{ id: LEAD, shop_id: "shop-b", customer_id: "cust-1", customer_name: "X", phone: "+15035550100" }] }, "no longer on file"],
-    ["a job already on the calendar", { appointments: [{ id: "job-1", shop_id: "shop-a", lead_id: LEAD, scheduled_at: "2026-12-20T18:00:00Z" }] }, "already has a job on the calendar"],
+    ["a job already on the calendar", { appointments: [{ id: "job-1", shop_id: "shop-a", lead_id: LEAD, scheduled_at: "2026-12-20T18:00:00Z" }] }, "already on the calendar"],
     ["no way to reach them", { customers: [{ id: "cust-1", shop_id: "shop-a", name: "Dana", phone: null, email: "not an address" }] }, "Add a phone number or an email"],
   ])("refuses %s and prepares nothing", async (_label, tables, message) => {
     const { inserts } = database(tables as Record<string, Row[]>)
@@ -192,7 +223,7 @@ describe("preparing a booking", () => {
   })
   it("refuses bad input, and says which kind of failure a refused write was", async () => {
     const { inserts } = database()
-    for (const bad of [{ minutes: 0 }, { service: " " }, { startsAt: "2026-12-01T10:00" }, { leadId: "x" }, { shopId: "shop-b" }]) expect((await prepareLeadBooking(input(bad))).ok).toBe(false)
+    for (const bad of [{ minutes: 0 }, { service: " " }, { startsAt: "2026-12-01T10:00" }, { source: { leadId: "x" } }, { source: {} }, { source: { leadId: LEAD, quoteId: LEAD } }, { shopId: "shop-b" }]) expect((await prepareLeadBooking(input(bad))).ok).toBe(false)
     expect(inserts).toEqual([])
     database({}, { insertError: { code: "42501" } })
     expect(await prepareLeadBooking(input())).toMatchObject({ message: "Your current settings do not allow bookings. Nothing was prepared." })
@@ -220,8 +251,8 @@ describe("the booking page", () => {
     expect(links(html)).toEqual(["/settings#email"])
   })
   it.each([
-    ["no lead chosen", undefined, {}, "Choose a lead to book", "/customers"],
-    ["another shop's lead", LEAD, { leads: [{ id: LEAD, shop_id: "shop-b", customer_name: "Hidden", phone: "+15035550100" }] }, "Choose a lead to book", "/customers"],
+    ["no lead chosen", undefined, {}, "Choose a job to book", "/customers"],
+    ["another shop's lead", LEAD, { leads: [{ id: LEAD, shop_id: "shop-b", customer_name: "Hidden", phone: "+15035550100" }] }, "Choose a job to book", "/customers"],
     ["a booking waiting", LEAD, { pending_actions: [{ id: "card-9", shop_id: "shop-a", action_type: "book_appointment", status: "pending", payload: { lead_id: LEAD } }] }, "A booking is waiting for you", "/approvals/card-9"],
     ["a job booked", LEAD, { appointments: [{ id: "job-1", shop_id: "shop-a", lead_id: LEAD, scheduled_at: "2026-12-21T02:00:00Z" }] }, "This job is already on the calendar", "/calendar?week=2026-12-20"],
     ["no contact", LEAD, { customers: [{ id: "cust-1", shop_id: "shop-a", name: "Dana", phone: null, email: null }] }, "Add a way to reach them first", "/customers/cust-1"],
@@ -236,7 +267,7 @@ describe("the booking page", () => {
   it("an unreadable lead says so, with no form", async () => {
     database({}, { fail: "appointments" })
     const html = await open(LEAD)
-    expect(html).toContain("This lead could not be read")
+    expect(html).toContain("This job could not be read")
     expect(html).not.toContain("<form")
   })
 })

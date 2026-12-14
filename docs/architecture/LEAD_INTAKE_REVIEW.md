@@ -437,3 +437,22 @@ The lead panel now has **Book this job**, at `/customers/bookings/new?lead=<id>`
 **Still required:** a connected calendar before any booking can be approved. That gate is
 deliberate until the native calendar is verified (`GRADIA_AGENT_ARCHITECTURE.md`). The
 form says so before the owner starts, and the refusal no longer names a vendor.
+
+### A customer said yes, and no time was set
+
+Accepting a quote moved nothing the owner watches: the board card's timer turned due and
+a note joined the customer's timeline. Home stayed silent, and the Quotes tab said "get
+them scheduled" with no button.
+
+- Home's **Needs your attention** lists "Quote accepted, not booked yet" with the
+  customer, amount and work, above ordinary approvals. Its one action is **Book this
+  job**. The Quotes tab has the same button on accepted quotes.
+- The link names the quote (`/customers/bookings/new?quote=<id>`), so a quote made
+  without a lead can be booked too. Approving that booking adds the lead, as before.
+- It leaves the list when a booking card is waiting, a job exists for the quote or its
+  lead, or the owner moved that lead to Booked or Lost. A dismissed card does not count.
+- Answers older than 30 days (`ACCEPTED_WINDOW_DAYS`) stay in Quotes only, so a quote
+  settled outside Gradia does not sit on Home forever.
+- If any of those reads fails, Home says accepted quotes could not be checked. It never
+  shows an all-clear.
+- Home only. The shared operations queue, and so a manager's queue, does not carry it yet.
