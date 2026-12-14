@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache"
 import { z } from "zod"
 
 import { findOrCreateCustomer } from "@/lib/customers"
+import { readLeadBookingState } from "@/lib/data/lead-booking"
+import { readShopZone } from "@/lib/data/proposal-context"
 import { recordInteraction } from "@/lib/memory"
 import {
   LOST_REASONS,
@@ -13,6 +15,7 @@ import {
 } from "@/lib/pipeline"
 import { quotePath } from "@/lib/quotes"
 import { requireShop, requireUser } from "@/lib/shop"
+import { formatDateTime, shopDate } from "@/lib/shop-day"
 import { createClient } from "@/lib/supabase/server"
 import { describeVehicle, leadVehicle, vehiclesByCustomerIds } from "@/lib/vehicles"
 import type { CrmStage, InteractionRow, QuoteRow, QuoteStatus } from "@/lib/types/database"
@@ -111,6 +114,13 @@ export async function quickCreateLead(
   return { ok: true, leadId }
 }
 
+export type LeadPanelBooking =
+  | { kind: "none" }
+  | { kind: "waiting"; approvalId: string }
+  /** `when` and `dateKey` are in the shop's own zone. */
+  | { kind: "booked"; when: string; dateKey: string }
+  | { kind: "unreadable" }
+
 export type LeadDetail = {
   id: string
   name: string
@@ -119,6 +129,7 @@ export type LeadDetail = {
   customerId: string | null
   vehicle: string | null
   quote: { id: string; totalCents: number; status: QuoteStatus; publicPath: string | null } | null
+  booking: LeadPanelBooking
   nextActionAt: string | null
   timeline: { id: string; channel: string; role: string; content: string; occurred_at: string }[]
 }
@@ -179,6 +190,16 @@ export async function getLeadDetail(leadId: string): Promise<LeadDetail | null> 
     }
   }
 
+  const [bookingState, zone] = await Promise.all([readLeadBookingState(supabase, shop.id, lead.id), readShopZone()])
+  const booking: LeadPanelBooking =
+    bookingState.kind === "booked"
+      ? {
+          kind: "booked",
+          when: formatDateTime(bookingState.scheduledAt, zone),
+          dateKey: shopDate(new Date(bookingState.scheduledAt), zone),
+        }
+      : bookingState
+
   let timeline: LeadDetail["timeline"] = []
   if (lead.customer_id) {
     const { data: interactions } = await supabase
@@ -203,6 +224,7 @@ export async function getLeadDetail(leadId: string): Promise<LeadDetail | null> 
     customerId: lead.customer_id,
     vehicle,
     quote,
+    booking,
     nextActionAt: ((lead as { next_action_at?: string | null }).next_action_at ?? null),
     timeline,
   }

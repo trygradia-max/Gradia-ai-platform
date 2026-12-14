@@ -404,3 +404,36 @@ number needs its country code. The evidence keeps the original text, and the str
 Open question for the founder: every inbound text, including "thanks" and STOP, still
 becomes an inquiry that needs a decision. Closing is one at a time. Letting some texts
 skip review would be a product decision and was not made here.
+
+## From a lead to a booking — December 14, 2026
+
+A lead on the board could be quoted but not booked. A booking card could come from a
+phone call, a connected tool, Call Copilot, a typed request to Whisper, or a customer
+who accepted a quote **and** picked a time. A customer who accepted without a time
+(the time is optional) left the owner with no button to book the job.
+
+The lead panel now has **Book this job**, at `/customers/bookings/new?lead=<id>`.
+
+- It prepares one `book_appointment` card in Approvals. It books nothing and messages
+  no one. Approval is unchanged: the same claim, conflict check, menu and calendar
+  requirements apply.
+- The card names the lead, so approval books that lead instead of adding a second one.
+  It names the lead's quote only when the customer has seen it (sent, opened or
+  accepted) and it belongs to the same lead and customer.
+- Customer, contact, quote and car are read from the lead on the server. The browser
+  sends only the job, the time, the length and a note.
+- Times are wall time in the shop's zone. A time that does not exist, has passed, or is
+  more than a year away is refused.
+- The length is filled in from the menu, and left blank when it depends on a vehicle
+  size that is not on file. The owner sees and submits it, so it is recorded as theirs.
+- The car is handed over as text only when that text reads back to the same car.
+  Otherwise it goes in the notes, so approval never attaches a different car.
+- One booking at a time: a waiting card or a job on the calendar is shown instead of the
+  button. A read that fails counts as unknown, never as free.
+- The card's id is the request's id, so a second click or a retry cannot prepare two.
+  Two browser tabs can still race past the waiting check. Each card still needs its own
+  approval.
+
+**Still required:** a connected calendar before any booking can be approved. That gate is
+deliberate until the native calendar is verified (`GRADIA_AGENT_ARCHITECTURE.md`). The
+form says so before the owner starts, and the refusal no longer names a vendor.

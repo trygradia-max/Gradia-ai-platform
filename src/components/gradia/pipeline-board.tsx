@@ -4,6 +4,8 @@ import * as React from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
+  CalendarCheck,
+  CircleDot,
   FileUp,
   LayoutGrid,
   Loader2,
@@ -25,7 +27,7 @@ import {
   setLeadStage,
   type LeadDetail,
 } from "@/app/actions/pipeline"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import {
   Dialog,
   DialogContent,
@@ -82,6 +84,7 @@ const STAGE_EMPTY_COPY: Record<CrmStage, string> = {
 }
 
 const LQ = STRINGS.pages.customers.leadQuote
+const LB = STRINGS.pages.customers.leadBooking
 
 /** Select labels: Base UI shows the raw value unless it is given the items. */
 const STAGE_ITEMS = Object.fromEntries(PIPELINE_STAGES.map((s) => [s.key, s.label])) as Record<CrmStage, string>
@@ -697,6 +700,48 @@ export function LeadQuoteBlock({
   )
 }
 
+/**
+ * The lead's booking, or the way to start one. It leads only when the quote is out of
+ * the way: before that, pricing the work is the next step.
+ */
+export function LeadBookingBlock({ detail }: { detail: Pick<LeadDetail, "id" | "quote" | "booking"> }) {
+  const { booking } = detail
+  const primary = detail.quote !== null && detail.quote.status !== "draft"
+  const button = buttonVariants({ variant: primary ? "default" : "outline", className: "min-h-11 md:min-h-9" })
+  if (booking.kind === "unreadable") return <p className="text-sm text-muted-foreground">{LB.unreadable}</p>
+  if (booking.kind === "none") {
+    return (
+      <div>
+        <Link href={`/customers/bookings/new?lead=${detail.id}`} className={button}>
+          {LB.book}
+        </Link>
+      </div>
+    )
+  }
+  const waiting = booking.kind === "waiting"
+  return (
+    <div className="space-y-3 rounded-md border border-border/60 px-4 py-3">
+      <div className="flex items-start gap-2">
+        {waiting ? (
+          <CircleDot className="mt-0.5 size-4 shrink-0 text-status-warning-fg" aria-hidden />
+        ) : (
+          <CalendarCheck className="mt-0.5 size-4 shrink-0 text-status-success-fg" aria-hidden />
+        )}
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-foreground">{waiting ? LB.waitingTitle : LB.bookedTitle}</p>
+          <p className={cn("text-sm text-muted-foreground", !waiting && "font-data")}>{waiting ? LB.waitingBody : booking.when}</p>
+        </div>
+      </div>
+      <Link
+        href={waiting ? `/approvals/${booking.approvalId}` : `/calendar?week=${booking.dateKey}`}
+        className={waiting ? button : buttonVariants({ variant: "outline", className: "min-h-11 md:min-h-9" })}
+      >
+        {waiting ? LB.review : LB.openCalendar}
+      </Link>
+    </div>
+  )
+}
+
 function LeadSlideOver({
   leadId,
   onClose,
@@ -760,6 +805,7 @@ function LeadSlideOver({
               ) : null}
 
               <LeadQuoteBlock detail={detail} />
+              <LeadBookingBlock detail={detail} />
 
               {detail.customerId ? (
                 <Link

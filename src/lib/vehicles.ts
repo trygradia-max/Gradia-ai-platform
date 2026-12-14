@@ -140,7 +140,9 @@ export function leadVehicle(
   const named = lead.vehicle_id ? list.find((v) => v.id === lead.vehicle_id) : undefined
   if (named) return named
   if (!lead.car_info?.trim()) return list[0] ?? null
-  return matchCustomerVehicle(list, parseVehicle(lead.car_info))
+  // Words without a make ("my old red truck") cannot say which car it is.
+  const words = parseVehicle(lead.car_info)
+  return words.make ? matchCustomerVehicle(list, words) : null
 }
 
 /**

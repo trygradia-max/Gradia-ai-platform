@@ -225,6 +225,28 @@ describe("executeBookAppointment — quote refs resolve the EXISTING lead (P0-00
     expect(link).toBeDefined()
   })
 
+  it("a booking prepared from the lead itself, with no quote, books that lead and makes no second one", async () => {
+    const writes: Write[] = []
+    const db = mockDb({
+      payload: quotePayload({ quote_id: undefined, source: undefined, duration_source: "owner", customer_id: "cust-1" }),
+      tables: { leads: { id: "lead-1", shop_id: "shop-1" }, customers: { id: "cust-1", shop_id: "shop-1" } },
+      writes,
+    })
+    expect((await executeApproval(db, "pa-1", "shop-1", { userId: "owner-1" })).ok).toBe(true)
+    expect(leadInserts(writes)).toHaveLength(0)
+    expect(mockedMoveLeadToStage).toHaveBeenCalledWith(db, "shop-1", "lead-1", "booked", { by: "system" })
+    expect(quoteStatusUpdates(writes)).toHaveLength(0)
+  })
+
+  it("without a calendar it books nothing and says what to do", async () => {
+    vi.mocked(aurinko.getAccessTokenForShop).mockResolvedValueOnce(null as never)
+    const writes: Write[] = []
+    const res = await executeApproval(mockDb({ tables: RESOLVING_TABLES, writes }), "pa-1", "shop-1", { userId: "owner-1" })
+    expect(res).toMatchObject({ ok: false, error: "Connect Google Calendar in Settings, then approve this booking. Nothing was booked." })
+    expect(writes.filter((w) => w.table !== "pending_actions")).toEqual([])
+    expect(mockedMoveLeadToStage).not.toHaveBeenCalled()
+  })
+
   it("rejects before side effects: quote row is the trusted anchor", async () => {
     const writes: Write[] = []
     const db = mockDb({

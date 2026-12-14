@@ -73,7 +73,7 @@ edits before approving.
 
 | Symptom | Cause |
 |---|---|
-| Approval card says "Connect Google Calendar via Aurinko (in /settings) before approving bookings." | The shop's Aurinko token doesn't have Calendar scopes. Disconnect + reconnect in `/settings` to re-grant. |
+| Approval card says "Connect Google Calendar in Settings, then approve this booking. Nothing was booked." | The shop's Aurinko token doesn't have Calendar scopes. Disconnect + reconnect in `/settings` to re-grant. |
 | Slack card lacks the formatted time | The voice tool emitted `create_lead` (quoted), not `book_appointment` — meaning Claude didn't fill `iso_start_time`. Re-check the Vapi tool JSON and system prompt. |
 | Calendar event appears with the wrong timezone | The Vapi assistant didn't pass `timezone`. Add the shop's IANA timezone (e.g., `America/Los_Angeles`) to the system prompt as a fixed value the model should always pass. |
 | `/schedule` shows "Couldn't reach our calendar" | Aurinko token expired or scopes mismatch. Disconnect + reconnect in `/settings`. |

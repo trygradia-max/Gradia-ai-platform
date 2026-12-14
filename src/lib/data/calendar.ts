@@ -10,7 +10,7 @@ import { requireShop } from "@/lib/shop"
 import { parseDateKey, shopDate, weekOfKey, type DateKey } from "@/lib/shop-day"
 import { readShopTimeZone } from "@/lib/shop-time-zone"
 import { readWorkingHours, type WorkingHours } from "@/lib/working-hours"
-import { describeVehicle, vehiclesByCustomerIds } from "@/lib/vehicles"
+import { describeVehicle, leadVehicle, vehiclesByCustomerIds } from "@/lib/vehicles"
 import type {
   AppointmentRow,
   JobPaymentStatus,
@@ -127,7 +127,7 @@ export async function loadCalendarWeek(weekParam?: string): Promise<CalendarWeek
     customerName: r.customer?.name ?? null,
     customerPhone: r.customer?.phone ?? null,
     vehicle: r.customer_id
-      ? describeVehicle(vehicles.get(r.customer_id)?.[0])
+      ? describeVehicle(leadVehicle(vehicles.get(r.customer_id), { vehicle_id: r.vehicle_id }))
       : null,
     locationType: r.location_type ?? "shop",
     address: r.address ?? null,

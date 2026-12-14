@@ -1499,7 +1499,7 @@ async function executeBookAppointment(
     return {
       ok: false,
       error:
-        "Connect Google Calendar via Aurinko (in /settings) before approving bookings.",
+        "Connect Google Calendar in Settings, then approve this booking. Nothing was booked.",
     }
   }
 
