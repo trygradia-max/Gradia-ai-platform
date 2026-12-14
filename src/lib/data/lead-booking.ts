@@ -60,6 +60,8 @@ export type LeadBookingContext = {
   email: string | null
   car: ReturnType<typeof bookingCar>
   quote: { id: string; totalCents: number } | null
+  /** The time the customer picked when accepting this quote, if no booking could be prepared from it. */
+  askedFor: string | null
   choices: BookingChoice[]
   suggested: string
   state: LeadBookingState
@@ -113,7 +115,7 @@ export async function readLeadBooking(db: SupabaseClient, shopId: string, source
   const lead = await readWork(db, shopId, source)
   if (lead === "missing" || lead === "unreadable") return { status: lead }
 
-  const [shopRes, servicesRes, customerRes, quoteRes, vehicles, state] = await Promise.all([
+  const [shopRes, servicesRes, customerRes, quoteRes, askedRes, vehicles, state] = await Promise.all([
     db.from("shops").select("timezone, aurinko_access_token_enc, aurinko_account_id").eq("id", shopId).maybeSingle(),
     db
       .from("services")
@@ -126,10 +128,21 @@ export async function readLeadBooking(db: SupabaseClient, shopId: string, source
     lead.quote_id
       ? db.from("quotes").select(QUOTE_COLUMNS).eq("id", lead.quote_id).eq("shop_id", shopId).maybeSingle()
       : none,
+    lead.quote_id
+      ? db
+          .from("interactions")
+          .select("metadata")
+          .eq("shop_id", shopId)
+          .eq("metadata->>quote_id", lead.quote_id)
+          .eq("metadata->>event", "accepted_no_booking")
+          .order("occurred_at", { ascending: false })
+          .limit(1)
+          .maybeSingle()
+      : none,
     vehiclesByCustomerIds(db, shopId, lead.customer_id ? [lead.customer_id] : []),
     readLeadBookingState(db, shopId, lead.id ? { leadId: lead.id } : { quoteId: lead.quote_id! }),
   ])
-  const failed = shopRes.error ?? servicesRes.error ?? customerRes.error ?? quoteRes.error
+  const failed = shopRes.error ?? servicesRes.error ?? customerRes.error ?? quoteRes.error ?? askedRes.error
   if (failed || !shopRes.data) {
     console.error("[data/lead-booking] context read failed:", failed?.message ?? "shop not returned")
     return { status: "unreadable" }
@@ -143,6 +156,7 @@ export async function readLeadBooking(db: SupabaseClient, shopId: string, source
   const quote = row && row.lead_id === lead.id && row.customer_id === lead.customer_id && isBookableQuote(row.status) ? row : null
   const car = bookingCar(vehicles.get(lead.customer_id ?? "") ?? [], lead)
   const choices = bookingChoices(services, car.size, quote)
+  const asked = (askedRes.data as { metadata: { asked_for?: unknown } | null } | null)?.metadata?.asked_for
 
   return {
     status: "ok",
@@ -154,6 +168,7 @@ export async function readLeadBooking(db: SupabaseClient, shopId: string, source
       email: normalizeEmail(customer?.email),
       car,
       quote: quote ? { id: quote.id, totalCents: quote.total_cents } : null,
+      askedFor: quote && typeof asked === "string" && !Number.isNaN(Date.parse(asked)) ? asked : null,
       choices,
       suggested: suggestedChoice(choices, services, lead.pin_notes),
       state,

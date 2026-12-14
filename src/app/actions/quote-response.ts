@@ -333,6 +333,8 @@ export async function respondToQuote(
         quote_id: quote.id,
         event: "accepted_no_booking",
         reason: stagingIssue,
+        // The booking form starts from the time they asked for.
+        asked_for: start.toISOString(),
       },
     })
   }

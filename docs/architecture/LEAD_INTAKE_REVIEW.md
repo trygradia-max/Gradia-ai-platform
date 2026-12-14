@@ -571,3 +571,12 @@ from this tab.
 The panel printed `sms` and `voice`, told times on the viewer's device clock without naming
 a zone, and showed "Nothing logged yet" when the history could not be read. It now names the
 channel in words, uses the shop's clock like the customer's file, and says when the read failed.
+
+### The time a customer asked for
+
+A customer with no phone on file who accepted a quote and picked a time got no booking card.
+The time went into a note on their file, and **Book this job** opened a blank form. The note
+now also keeps the time itself, and the booking page shows "They asked for …" on the shop's
+clock and starts the form with it. The owner can change it. A time that has passed is shown
+but not filled in. If the note cannot be read, the page says the job could not be read.
+Notes written earlier hold the time in words only, so they are not carried over.

@@ -57,6 +57,7 @@ function Body({ source, read }: { source: BookingSource | null; read: LeadBookin
       />
     )
   }
+  const now = new Date()
   return (
     <div className="space-y-6">
       <div className="rounded-md border border-border bg-card px-4 py-2">
@@ -68,6 +69,9 @@ function Body({ source, read }: { source: BookingSource | null; read: LeadBookin
             ...(booking.quote
               ? [{ label: B.facts.quote, value: <span className="font-data">{formatPriceUsd(booking.quote.totalCents)}</span> }]
               : []),
+            ...(booking.askedFor
+              ? [{ label: B.facts.asked, value: <span className="font-data">{formatDateTime(booking.askedFor, booking.zone, { withZone: true })}</span> }]
+              : []),
           ]}
         />
       </div>
@@ -75,7 +79,8 @@ function Body({ source, read }: { source: BookingSource | null; read: LeadBookin
         source={source}
         choices={booking.choices}
         suggested={booking.suggested}
-        earliest={toZonedInputValue(new Date(), booking.zone)}
+        start={booking.askedFor && Date.parse(booking.askedFor) > now.getTime() ? toZonedInputValue(booking.askedFor, booking.zone) : ""}
+        earliest={toZonedInputValue(now, booking.zone)}
         zoneName={zoneDisplayName(booking.zone)}
         calendarConnected={booking.calendarConnected}
       />

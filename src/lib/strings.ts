@@ -775,7 +775,7 @@ export const STRINGS = {
         title: "Book this job",
         subhead: "Pick the job and the time. You approve it on the next screen before it goes on the calendar.",
         back: "Back to Customers",
-        facts: { who: "Customer", contact: "Contact", vehicle: "Vehicle", noVehicle: "Not on file", quote: "Quote" },
+        facts: { who: "Customer", contact: "Contact", vehicle: "Vehicle", noVehicle: "Not on file", quote: "Quote", asked: "They asked for" },
         fields: {
           service: "Job",
           serviceChoose: "Choose the job",

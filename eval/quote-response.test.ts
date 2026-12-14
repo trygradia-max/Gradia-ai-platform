@@ -333,7 +333,7 @@ describe("respondToQuote — no-phone / staging-failure acceptance is never sile
         (input.metadata as { event?: string } | undefined)?.event === "accepted_no_booking"
     )
     expect(note).toBeDefined()
-    expect((note?.[1].metadata as { reason?: string }).reason).toBe("no_phone")
+    expect(note?.[1].metadata).toMatchObject({ reason: "no_phone", asked_for: "2030-02-01T17:00:00.000Z" })
     expect(note?.[1].content).toContain("no phone")
     // The owner reads the time the customer asked for on the shop's clock, not as a raw timestamp.
     expect(note?.[1].content).toMatch(/asked for Fri, Feb 1, 7:00\sAM HST, but/)

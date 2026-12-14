@@ -21,6 +21,7 @@ export function LeadBookingForm({
   source,
   choices,
   suggested,
+  start: askedStart = "",
   earliest,
   zoneName,
   calendarConnected,
@@ -28,6 +29,8 @@ export function LeadBookingForm({
   source: BookingSource
   choices: BookingChoice[]
   suggested: string
+  /** The time the customer asked for, as a datetime-local value in the shop's zone. The owner can change it. */
+  start?: string
   /** Now, as a datetime-local value in the shop's zone. */
   earliest: string
   zoneName: string
@@ -35,7 +38,7 @@ export function LeadBookingForm({
 }) {
   const lengthOf = (service: string) => choices.find((choice) => choice.service === service)?.minutes ?? null
   const [service, setService] = useState(suggested)
-  const [startsAt, setStartsAt] = useState("")
+  const [startsAt, setStartsAt] = useState(askedStart)
   const [minutes, setMinutes] = useState(String(lengthOf(suggested) ?? ""))
   const [note, setNote] = useState("")
   const [refusal, setRefusal] = useState<{ message: string; approvalId?: string } | null>(null)

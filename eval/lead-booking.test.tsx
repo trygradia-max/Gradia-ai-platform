@@ -244,6 +244,41 @@ describe("the booking page", () => {
     expect(html).toContain('min="2026-12-14T12:00"')
     expect(links(html)).toEqual([])
   })
+  describe("the time a customer asked for when they accepted", () => {
+    const QUOTE = "33333333-3333-4333-8333-333333333333"
+    const quotes = [{ id: QUOTE, shop_id: "shop-a", status: "accepted", lead_id: LEAD, customer_id: "cust-1", line_items: [], total_cents: 70000 }]
+    const note = (asked_for: unknown, over: Row = {}, about: Row = {}) => ({ shop_id: "shop-a", customer_id: "cust-1", metadata: { quote_id: QUOTE, event: "accepted_no_booking", asked_for, ...about }, ...over })
+    const page = async () => (renderToStaticMarkup(await NewBookingPage({ searchParams: Promise.resolve({ quote: QUOTE }) }))).replace(/\s/g, " ")
+    it("is shown on the shop's clock and starts the form, where the owner can change it", async () => {
+      database({ quotes, interactions: [note("2026-12-18T22:00:00.000Z")] })
+      const html = await page()
+      expect(html).toContain("They asked for")
+      expect(html).toContain("Fri, Dec 18, 2:00 PM PST")
+      expect(html).toContain('value="2026-12-18T14:00"')
+    })
+    it("is only shown, not filled in, once it has passed", async () => {
+      database({ quotes, interactions: [note("2026-12-12T22:00:00.000Z")] })
+      const html = await page()
+      expect(html).toContain("Sat, Dec 12, 2:00 PM PST")
+      expect(html).not.toContain('value="2026-12-12T14:00"')
+    })
+    it("is never taken from another shop or quote, a different event, or a note that holds no time", async () => {
+      const time = "2026-12-18T22:00:00.000Z"
+      for (const other of [note(time, { shop_id: "shop-b" }), note(time, {}, { quote_id: "other" }), note(time, {}, { event: "accepted" }), note(undefined), note("soon")]) {
+        database({ quotes, interactions: [other] })
+        const html = await page()
+        expect(html).toContain("<form")
+        expect(html).not.toContain("They asked for")
+        expect(html).not.toContain("2026-12-18T14:00")
+      }
+    })
+    it("that could not be read stops the page, so a request is never missed in silence", async () => {
+      database({ quotes }, { fail: "interactions" })
+      const html = await page()
+      expect(html).toContain("This job could not be read")
+      expect(html).not.toContain("<form")
+    })
+  })
   it("says the calendar is needed before approval, and where to connect it", async () => {
     database({ shops: [{ id: "shop-a", timezone: ZONE, aurinko_access_token_enc: null, aurinko_account_id: null }] })
     const html = await open(LEAD)
