@@ -130,6 +130,9 @@ export type LeadDetail = {
   vehicle: string | null
   quote: { id: string; totalCents: number; status: QuoteStatus; publicPath: string | null } | null
   booking: LeadPanelBooking
+  /** What the person asked for, as first recorded. */
+  request: string | null
+  source: string | null
   nextActionAt: string | null
   timeline: { id: string; channel: string; role: string; content: string; occurred_at: string }[]
 }
@@ -153,6 +156,8 @@ export async function getLeadDetail(leadId: string): Promise<LeadDetail | null> 
         phone: string
         car_info: string | null
         vehicle_id?: string | null
+        pin_notes?: string | null
+        source?: string | null
       })
     | null
   if (!lead) return null
@@ -225,6 +230,8 @@ export async function getLeadDetail(leadId: string): Promise<LeadDetail | null> 
     vehicle,
     quote,
     booking,
+    request: lead.pin_notes?.trim() || null,
+    source: lead.source ?? null,
     nextActionAt: ((lead as { next_action_at?: string | null }).next_action_at ?? null),
     timeline,
   }

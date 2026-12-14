@@ -694,6 +694,25 @@ export const STRINGS = {
         quoteThis: "Quote this",
       },
       /** Booking a lead from inside the shop: lead panel, form and its answers. */
+      /** Where a lead came from, and what the person asked for. */
+      leadSource: {
+        names: {
+          sms: "Text",
+          voice: "Phone call",
+          email: "Email",
+          website_form: "Website form",
+          meta_lead_ads: "Facebook lead ad",
+          import: "Imported list",
+          manual: "Added by hand",
+          owner_agent: "Added through the assistant",
+          whisper: "Added through Whisper",
+          mcp: "Connected app",
+        },
+        requestTitle: "Request and notes",
+        from: (source: string) => `Came from: ${source}`,
+        proposalFrom: (source: string) => `Source: ${source}`,
+        proposalInside: "Caught from inside the shop",
+      },
       leadBooking: {
         book: "Book this job",
         waitingTitle: "A booking is waiting for you",

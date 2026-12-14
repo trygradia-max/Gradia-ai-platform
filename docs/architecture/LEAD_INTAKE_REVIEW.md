@@ -477,3 +477,18 @@ Pacific job was drafted as "6:00 PM".
 - Not changed: the assistant works out "Saturday 3pm" from a UTC date and is not told the
   shop's zone (`src/lib/owner-agent.ts`). That is a prompt change, so it waits for the
   evals. Approvals shows the resulting time before anything is booked.
+
+### What the pipeline says about where a lead came from
+
+A website or Facebook lead showed a phone icon on its card and `website_form` in the list.
+An approved text, call or email lead lost its source. The panel never showed what the
+person asked for, although the lead held it.
+
+- The panel opens with **Request and notes**: the words first recorded, then "Came from:
+  Website form".
+- `src/lib/lead-source.ts` names every source. An unknown code is shown as words. An
+  imported lead keeps what the owner's own file said. Nothing recorded shows nothing, so no
+  lead reads as a phone call by default.
+- Approving a proposal from a text, call, email, the assistant, Whisper or a connected app
+  records that source on the lead it creates. Other values are ignored. Leads approved
+  earlier keep no source; they were not backfilled.

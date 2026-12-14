@@ -7,16 +7,19 @@ import {
   CalendarCheck,
   CircleDot,
   FileUp,
+  Globe,
   LayoutGrid,
   Loader2,
   Mail,
+  Megaphone,
   MessageSquare,
-  Mic,
   Pencil,
   Phone,
   Plus,
   Rows3,
+  Tag,
   Zap,
+  type LucideIcon,
 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -51,6 +54,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet"
+import { leadSourceLabel } from "@/lib/lead-source"
 import { LOST_REASONS, PIPELINE_STAGES, type LostReason } from "@/lib/pipeline"
 import { formatPriceUsd } from "@/lib/service-pricing"
 import { STRINGS } from "@/lib/strings"
@@ -85,6 +89,7 @@ const STAGE_EMPTY_COPY: Record<CrmStage, string> = {
 
 const LQ = STRINGS.pages.customers.leadQuote
 const LB = STRINGS.pages.customers.leadBooking
+const LS = STRINGS.pages.customers.leadSource
 
 /** Select labels: Base UI shows the raw value unless it is given the items. */
 const STAGE_ITEMS = Object.fromEntries(PIPELINE_STAGES.map((s) => [s.key, s.label])) as Record<CrmStage, string>
@@ -97,22 +102,40 @@ const LOST_REASON_LABELS: Record<LostReason, string> = {
   other: "Other",
 }
 
-function renderSourceIcon(source: string | null): React.ReactNode {
-  const cls = "size-3 shrink-0 text-muted-foreground/70"
-  switch (source) {
-    case "voice":
-      return <Mic className={cls} aria-hidden />
-    case "sms":
-      return <MessageSquare className={cls} aria-hidden />
-    case "email":
-      return <Mail className={cls} aria-hidden />
-    case "import":
-      return <FileUp className={cls} aria-hidden />
-    case "manual":
-      return <Pencil className={cls} aria-hidden />
-    default:
-      return <Phone className={cls} aria-hidden />
-  }
+const SOURCE_ICON: Readonly<Record<string, LucideIcon>> = {
+  voice: Phone,
+  sms: MessageSquare,
+  email: Mail,
+  website_form: Globe,
+  meta_lead_ads: Megaphone,
+  import: FileUp,
+  manual: Pencil,
+}
+
+/** The lead's source, named for everyone. Nothing recorded shows nothing. */
+export function LeadSourceMark({ source }: { source: string | null }) {
+  const label = leadSourceLabel(source)
+  if (!source || !label) return null
+  const Icon = SOURCE_ICON[source] ?? Tag
+  return (
+    <span title={label} className="inline-flex shrink-0">
+      <Icon className="size-3 text-muted-foreground/70" aria-hidden />
+      <span className="sr-only">{label}</span>
+    </span>
+  )
+}
+
+/** What the person asked for, in the words first recorded. */
+export function LeadRequestBlock({ detail }: { detail: Pick<LeadDetail, "request" | "source"> }) {
+  const source = leadSourceLabel(detail.source)
+  if (!detail.request && !source) return null
+  return (
+    <section className="space-y-1">
+      <p className="label-eyebrow text-muted-foreground/70">{LS.requestTitle}</p>
+      {detail.request ? <p className="break-words whitespace-pre-line text-sm text-foreground">{detail.request}</p> : null}
+      {source ? <p className="text-xs text-muted-foreground">{LS.from(source)}</p> : null}
+    </section>
+  )
 }
 
 /** Amber past next_action_at, red past 2× the window. */
@@ -451,7 +474,7 @@ function CardFace({
       ) : null}
       <div className="mt-1.5 flex items-center justify-between gap-2">
         <span className="flex min-w-0 items-center gap-1.5">
-          {renderSourceIcon(card.source)}
+          <LeadSourceMark source={card.source} />
           {card.interest ? (
             <span
               className="truncate rounded-full border border-border/50 px-1.5 py-px text-[11px] text-muted-foreground"
@@ -522,7 +545,7 @@ function PipelineTable({
                   <span className="font-data">—</span>
                 )}
               </td>
-              <td className="px-3 py-2 text-muted-foreground">{c.source ?? "—"}</td>
+              <td className="px-3 py-2 text-muted-foreground">{leadSourceLabel(c.source) ?? "—"}</td>
               <td className="px-3 py-2 text-muted-foreground">
                 {new Date(c.createdAt).toLocaleDateString()}
               </td>
@@ -804,6 +827,7 @@ function LeadSlideOver({
                 </span>
               ) : null}
 
+              <LeadRequestBlock detail={detail} />
               <LeadQuoteBlock detail={detail} />
               <LeadBookingBlock detail={detail} />
 

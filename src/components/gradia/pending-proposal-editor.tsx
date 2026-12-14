@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import type { LeadStatus } from "@/lib/types/database"
+import { leadSourceLabel } from "@/lib/lead-source"
 import { STRINGS } from "@/lib/strings"
 import { cn } from "@/lib/utils"
 
@@ -196,6 +197,8 @@ const TONE_STYLE: Record<
     rail: "",
   },
 }
+
+const LS = STRINGS.pages.customers.leadSource
 
 export function PendingProposalEditor(props: PendingProposalEditorProps) {
   const router = useRouter()
@@ -370,6 +373,7 @@ export function PendingProposalEditor(props: PendingProposalEditorProps) {
 
   const anyPending = pending !== null
   const meta = EDITOR_META[kind as ProposalKind]
+  const source = leadSourceLabel(props.source)
   const tone = TONE_STYLE[meta.tone]
   const Icon = meta.icon
 
@@ -406,14 +410,7 @@ export function PendingProposalEditor(props: PendingProposalEditorProps) {
               {meta.title}
             </h2>
             <p className="text-xs text-muted-foreground">
-              {props.source ? (
-                <>
-                  Caught via{" "}
-                  <span className="text-foreground/80">{props.source}</span>
-                </>
-              ) : (
-                "Caught from inside the shop"
-              )}
+              {source ? LS.proposalFrom(source) : LS.proposalInside}
               <span className="text-muted-foreground/60"> · </span>
               {props.status === "edit_requested"
                 ? "edits requested"

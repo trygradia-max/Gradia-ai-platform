@@ -53,6 +53,7 @@ import { findCustomerByChannel, findOrCreateCustomer } from "@/lib/customers"
 import { pushBookingToCrm, pushLeadToCrm } from "@/lib/crm-provider"
 import { recordInteraction } from "@/lib/memory"
 import { evaluateSmsSendPolicy, evaluateCustomerSendPolicy, type SendCategory } from "@/lib/send-policy"
+import { capturedLeadSource } from "@/lib/lead-source"
 import { moveLeadToStage, stageFromLegacyStatus } from "@/lib/pipeline"
 import { buildQuoteLineItem, computeQuoteTotals, matchMenuServices } from "@/lib/quotes"
 import { parseVehicle } from "@/lib/vehicle"
@@ -405,11 +406,12 @@ async function executeCreateLead(
     return { ok: false, error: insertErr?.message ?? "Lead insert failed" }
   }
 
-  if (vehicleId) {
+  const source = capturedLeadSource(claimed.payload)
+  if (vehicleId || source) {
     // Best-effort — only reachable when the C1 migration is applied.
     await supabase
       .from("leads")
-      .update({ vehicle_id: vehicleId })
+      .update({ ...(vehicleId ? { vehicle_id: vehicleId } : {}), ...(source ? { source } : {}) })
       .eq("id", created.id)
   }
   // Auto-move (C2, code): an agent-captured lead lands on the board.
@@ -1674,11 +1676,12 @@ async function executeBookAppointment(
         .update({ lead_id: leadId })
         .eq("id", appointmentId)
         .eq("shop_id", claimed.shop_id)
-      if (vehicleId) {
+      const source = capturedLeadSource(claimed.payload)
+      if (vehicleId || source) {
         // Best-effort — only reachable when the C1 migration is applied.
         await supabase
           .from("leads")
-          .update({ vehicle_id: vehicleId })
+          .update({ ...(vehicleId ? { vehicle_id: vehicleId } : {}), ...(source ? { source } : {}) })
           .eq("id", leadId)
           .eq("shop_id", claimed.shop_id)
       }
