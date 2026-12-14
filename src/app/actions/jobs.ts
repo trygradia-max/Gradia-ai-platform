@@ -282,7 +282,7 @@ export async function rescheduleJob(
   jobId: string,
   newStartIso: string,
   options?: JobOverrideOptions
-): Promise<JobActionResult & { notificationStaged?: boolean }> {
+): Promise<JobActionResult & { notificationStaged?: boolean; calendarUnconfirmed?: boolean }> {
   const newStart = new Date(newStartIso)
   if (Number.isNaN(newStart.getTime())) {
     return { ok: false, error: "That time didn't parse." }
@@ -341,7 +341,8 @@ export async function rescheduleJob(
   if (write.status === "conflict") return RACE_REFUSAL
   if (write.status === "not_found") return { ok: false, error: "Job not found." }
 
-  // Keep the linked calendar event in step (best-effort — owner's own move).
+  // Keep the linked calendar event in step. The move stands either way, and the owner is told.
+  let calendarUnconfirmed = false
   if (job.aurinko_event_id) {
     try {
       const { data: shopRow } = await supabase
@@ -361,9 +362,12 @@ export async function rescheduleJob(
           endIso: new Date(newStart.getTime() + durationMs).toISOString(),
           timezone: job.timezone ?? "UTC",
         })
+      } else {
+        calendarUnconfirmed = true
       }
     } catch (err) {
       console.warn("[jobs] calendar event move failed (job still moved):", err)
+      calendarUnconfirmed = true
     }
   }
 
@@ -404,7 +408,7 @@ export async function rescheduleJob(
   }
 
   revalidatePath("/calendar")
-  return { ok: true, notificationStaged }
+  return { ok: true, notificationStaged, ...(calendarUnconfirmed ? { calendarUnconfirmed } : {}) }
 }
 
 /** Block time on the calendar — an appointment-shaped placeholder. */

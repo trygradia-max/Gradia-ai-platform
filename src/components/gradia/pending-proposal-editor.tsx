@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import type { LeadStatus } from "@/lib/types/database"
+import { CALENDAR_NOTICE_MS, calendarNotice } from "@/lib/calendar-notice"
 import { leadSourceLabel } from "@/lib/lead-source"
 import { STRINGS } from "@/lib/strings"
 import { cn } from "@/lib/utils"
@@ -343,12 +344,11 @@ export function PendingProposalEditor(props: PendingProposalEditorProps) {
       toast.error(result.error)
       return
     }
-    toast.success(
-      result.alreadyDecided ? STRINGS.toasts.alreadyDecided : STRINGS.pages.approvals.done[kind],
-      result.alreadyDecided
-        ? undefined
-        : { action: { label: STRINGS.pages.approvals.viewResult, onClick: () => router.push(`/approvals/${props.pendingId}`) } }
-    )
+    const action = { label: STRINGS.pages.approvals.viewResult, onClick: () => router.push(`/approvals/${props.pendingId}`) }
+    const notice = calendarNotice(kind, result.calendarUnconfirmed)
+    if (result.alreadyDecided) toast.success(STRINGS.toasts.alreadyDecided)
+    else if (notice) toast.warning(notice, { action, duration: CALENDAR_NOTICE_MS })
+    else toast.success(STRINGS.pages.approvals.done[kind], { action })
     router.replace("/approvals")
   }
 

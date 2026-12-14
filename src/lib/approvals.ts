@@ -58,7 +58,7 @@ import { moveLeadToStage, stageFromLegacyStatus } from "@/lib/pipeline"
 import { buildQuoteLineItem, computeQuoteTotals, matchMenuServices } from "@/lib/quotes"
 import { parseVehicle } from "@/lib/vehicle"
 import { upsertCustomerVehicle, vehiclesByCustomerIds } from "@/lib/vehicles"
-import { bookingZone } from "@/lib/shop-day"
+import { bookingZone, formatDateTime, resolveTimeZone } from "@/lib/shop-day"
 import { draftBookingConfirmationSms } from "@/lib/sms-drafter"
 import { bookingDurationHold, resolveBookingDuration } from "@/lib/booking-duration"
 import { smsGateForShop } from "@/lib/telephony-provider"
@@ -172,18 +172,22 @@ export type ApprovalSuccess =
       resultId: string
       proposal: BookingProposal
       calendarEventId: string | null
+      /** The job stands in Gradia, but Google Calendar did not confirm it. */
+      calendarUnconfirmed?: true
     }
   | {
       status: "executed"
       actionType: "reschedule_appointment"
       resultId: string
       proposal: Record<string, unknown>
+      calendarUnconfirmed?: true
     }
   | {
       status: "executed"
       actionType: "cancel_appointment"
       resultId: string
       proposal: Record<string, unknown>
+      calendarUnconfirmed?: true
     }
   | {
       status: "executed"
@@ -899,6 +903,10 @@ async function loadShopWithToken(
   return (data as ShopRow | null) ?? null
 }
 
+/** A job's time as the owner reads it in the customer's file. */
+const jobTime = (at: string | Date, shop: ShopRow | null) =>
+  formatDateTime(at, resolveTimeZone(shop?.timezone).zone, { withZone: true })
+
 type AppointmentChangeProposal = {
   appointment_id?: string | null
   current_scheduled_at?: string | null
@@ -1040,10 +1048,11 @@ async function executeRescheduleAppointment(
 
   // External calendar sync SECOND: the mirror follows the truth. A provider
   // failure here never un-moves the Gradia booking; it is recorded as a
-  // synchronization/reconciliation condition.
+  // synchronization/reconciliation condition, and the owner is told.
+  const shop = await loadShopWithToken(supabase, claimed.shop_id)
+  let calendarUnconfirmed = false
   if (appointment.aurinko_event_id && appointment.aurinko_calendar_id) {
     try {
-      const shop = await loadShopWithToken(supabase, claimed.shop_id)
       const accessToken = shop
         ? await getAurinkoAccessTokenForShop(supabase, shop)
         : null
@@ -1065,6 +1074,7 @@ async function executeRescheduleAppointment(
         `[approvals] calendar sync failed for moved appointment ${appointment.id} (action ${claimed.id}) — move stands; sync needs reconciliation:`,
         err instanceof Error ? err.message : err
       )
+      calendarUnconfirmed = true
       await recordPayloadReconciliation(supabase, claimed, {
         calendar_sync: {
           status: "failed",
@@ -1080,7 +1090,7 @@ async function executeRescheduleAppointment(
     customerId: appointment.customer_id,
     channel: "voice",
     role: "system",
-    content: `Rescheduled ${proposal.service ?? "appointment"} to ${newStart.toISOString()} (was ${proposal.current_scheduled_at ?? "?"}).`,
+    content: `Rescheduled ${proposal.service ?? "appointment"} to ${jobTime(newStart, shop)} (was ${jobTime(appointment.scheduled_at, shop)}).`,
     metadata: { pending_action_id: claimed.id },
   })
 
@@ -1090,6 +1100,7 @@ async function executeRescheduleAppointment(
     actionType: "reschedule_appointment",
     resultId: appointment.id,
     proposal,
+    ...(calendarUnconfirmed ? { calendarUnconfirmed } : {}),
   }
 }
 
@@ -1114,8 +1125,9 @@ async function executeCancelAppointment(
     }
   }
 
+  const shop = await loadShopWithToken(supabase, claimed.shop_id)
+  let calendarUnconfirmed = false
   if (appointment.aurinko_event_id && appointment.aurinko_calendar_id) {
-    const shop = await loadShopWithToken(supabase, claimed.shop_id)
     let accessToken: string | null = null
     if (shop) {
       try {
@@ -1138,6 +1150,9 @@ async function executeCancelAppointment(
           error: `Calendar delete failed: ${err instanceof Error ? err.message : String(err)}`,
         }
       }
+    } else {
+      // No working calendar connection: the job still goes, its event stays behind.
+      calendarUnconfirmed = true
     }
   }
 
@@ -1154,13 +1169,18 @@ async function executeCancelAppointment(
     .update({ result_id: appointment.id })
     .eq("id", claimed.id)
     .eq("shop_id", claimed.shop_id)
+  if (calendarUnconfirmed) {
+    await recordPayloadReconciliation(supabase, claimed, {
+      calendar_sync: { status: "failed", error: "calendar not connected / token unavailable", at: new Date().toISOString() },
+    })
+  }
 
   await recordInteraction(supabase, {
     shopId: claimed.shop_id,
     customerId: appointment.customer_id,
     channel: "voice",
     role: "system",
-    content: `Cancelled ${proposal.service ?? "appointment"} scheduled for ${proposal.current_scheduled_at ?? "?"}${proposal.reason ? ` — reason: ${proposal.reason}` : ""}.`,
+    content: `Cancelled ${proposal.service ?? "appointment"} scheduled for ${jobTime(appointment.scheduled_at, shop)}${proposal.reason ? ` — reason: ${proposal.reason}` : ""}.`,
     metadata: { pending_action_id: claimed.id },
   })
 
@@ -1170,6 +1190,7 @@ async function executeCancelAppointment(
     actionType: "cancel_appointment",
     resultId: appointment.id,
     proposal,
+    ...(calendarUnconfirmed ? { calendarUnconfirmed } : {}),
   }
 }
 
@@ -1737,6 +1758,7 @@ async function executeBookAppointment(
   const subject = subjectParts.join(" — ")
 
   let calendarEventId: string | null = null
+  let calendarUnconfirmed = false
   try {
     const created = await createCalendarEvent(accessToken, calendarId, {
       subject,
@@ -1747,26 +1769,26 @@ async function executeBookAppointment(
       attendeeEmail: proposal.email,
     })
     calendarEventId = created.id || null
-    if (calendarEventId) {
-      const { error: linkErr } = await supabase
-        .from("appointments")
-        .update({
-          aurinko_calendar_id: calendarId,
-          aurinko_event_id: calendarEventId,
-        })
-        .eq("id", appointmentId)
-        .eq("shop_id", claimed.shop_id)
-      if (linkErr) {
-        console.error(
-          `[approvals] calendar event ${calendarEventId} created but not linked to appointment ${appointmentId} — reconcile: ${linkErr.message}`
-        )
-      }
+    if (!calendarEventId) throw new Error("calendar returned no event id")
+    const { error: linkErr } = await supabase
+      .from("appointments")
+      .update({
+        aurinko_calendar_id: calendarId,
+        aurinko_event_id: calendarEventId,
+      })
+      .eq("id", appointmentId)
+      .eq("shop_id", claimed.shop_id)
+    if (linkErr) {
+      console.error(
+        `[approvals] calendar event ${calendarEventId} created but not linked to appointment ${appointmentId} — reconcile: ${linkErr.message}`
+      )
     }
   } catch (err) {
     console.error(
       `[approvals] calendar sync failed for appointment ${appointmentId} (action ${claimed.id}) — booking stands; sync needs reconciliation:`,
       err instanceof Error ? err.message : err
     )
+    calendarUnconfirmed = true
     await recordPayloadReconciliation(supabase, claimed, {
       calendar_sync: {
         status: "failed",
@@ -1839,6 +1861,7 @@ async function executeBookAppointment(
     resultId: leadId ?? appointmentId,
     proposal,
     calendarEventId,
+    ...(calendarUnconfirmed ? { calendarUnconfirmed } : {}),
   }
 }
 

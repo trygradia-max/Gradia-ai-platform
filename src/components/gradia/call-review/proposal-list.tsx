@@ -14,7 +14,7 @@ import { ProposalCard, type CardResult } from "./proposal-card"
 
 const toCard = (s: StepOutcome): CardResult => {
   switch (s.result) {
-    case "approved": return { tone: "good", message: s.message }
+    case "approved": return { tone: s.attention ? "warn" : "good", message: s.message }
     case "dismissed": return { tone: "good", message: s.message }
     case "already_decided": return { tone: "warn", message: s.message }
     case "unconfirmed": return { tone: "warn", message: `${s.message}` }

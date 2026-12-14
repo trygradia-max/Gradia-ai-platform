@@ -497,3 +497,22 @@ person asked for, although the lead held it.
   booked, the panel also says what the qualification record still has as unknown, or that
   nobody has gone over the details. It reads that record and never changes it.
 - A lead with no inquiry shows no link. A read that fails says so.
+
+### When Google Calendar does not follow
+
+A job is written to Gradia first and mirrored to Google Calendar second. When the mirror
+failed, the job stood and the failure was saved on the action as `calendar_sync`, which no
+screen read. The owner saw "Booked" and nothing on their own calendar.
+
+- Approving a booking, a move or a cancellation now says when Google Calendar did not
+  confirm it, and what to check by hand. The notice stays up for 20 seconds. Dragging a
+  job on the calendar and approving from Call Copilot review say the same.
+- The decision's own page keeps saying it, read from the saved `calendar_sync` record.
+- A cancellation with no working calendar connection used to remove the job and leave its
+  Google Calendar event without a word. It still removes the job, and now records and says so.
+- A calendar that answers without an event counts as not confirmed. A job that was never on
+  Google Calendar is not reported as missing from it.
+- Nothing is sent to Google Calendar a second time. The wording asks the owner to look
+  first, because an unconfirmed write may have arrived.
+- The customer's file records moves and cancellations on the shop's clock, not as raw
+  timestamps.

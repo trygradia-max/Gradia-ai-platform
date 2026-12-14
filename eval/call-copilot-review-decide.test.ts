@@ -77,6 +77,24 @@ describe("approve one", () => {
     expect(w.calls).toEqual(["approve:vehicle"])
   })
 
+  it("a booking Google Calendar did not confirm is approved, and says what to check, alone or in a batch", async () => {
+    const b = booking(3)
+    const unconfirmed = { ok: true, status: "executed", actionType: "book_appointment", resultId: "job", proposal: {}, calendarEventId: null, calendarUnconfirmed: true }
+    const alone = world([b])
+    ;(alone.deps.approve as ReturnType<typeof vi.fn>).mockResolvedValueOnce(unconfirmed)
+    const one = await approveSelected(alone.deps, [item(b)])
+    expect(one).toMatchObject({ ok: true, message: expect.stringContaining("Google Calendar did not confirm it"), steps: [{ result: "approved", attention: true }] })
+    expect(one.message).not.toContain("Appointment booked.")
+
+    const v = vehicle(2)
+    const both = world([v, b])
+    const deps: DecideDeps = { ...both.deps, approve: async (id) => {
+      const ran = await both.deps.approve(id)
+      return id === b.action_id ? unconfirmed as never : ran
+    } }
+    expect((await approveSelected(deps, [item(v), item(b)])).message).toMatch(/^Approved 2 in order\. Booked here, but Google Calendar did not confirm it\./)
+  })
+
   it("an executor that reports already_decided (two tabs, double click) is a calm no-op", async () => {
     const v = vehicle(2)
     const w = world([v])

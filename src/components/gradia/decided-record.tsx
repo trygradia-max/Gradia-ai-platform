@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { CircleAlert, CircleCheck, Minus } from "lucide-react"
+import { CircleAlert, CircleCheck, Minus, TriangleAlert } from "lucide-react"
 
 import { buttonVariants } from "@/components/ui/button"
 import { StatusPill } from "@/components/ui/status-pill"
@@ -50,7 +50,14 @@ export function DecidedRecord({ kindLabel, outcome }: { kindLabel: string; outco
               <p className="font-data text-base text-foreground">{outcome.facts.join(" · ")}</p>
             </div>
           ) : null}
-          {outcome.note ? <p className="text-sm text-muted-foreground">{outcome.note}</p> : null}
+          {outcome.note && outcome.attention ? (
+            <p role="alert" className="flex gap-2 text-sm text-status-warning-fg">
+              <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+              {outcome.note}
+            </p>
+          ) : outcome.note ? (
+            <p className="text-sm text-muted-foreground">{outcome.note}</p>
+          ) : null}
           {outcome.links.length > 0 ? (
             <div className="flex flex-wrap gap-2">
               {outcome.links.map((link, i) => (

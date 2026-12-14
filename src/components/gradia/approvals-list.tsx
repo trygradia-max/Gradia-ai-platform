@@ -1,6 +1,7 @@
 "use client"
 
 import { isRecordAction } from "@/lib/control-center/record-command"
+import { CALENDAR_NOTICE_MS, calendarNotice } from "@/lib/calendar-notice"
 import type { QuotePreview } from "@/lib/data/proposal-context"
 import { hasProposalEditor, readAppointmentChange, readQuoteProposal } from "@/lib/proposal-view"
 import { formatPriceUsd } from "@/lib/service-pricing"
@@ -262,9 +263,10 @@ export function ApprovalsList({
       // Approve executed for real, so no undo is offered. The toast says what the
       // executor did for this kind of action; only a message says it was sent.
       const type = serverItemsRef.current.find((i) => i.id === id)?.action_type
-      toast.success(type ? A.done[type] : STRINGS.toasts.saved, {
-        action: { label: A.viewResult, onClick: () => router.push(`/approvals/${id}`) },
-      })
+      const action = { label: A.viewResult, onClick: () => router.push(`/approvals/${id}`) }
+      const notice = calendarNotice(type, result.calendarUnconfirmed)
+      if (notice) toast.warning(notice, { action, duration: CALENDAR_NOTICE_MS })
+      else toast.success(type ? A.done[type] : STRINGS.toasts.saved, { action })
     } else {
       // Drop is reversible: undo restores the card to the queue.
       toast.success(STRINGS.toasts.approvalDropped, {
@@ -339,6 +341,8 @@ export function ApprovalsList({
       toast.message(STRINGS.toasts.alreadyDecided)
     } else {
       toast.success(STRINGS.conflicts.overrideRecorded)
+      const notice = calendarNotice(serverItemsRef.current.find((i) => i.id === id)?.action_type, result.calendarUnconfirmed)
+      if (notice) toast.warning(notice, { duration: CALENDAR_NOTICE_MS })
     }
     inFlight.current.delete(id)
     router.refresh()

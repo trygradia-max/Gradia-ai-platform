@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { CALENDAR_NOTICE_MS, calendarNotice } from "@/lib/calendar-notice"
 import { JOB_STATUSES, nextActionsFor } from "@/lib/jobs"
 import { capacityMinutesOnWeekday } from "@/lib/working-hours"
 import {
@@ -75,6 +76,11 @@ const STATUS_LABEL = Object.fromEntries(JOB_STATUSES.map((s) => [s.key, s.label]
 >
 
 const noop = () => () => {}
+
+function warnIfCalendarUnconfirmed(unconfirmed: boolean | undefined) {
+  const notice = calendarNotice("reschedule_appointment", unconfirmed)
+  if (notice) toast.warning(notice, { duration: CALENDAR_NOTICE_MS })
+}
 
 export function CalendarWeekView({ initial }: { initial: CalendarWeek }) {
   const router = useRouter()
@@ -148,6 +154,7 @@ export function CalendarWeekView({ initial }: { initial: CalendarWeek }) {
         ? "Moved — a heads-up text is waiting in Approvals."
         : "Moved."
     )
+    warnIfCalendarUnconfirmed(result.calendarUnconfirmed)
     router.refresh()
   }
 
@@ -168,6 +175,7 @@ export function CalendarWeekView({ initial }: { initial: CalendarWeek }) {
       return
     }
     toast.success(STRINGS.conflicts.overrideRecorded)
+    warnIfCalendarUnconfirmed(result.calendarUnconfirmed)
     router.refresh()
   }
 

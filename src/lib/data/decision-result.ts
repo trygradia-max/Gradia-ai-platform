@@ -28,8 +28,10 @@ export type DecisionOutcome =
       title: string
       facts: string[]
       links: DecisionLink[]
-      /** The created record could not be read, or is gone. */
+      /** The created record could not be read, or is gone, or Google Calendar did not follow. */
       note: string | null
+      /** The note asks the owner to check something. */
+      attention?: true
     }
 
 type Decided = Pick<PendingActionRow, "id" | "action_type" | "status" | "result_id" | "payload" | "decided_at">
@@ -108,7 +110,9 @@ export async function readDecisionOutcome(pending: Decided): Promise<DecisionOut
     pending.action_type === "reschedule_appointment" ||
     pending.action_type === "cancel_appointment"
   ) {
-    return result([], [{ label: D.openCalendar, href: "/calendar" }])
+    const sync = payload.calendar_sync as { status?: unknown } | null | undefined
+    const note = sync?.status === "failed" ? STRINGS.pages.approvals.calendarUnconfirmed[pending.action_type] : null
+    return { ...result([], [{ label: D.openCalendar, href: "/calendar" }], note), ...(note ? { attention: true as const } : {}) }
   }
 
   // Record changes and notes: link the customer the proposal named, when it named one.

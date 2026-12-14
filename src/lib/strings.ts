@@ -1033,6 +1033,12 @@ export const STRINGS = {
           expired: "Expired",
         },
       },
+      /** The change stands in Gradia, but Google Calendar did not confirm it. Never sent again on its own. */
+      calendarUnconfirmed: {
+        book_appointment: "Booked here, but Google Calendar did not confirm it. Check your Google Calendar, and add the job by hand if it is missing.",
+        reschedule_appointment: "Moved here, but Google Calendar did not confirm the new time. Check your Google Calendar, and move the job by hand if it shows the old time.",
+        cancel_appointment: "Canceled here, but Google Calendar was not updated. Check your Google Calendar, and remove the job by hand if it is still there.",
+      },
       decided: {
         eyebrow: "Decision",
         approved: "Approved",

@@ -20,7 +20,7 @@ import { createClient } from "@/lib/supabase/server"
 import type { LeadStatus, PendingActionRow } from "@/lib/types/database"
 
 export type DashboardDecisionResult =
-  | { ok: true; alreadyDecided: boolean }
+  | { ok: true; alreadyDecided: boolean; calendarUnconfirmed?: boolean }
   | { ok: false; error: string }
 
 export async function approveFromDashboard(
@@ -47,7 +47,11 @@ export async function approveFromDashboard(
   revalidatePath("/dashboard")
   revalidatePath("/customers")
   revalidatePath("/approvals")
-  return { ok: true, alreadyDecided: result.status === "already_decided" }
+  return {
+    ok: true,
+    alreadyDecided: result.status === "already_decided",
+    ...("calendarUnconfirmed" in result && result.calendarUnconfirmed ? { calendarUnconfirmed: true } : {}),
+  }
 }
 
 /**
@@ -412,7 +416,7 @@ export async function updatePendingProposal(
 }
 
 export type ApproveWithEditsResult =
-  | { ok: true; alreadyDecided: boolean }
+  | { ok: true; alreadyDecided: boolean; calendarUnconfirmed?: boolean }
   | { ok: false; error: string }
 
 /**
