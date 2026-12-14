@@ -2,10 +2,10 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { ExternalLink, FileText, Loader2, MessageSquare } from "lucide-react"
+import { Check, CircleAlert, ExternalLink, FileText, Loader2, MessageSquare } from "lucide-react"
 import { toast } from "sonner"
 
-import { sendQuote, type QuoteListEntry } from "@/app/actions/quotes"
+import { markQuoteAsSent, sendQuote, type QuoteListEntry } from "@/app/actions/quotes"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { formatPriceUsd } from "@/lib/service-pricing"
 import { STRINGS } from "@/lib/strings"
@@ -17,7 +17,15 @@ import type { QuoteStatus } from "@/lib/types/database"
  * action: send a draft, open the public page, copy the link.
  */
 
-const GROUPS: { status: QuoteStatus; title: string; blurb: string }[] = [
+const S = STRINGS.pages.customers.quoteSend
+
+/** "check" is a draft whose message was already started: it is not waiting to be sent. */
+type GroupKey = QuoteStatus | "check"
+const groupOf = (q: QuoteListEntry): GroupKey =>
+  q.status === "draft" && q.send && q.send !== "unreadable" ? "check" : q.status
+
+const GROUPS: { status: GroupKey; title: string; blurb: string }[] = [
+  { status: "check", title: S.heading, blurb: S.blurb },
   { status: "draft", title: "Drafts", blurb: "Priced but not sent — one tap to send." },
   { status: "sent", title: "Sent", blurb: "Waiting on the customer." },
   { status: "viewed", title: "Opened", blurb: "They've looked — a nudge works here." },
@@ -35,9 +43,11 @@ function relTime(iso: string): string {
   return `${Math.round(hours / 24)}d ago`
 }
 
-export function QuotesList({ quotes }: { quotes: QuoteListEntry[] }) {
+export function QuotesList({ quotes }: { quotes: QuoteListEntry[] | null }) {
   const [sending, setSending] = React.useState<string | null>(null)
-  const [rows, setRows] = React.useState(quotes)
+  const [rows, setRows] = React.useState(quotes ?? [])
+  const change = (id: string, patch: Partial<QuoteListEntry>) =>
+    setRows((prev) => prev.map((q) => (q.id === id ? { ...q, ...patch } : q)))
 
   async function sendDraft(id: string) {
     setSending(id)
@@ -47,18 +57,39 @@ export function QuotesList({ quotes }: { quotes: QuoteListEntry[] }) {
       toast[result.held ? "info" : "error"](
         result.held ? `Waiting in Approvals: ${result.error}` : result.error
       )
+      // The row says where the message stands, so it is not offered as unsent again.
+      if (result.send) change(id, { send: result.send })
       return
     }
     toast.success("Quote sent by text.")
-    setRows((prev) =>
-      prev.map((q) => (q.id === id ? { ...q, status: "sent" as QuoteStatus } : q))
-    )
+    change(id, { status: "sent", send: null })
+  }
+
+  async function markSent(id: string) {
+    setSending(id)
+    const result = await markQuoteAsSent(id)
+    setSending(null)
+    if (!result.ok) {
+      toast.error(result.error)
+      return
+    }
+    toast.success(S.marked)
+    change(id, { status: "sent", send: null })
   }
 
   function copyLink(token: string | null) {
     if (!token) return
     void navigator.clipboard.writeText(`${window.location.origin}${quotePath(token)}`)
     toast.success("Quote link copied.")
+  }
+
+  if (!quotes) {
+    return (
+      <p role="alert" className="flex items-center gap-2 rounded-md border border-border/60 bg-card px-4 py-6 text-sm text-status-warning-fg">
+        <CircleAlert className="size-4 shrink-0" aria-hidden />
+        {S.listUnreadable}
+      </p>
+    )
   }
 
   if (rows.length === 0) {
@@ -85,7 +116,7 @@ export function QuotesList({ quotes }: { quotes: QuoteListEntry[] }) {
   return (
     <div className="space-y-8">
       {GROUPS.map((g) => {
-        const items = rows.filter((q) => q.status === g.status)
+        const items = rows.filter((q) => groupOf(q) === g.status)
         if (items.length === 0) return null
         return (
           <section key={g.status} className="space-y-3">
@@ -93,10 +124,14 @@ export function QuotesList({ quotes }: { quotes: QuoteListEntry[] }) {
               <p className="label-eyebrow text-muted-foreground/70">
                 {g.title} · {items.length}
               </p>
-              <p className="text-sm text-muted-foreground">{g.blurb}</p>
+              <p className="text-sm text-muted-foreground">
+                {items.some((q) => q.send === "unreadable") ? S.unreadableDrafts : g.blurb}
+              </p>
             </div>
             <ul className="divide-y divide-border/60 rounded-md border border-border/60">
-              {items.map((q) => (
+              {items.map((q) => {
+                const send = q.send && q.send !== "unreadable" ? q.send : null
+                return (
                 <li
                   key={q.id}
                   className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
@@ -115,9 +150,24 @@ export function QuotesList({ quotes }: { quotes: QuoteListEntry[] }) {
                       {/* Who drafted it is on record; where the request came from is not. */}
                       {q.created_by === "agent" ? ` · ${STRINGS.pages.customers.draftedByGradia}` : ""}
                     </p>
+                    {send ? (
+                      <p className="mt-1 flex max-w-xl gap-1.5 text-sm text-status-warning-fg">
+                        <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+                        {S.state[send.state][send.via]}
+                      </p>
+                    ) : null}
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
-                    {q.status === "draft" ? (
+                    {send?.state === "unmarked" ? (
+                      <Button type="button" size="sm" className="min-h-11 gap-1.5 sm:min-h-8" disabled={sending === q.id} onClick={() => markSent(q.id)}>
+                        {sending === q.id ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Check className="size-3.5" aria-hidden />}
+                        {S.mark}
+                      </Button>
+                    ) : send ? (
+                      <Link href={`/approvals/${send.actionId}`} className={buttonVariants({ size: "sm", className: "min-h-11 sm:min-h-8" })}>
+                        {send.state === "waiting" ? S.openApproval : S.openRecord}
+                      </Link>
+                    ) : q.status === "draft" ? (
                       <Button
                         type="button"
                         size="sm"
@@ -159,7 +209,8 @@ export function QuotesList({ quotes }: { quotes: QuoteListEntry[] }) {
                     ) : null}
                   </div>
                 </li>
-              ))}
+                )
+              })}
             </ul>
           </section>
         )

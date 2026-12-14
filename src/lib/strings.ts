@@ -695,6 +695,33 @@ export const STRINGS = {
       },
       /** Booking a lead from inside the shop: lead panel, form and its answers. */
       /** Where a lead came from, and what the person asked for. */
+      /** A draft quote whose own text or email has already been started. */
+      quoteSend: {
+        heading: "Check before sending",
+        blurb: "A message with these quotes was already started.",
+        state: {
+          waiting: {
+            sms: "A text with this quote is waiting in Approvals.",
+            email: "An email with this quote is waiting in Approvals.",
+          },
+          unconfirmed: {
+            sms: "It could not be confirmed whether the text with this quote went out. Ask the customer. If it never arrived, make a new quote.",
+            email: "It could not be confirmed whether the email with this quote went out. Ask the customer. If it never arrived, make a new quote.",
+          },
+          unmarked: {
+            sms: "The text with this quote went out, but the quote was not marked as sent. The customer cannot answer it until it is.",
+            email: "The email with this quote went out, but the quote was not marked as sent. The customer cannot answer it until it is.",
+          },
+        },
+        openApproval: "Open in Approvals",
+        openRecord: "See what is recorded",
+        mark: "Mark as sent",
+        marked: "Marked as sent. Nothing was sent again.",
+        markFailed: "The quote could not be marked as sent. Nothing was sent again. Refresh and try once more.",
+        unreadable: "It could not be checked whether this quote is already on its way. Nothing was sent. Refresh and try again.",
+        unreadableDrafts: "It could not be checked whether any of these are already on their way. Sending checks again first.",
+        listUnreadable: "Your quotes could not be read just now. Refresh to try again.",
+      },
       leadSource: {
         names: {
           sms: "Text",

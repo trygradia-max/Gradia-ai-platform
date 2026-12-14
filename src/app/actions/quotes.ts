@@ -6,7 +6,7 @@ import { headers } from "next/headers"
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 
-import { executeApproval } from "@/lib/approvals"
+import { executeApproval, finishQuoteSent } from "@/lib/approvals"
 import { recordInteraction } from "@/lib/memory"
 import {
   buildQuoteLineItem,
@@ -16,7 +16,9 @@ import {
   quoteSmsBody,
   type QuotableService,
 } from "@/lib/quotes"
+import { quoteSendState, readQuoteSends, SEND_ACTION, type QuoteSendState } from "@/lib/quote-send-state"
 import { requireShop, requireUser } from "@/lib/shop"
+import { STRINGS } from "@/lib/strings"
 import { createClient } from "@/lib/supabase/server"
 import { parseVehicle } from "@/lib/vehicle"
 import { upsertCustomerVehicle, vehiclesByCustomerIds, type VehicleLite } from "@/lib/vehicles"
@@ -177,7 +179,10 @@ export async function createOwnerQuote(
 
 export type SendQuoteResult =
   | { ok: true; via: "sms" | "email" }
-  | { ok: false; held: boolean; error: string }
+  /** `send`: where this quote's message stands now, when there is one. */
+  | { ok: false; held: boolean; error: string; send?: QuoteSendState }
+
+const SEND = STRINGS.pages.customers.quoteSend
 
 /**
  * Send a quote — the owner's click is the approval. We stage the exact
@@ -203,6 +208,14 @@ export async function sendQuote(
   if (!quote || !await validQuoteReferences(supabase, shop.id, quote)) return { ok: false, held: false, error: "Quote references not found for this customer and shop." }
   if (!quote.public_token) {
     return { ok: false, held: false, error: "Quote has no public link yet." }
+  }
+  // A draft's text can already be waiting, or have gone out without the quote being marked.
+  // A second one from here would reach the customer twice.
+  if (quote.status === "draft") {
+    const sends = await readQuoteSends(supabase, shop.id, [quoteId])
+    if (!sends) return { ok: false, held: false, error: SEND.unreadable }
+    const send = quoteSendState((sends.get(quoteId) ?? []).filter((r) => r.action_type === SEND_ACTION[via]))
+    if (send) return { ok: false, held: false, error: SEND.state[send.state][send.via], send }
   }
 
   const { data: custData } = await supabase
@@ -284,7 +297,9 @@ export async function sendQuote(
   if (!result.ok) {
     // The send path held it (A2P / quiet hours / opt-out) — it's rolled back
     // to pending, visible in /approvals, and goes out when approvable.
-    return { ok: false, held: true, error: result.error }
+    const sends = await readQuoteSends(supabase, shop.id, [quoteId])
+    const send = sends ? quoteSendState(sends.get(quoteId) ?? []) : null
+    return { ok: false, held: true, error: result.error, ...(send ? { send } : {}) }
   }
 
   // The executor marked the quote sent and moved its lead forward to
@@ -303,10 +318,32 @@ export async function sendQuote(
   return { ok: true, via }
 }
 
-export type QuoteListEntry = QuoteRow & { customer_name: string | null }
+/**
+ * The quote's message went out, but the quote still says draft, so its link refuses an
+ * answer. Marks it as sent from the recorded send. Sends nothing.
+ */
+export async function markQuoteAsSent(quoteId: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  await requireUser()
+  const shop = await requireShop()
+  if (!z.string().uuid().safeParse(quoteId).success) return { ok: false, error: SEND.markFailed }
+  const supabase = await createClient()
+  const sends = await readQuoteSends(supabase, shop.id, [quoteId])
+  const send = sends ? quoteSendState(sends.get(quoteId) ?? []) : null
+  if (send?.state !== "unmarked" || !await finishQuoteSent(supabase, shop.id, send.actionId)) {
+    return { ok: false, error: SEND.markFailed }
+  }
+  revalidatePath("/customers")
+  return { ok: true }
+}
 
-/** Quotes tab — status-grouped list data. */
-export async function listQuotesForCurrentShop(): Promise<QuoteListEntry[]> {
+export type QuoteListEntry = QuoteRow & {
+  customer_name: string | null
+  /** For a draft: where its own message stands. "unreadable" is not "none". */
+  send: QuoteSendState | "unreadable" | null
+}
+
+/** Quotes tab — status-grouped list data. Null when the quotes could not be read. */
+export async function listQuotesForCurrentShop(): Promise<QuoteListEntry[] | null> {
   const shop = await requireShop()
   const supabase = await createClient()
   const { data, error } = await supabase
@@ -316,12 +353,16 @@ export async function listQuotesForCurrentShop(): Promise<QuoteListEntry[]> {
     .order("created_at", { ascending: false })
     .limit(200)
   if (error) {
-    console.warn("[quotes] list skipped (pre-C1?):", error.message)
-    return []
+    console.warn("[quotes] list could not be read:", error.message)
+    return null
   }
-  return (
-    (data as (QuoteRow & { customers: { name: string | null } | null })[] | null) ?? []
-  ).map(({ customers, ...q }) => ({ ...q, customer_name: customers?.name ?? null }))
+  const quotes = (data as (QuoteRow & { customers: { name: string | null } | null })[] | null) ?? []
+  const sends = await readQuoteSends(supabase, shop.id, quotes.filter((q) => q.status === "draft").map((q) => q.id))
+  return quotes.map(({ customers, ...q }) => ({
+    ...q,
+    customer_name: customers?.name ?? null,
+    send: q.status !== "draft" ? null : sends ? quoteSendState(sends.get(q.id) ?? []) : "unreadable",
+  }))
 }
 
 /** Vehicles for the builder's picker. */

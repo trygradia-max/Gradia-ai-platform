@@ -2269,7 +2269,9 @@ const QUOTE_SENT_ATTEMPTS = 5
 async function markQuoteSent(
   supabase: SupabaseClient,
   claimed: ClaimedAction,
-  via: "sms" | "email"
+  via: "sms" | "email",
+  /** When the message went out, if that was earlier than now. */
+  sentAt: string | null = null
 ): Promise<void> {
   const quoteId = (claimed.payload as { quote_id?: unknown }).quote_id
   if (typeof quoteId !== "string" || !quoteId) return
@@ -2293,7 +2295,7 @@ async function markQuoteSent(
         .update({
           status: quote.status === "draft" ? "sent" : quote.status,
           sent_via: quote.sent_via && quote.sent_via !== via ? "both" : via,
-          sent_at: quote.sent_at ?? now,
+          sent_at: quote.sent_at ?? sentAt ?? now,
           updated_at: now,
         })
         .eq("id", quote.id)
@@ -2318,6 +2320,29 @@ async function markQuoteSent(
       quote_sent_reconciliation: { status: "failed", via, error: message, at: new Date().toISOString() },
     })
   }
+}
+
+/**
+ * Owner repair for a quote whose message went out but which is still a draft, so its link
+ * refuses the customer's answer. Repeats only the guarded bookkeeping above, for a send with
+ * a recorded result. It sends nothing. True only when the quote reads back as no longer a draft.
+ */
+export async function finishQuoteSent(supabase: SupabaseClient, shopId: string, actionId: string): Promise<boolean> {
+  const { data } = await supabase
+    .from("pending_actions")
+    .select("id, shop_id, action_type, status, result_id, decided_at, payload")
+    .eq("id", actionId)
+    .eq("shop_id", shopId)
+    .maybeSingle()
+  const action = data as (ClaimedAction & { status: string; decided_at: string | null }) | null
+  if (!action || action.status !== "approved" || !action.result_id) return false
+  if (action.action_type !== "send_sms" && action.action_type !== "send_email") return false
+  const quoteId = action.payload.quote_id
+  if (typeof quoteId !== "string" || !quoteId) return false
+  await markQuoteSent(supabase, action, action.action_type === "send_sms" ? "sms" : "email", action.decided_at)
+  const { data: quote } = await supabase.from("quotes").select("status").eq("id", quoteId).eq("shop_id", shopId).maybeSingle()
+  const status = (quote as { status: string } | null)?.status
+  return Boolean(status) && status !== "draft"
 }
 
 /** Why a queued qualification question is held at send (see LEAD_QUALIFICATION.md). */

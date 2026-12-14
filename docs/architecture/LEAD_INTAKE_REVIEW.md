@@ -516,3 +516,26 @@ screen read. The owner saw "Booked" and nothing on their own calendar.
   first, because an unconfirmed write may have arrived.
 - The customer's file records moves and cancellations on the shop's clock, not as raw
   timestamps.
+
+### A draft quote is not always "not sent"
+
+A quote's text or email runs through Approvals. If it was held (quiet hours, registration,
+provider trouble), the quote stayed a draft and the Quotes tab kept saying "Priced but not
+sent" with **Send by text**. A second press staged a second message. If the message went out
+but the quote could not be marked, the failure was saved as `quote_sent_reconciliation`,
+which no screen read, and the customer held a link that refuses an answer.
+
+- `src/lib/quote-send-state.ts` reads the truth from the quote's own approval cards: waiting,
+  no confirmed result, or went out but not marked. An approval without a recorded result is
+  never called sent.
+- The Quotes tab lists those under **Check before sending**, with one useful action each:
+  **Open in Approvals**, **See what is recorded** or **Mark as sent**. None of them sends.
+- `sendQuote` refuses a draft whose message on that channel was already started, so an old
+  tab cannot stage a second one. If that cannot be checked, nothing is sent. A dismissed card
+  does not count. A quote already marked as sent can still be sent again on purpose.
+- **Mark as sent** needs a recorded result. It repeats only the guarded bookkeeping of the
+  send (channel, the time it went out, the lead's stage) and is done only when the quote
+  reads back as no longer a draft.
+- With no confirmed result, the way forward is to ask the customer, then make a new quote.
+  Gradia does not guess and does not send again.
+- Quotes that could not be read are no longer shown as "No quotes yet".
