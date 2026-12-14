@@ -2,6 +2,13 @@ import { intakeVehicleSchema } from "@/lib/intake-vehicle"
 import { z } from "zod"
 import type { SupabaseClient } from "@supabase/supabase-js"
 
+/** Every reason `lead_workflow_transitions` can record. An unknown one would hide the
+ *  whole page, so a test compares this list with the database constraint. */
+export const INTAKE_HISTORY_REASONS = [
+  "identity_unresolved", "additional_evidence", "identity_confirmed", "vehicle_confirmed", "lead_created",
+] as const
+export type IntakeHistoryReason = (typeof INTAKE_HISTORY_REASONS)[number]
+
 const historySchema = z.object({
   workflow_id: z.string().uuid(),
   state: z.enum(["identity_review", "identity_linked"]),
@@ -14,7 +21,7 @@ const historySchema = z.object({
   total: z.number().int().nonnegative(),
   items: z.array(z.object({
     revision: z.number().int().positive(),
-    reason: z.enum(["identity_unresolved", "additional_evidence", "identity_confirmed", "vehicle_confirmed"]),
+    reason: z.enum(INTAKE_HISTORY_REASONS),
     received_at: z.string(), recorded_at: z.string(), actor_id: z.string().uuid().nullable(),
     payload: z.record(z.string(), z.string()).nullable(),
     reviewed_vehicle: intakeVehicleSchema.nullable(),

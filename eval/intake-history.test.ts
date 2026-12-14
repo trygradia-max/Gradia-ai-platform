@@ -1,8 +1,10 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, it, expect, vi } from 'vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { loadIntakeHistory, type IntakeHistory } from '@/lib/data/intake-history'
+import { INTAKE_HISTORY_REASONS, loadIntakeHistory, type IntakeHistory } from '@/lib/data/intake-history'
 import { IntakeHistoryView } from '@/components/gradia/intake-history'
 const id = '00000000-0000-4000-8000-000000000001'
 const history: IntakeHistory = { workflow_id: id, state: 'identity_review', revision: 1, channel: 'meta', customer_id: null, can_link_vehicle: true, vehicle_id: null, vehicle_status: 'unresolved', total: 1, items: [{ revision: 1, reason: 'identity_unresolved', received_at: '2026-10-01T00:00:00Z', recorded_at: '2026-10-02T00:00:00Z', actor_id: null, reviewed_customer: null, reviewed_vehicle: null, payload: { message: '<script>untrusted</script>', leadgen_id: 'private-provider-id' } }] }
@@ -39,5 +41,23 @@ describe('intake history boundary and presentation', () => {
  it('keeps reviewed identity distinct from live records and warns on deleted customer',()=>{
   const html=renderToStaticMarkup(createElement(IntakeHistoryView,{result:{ok:true,history:{...history,state:'identity_linked',items:[{...history.items[0],reason:'identity_confirmed',payload:null,reviewed_customer:{id,name:'Fictional',phone:null,email:null}}]}}}))
   expect(html).toContain('no longer available');expect(html).toContain('Historical snapshot');expect(html).toContain('Account no longer available');expect(html).not.toContain('<form')
+ })
+ it('opens an inquiry that was accepted as a new customer and lead',async()=>{
+  // The shape the database returns after accept_public_intake_lead.
+  const accepted={...history,state:'identity_linked',revision:2,channel:'website_form',customer_id:id,total:2,items:[
+   {...history.items[0],payload:{display_name:'Synthetic Visitor',phone:'+15555550137'}},
+   {...history.items[0],revision:2,reason:'lead_created',actor_id:id,payload:null},
+  ]}
+  const result=await loadIntakeHistory({rpc:vi.fn().mockResolvedValue({data:accepted})} as unknown as SupabaseClient,id,id)
+  expect(result.ok).toBe(true)
+  const html=renderToStaticMarkup(createElement(IntakeHistoryView,{result}))
+  expect(html).toContain('Owner added this inquiry to the pipeline');expect(html).toContain('Pipeline decision');expect(html).not.toContain('History is unavailable')
+ })
+ it('knows every reason the database can record, so a new one cannot hide a page',()=>{
+  const dir=join(process.cwd(),'supabase/migrations')
+  const constraint=readdirSync(dir).sort().map(f=>readFileSync(join(dir,f),'utf8')).join('\n')
+   .match(/ADD CONSTRAINT lead_workflow_transitions_reason_check\s+CHECK\(reason IN \(([^)]*)\)\)/g)!.at(-1)!
+  const recorded=[...constraint.matchAll(/'([a-z_]+)'/g)].map(m=>m[1]).sort()
+  expect(recorded.length).toBeGreaterThan(4);expect([...INTAKE_HISTORY_REASONS].sort()).toEqual(recorded)
  })
 })

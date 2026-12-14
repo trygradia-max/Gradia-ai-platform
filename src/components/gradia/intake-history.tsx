@@ -2,7 +2,7 @@ import { ErrorState } from "@/components/gradia/error-state"
 import { EmptyState } from "@/components/gradia/empty-state"
 import { ReviewCard } from "@/components/gradia/review-card"
 import { StatusPill } from "@/components/ui/status-pill"
-import type { IntakeHistoryResult } from "@/lib/data/intake-history"
+import type { IntakeHistoryReason, IntakeHistoryResult } from "@/lib/data/intake-history"
 
 const fields = {
   display_name: "Submitted name",
@@ -12,11 +12,20 @@ const fields = {
   service_text: "Service",
   message: "Message",
 }
-const reasons = {
+const reasons: Record<IntakeHistoryReason, string> = {
   identity_unresolved: "Intake received",
   additional_evidence: "Additional submission — identity review reopened",
   identity_confirmed: "Owner confirmed customer identity",
   vehicle_confirmed: "Owner confirmed vehicle",
+  lead_created: "Owner added this inquiry to the pipeline",
+}
+/** What each entry is. Submitted evidence is never presented as a decision. */
+const kinds: Record<IntakeHistoryReason, { tone: "good" | "warn"; label: string }> = {
+  identity_unresolved: { tone: "warn", label: "Submitted evidence" },
+  additional_evidence: { tone: "warn", label: "Submitted evidence" },
+  identity_confirmed: { tone: "good", label: "Identity decision" },
+  vehicle_confirmed: { tone: "good", label: "Vehicle decision" },
+  lead_created: { tone: "good", label: "Pipeline decision" },
 }
 const time = (value: string) =>
   new Date(value).toLocaleString("en-US", { timeZone: "UTC" }) + " UTC"
@@ -95,19 +104,7 @@ export function IntakeHistoryView({ result }: { result: IntakeHistoryResult }) {
                 eyebrow={`Revision ${entry.revision}`}
                 title={`${entry.revision}. ${reasons[entry.reason]}`}
                 status={
-                  <StatusPill
-                    tone={
-                      entry.reason === "identity_confirmed" || entry.reason === "vehicle_confirmed"
-                        ? "good"
-                        : "warn"
-                    }
-                  >
-                    {entry.reason === "identity_confirmed"
-                      ? "Identity decision"
-                      : entry.reason === "vehicle_confirmed"
-                        ? "Vehicle decision"
-                        : "Submitted evidence"}
-                  </StatusPill>
+                  <StatusPill tone={kinds[entry.reason].tone}>{kinds[entry.reason].label}</StatusPill>
                 }
                 evidence={
                   <>
