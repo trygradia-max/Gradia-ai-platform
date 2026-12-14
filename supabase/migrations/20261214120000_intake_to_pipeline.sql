@@ -14,6 +14,17 @@ ALTER TABLE public.lead_workflow_transitions
   (reason IN ('identity_confirmed','vehicle_confirmed','lead_created','lead_linked') AND envelope_id IS NULL AND command_id IS NOT NULL AND decision IS NOT NULL)
   OR (reason IN ('identity_unresolved','additional_evidence') AND envelope_id IS NOT NULL AND command_id IS NULL AND decision IS NULL));
 
+-- The number a visitor typed, read the way a US or Canadian shop reads it: ten digits,
+-- or eleven starting with 1, are +1. Any other number must carry its country code.
+-- The submitted text itself is never changed. Internal.
+CREATE FUNCTION public.intake_contact_phone(p_value text) RETURNS text
+LANGUAGE sql IMMUTABLE SET search_path='' AS $$
+ SELECT coalesce(public.canonical_contact_destination('sms',p_value),
+  CASE WHEN btrim(p_value,E' \t\r\n') ~ '^[0-9 ().-]+$' AND d.digits ~ '^1?[2-9][0-9]{2}[2-9][0-9]{6}$' THEN '+1'||right(d.digits,10) END)
+ FROM (SELECT regexp_replace(p_value,'[^0-9]','','g') AS digits) d
+$$;
+REVOKE ALL ON FUNCTION public.intake_contact_phone(text) FROM PUBLIC,anon,authenticated,service_role;
+
 -- The text channel also stages its own create_lead approval, which keeps the
 -- provider message id of the same event. That id is the only link used here.
 CREATE INDEX pending_actions_shop_text_message_idx ON public.pending_actions(shop_id,(payload->>'twilio_message_sid'))
@@ -134,7 +145,7 @@ BEGIN
   INSERT INTO public.leads(id,shop_id,customer_id,customer_name,phone,car_info,pin_notes,status,stage,source,next_action_at)
   VALUES(v_lead,p_shop,c.id,
    coalesce(nullif(btrim(c.name),''),nullif(btrim(e.payload->>'display_name'),''),'Returning customer'),
-   coalesce(nullif(btrim(c.phone),''),public.canonical_contact_destination('sms',e.payload->>'phone'),''),
+   coalesce(nullif(btrim(c.phone),''),public.intake_contact_phone(e.payload->>'phone'),''),
    nullif(e.payload->>'vehicle_text',''),v_notes,'new','new',
    CASE w.channel WHEN 'meta' THEN 'meta_lead_ads' ELSE w.channel END,clock_timestamp());
  END IF;

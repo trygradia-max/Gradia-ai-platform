@@ -6,12 +6,13 @@ import type { SupabaseClient } from "@supabase/supabase-js"
  *  whole page, so a test compares this list with the database constraint. */
 export const INTAKE_HISTORY_REASONS = [
   "identity_unresolved", "additional_evidence", "identity_confirmed", "vehicle_confirmed", "lead_created", "lead_linked",
+  "lead_approved", "closed_by_owner", "reopened_by_owner",
 ] as const
 export type IntakeHistoryReason = (typeof INTAKE_HISTORY_REASONS)[number]
 
 const historySchema = z.object({
   workflow_id: z.string().uuid(),
-  state: z.enum(["identity_review", "identity_linked"]),
+  state: z.enum(["identity_review", "identity_linked", "closed"]),
   revision: z.number().int().positive(),
   channel: z.enum(["sms", "website_form", "meta", "synthetic"]),
   can_link_vehicle: z.boolean(),

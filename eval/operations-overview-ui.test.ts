@@ -111,7 +111,8 @@ describe("operations overview UI", () => {
                 kind: "intake_workflow",
                 id: "00000000-0000-4000-8000-000000000002",
                 revision: 2,
-                href: "/intake?shop=one",
+                step: "identity",
+                href: "/intake/00000000-0000-4000-8000-000000000002?shop=one",
               },
             ],
           },
@@ -139,7 +140,7 @@ describe("operations overview UI", () => {
     expect(html).toContain("Outcome unconfirmed")
     expect(html).toContain('href="/team/approvals?shop=one"')
     expect(html).toContain("Review text message")
-    expect(html).toContain('href="/intake?shop=one"')
+    expect(html).toContain('href="/intake/00000000-0000-4000-8000-000000000002?shop=one"')
     expect(html).toContain("Review intake evidence")
     expect(html).toContain('href="/team/delivery-reviews?shop=one"')
     expect(html).toContain("Open outcome evidence")

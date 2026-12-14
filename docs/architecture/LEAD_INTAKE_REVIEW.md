@@ -358,3 +358,49 @@ no vehicle at all when its car is not on file.
 
 Managers with `crm.read` see the status without controls. Texts are still not
 threaded or matched by phone number.
+
+## Closing, reopening and following a text's approval — December 14, 2026
+
+Migration `20261214130000_intake_close_and_follow_up.sql`. Apply it with
+`20261214120000` before deploying the code that uses it. Intake could only grow: a
+thank-you or spam text stayed in the queue for good, a wrong link could not be
+undone, and approving a text's lead left the same text waiting as a second item.
+
+The inquiry page now asks "Who is this from?" itself. Customers with the submitted
+phone or email are listed first and never selected. The new-customer form appears only
+when the database would accept it, and shows the exact contact details it will save.
+
+| Owner decision | RPC | Result | History reason |
+| --- | --- | --- | --- |
+| No lead needed | `close_intake` | Leaves the queue, reason kept | `closed_by_owner` |
+| Undo a close | `reopen_intake` | Back where it was | `reopened_by_owner` |
+| Wrong or deleted customer | `reopen_intake` | Link cleared, asked again | `reopened_by_owner` |
+
+- `closed` is a workflow state, not a deletion. The evidence and history stay, the
+  last 20 are listed on `/intake`, and a later submission on the same inquiry reopens
+  review.
+- Closing is refused for an inquiry whose lead is on the board, for a text whose lead
+  approval is waiting, and for the owner's website test (removed in Settings).
+- A text's `create_lead` approval and its inquiry are one question. A trigger on
+  `pending_actions` lets the inquiry follow the answer: approved links it to the
+  customer and lead that approval created (`lead_approved`), dismissed by the owner
+  closes it, and undoing that dismissal brings it back. It matches only the same shop
+  and the same provider message id. It never replaces an owner's own link or an
+  existing lead, and a failure here never undoes the approval.
+- A new person's text can become a customer and lead from intake when Gradia staged no
+  lead for it, or the owner dismissed that lead.
+- `list_operations_queue` takes `p_unfiled`. With it, a linked inquiry that has no lead
+  stays listed, marked `pipeline`. Without it, rows are the same as before, so the
+  previous build keeps working while the new one deploys. While a text's own approval
+  waits, only the approval is listed for the owner.
+
+Phone numbers: the website form stores what the visitor typed. Intake only read numbers
+with a leading `+`, so "(503) 555-0141" without an email could never be accepted, and
+with an email the number was dropped and the existing customer was missed.
+`intake_contact_phone` reads ten digits, or eleven starting with 1, as +1. Any other
+number needs its country code. The evidence keeps the original text, and the strict
+`canonical_contact_destination` used for consent is unchanged.
+
+Open question for the founder: every inbound text, including "thanks" and STOP, still
+becomes an inquiry that needs a decision. Closing is one at a time. Letting some texts
+skip review would be a product decision and was not made here.

@@ -18,7 +18,7 @@ const T = STRINGS.pages.home
 
 // ---------- Needs your attention ----------
 
-export type AttentionKind = "unconfirmed" | "conflict" | "unchecked" | "edit" | "approval" | "identity"
+export type AttentionKind = "unconfirmed" | "conflict" | "unchecked" | "edit" | "approval" | "identity" | "unfiled"
 
 export type AttentionItem = {
   key: string
@@ -41,7 +41,7 @@ export type AttentionItem = {
 /** Only the columns the attention list needs; the payload stays server-side. */
 export type AttentionAction = Pick<PendingActionRow, "id" | "action_type" | "status" | "payload">
 
-const RANK: Record<AttentionKind, number> = { unconfirmed: 0, conflict: 1, unchecked: 2, edit: 3, approval: 4, identity: 5 }
+const RANK: Record<AttentionKind, number> = { unconfirmed: 0, conflict: 1, unchecked: 2, edit: 3, approval: 4, identity: 5, unfiled: 5 }
 
 function text(value: unknown, max = 60): string | null {
   if (typeof value !== "string") return null
@@ -110,6 +110,9 @@ function toAttention(
   const also =
     intake && intake !== source ? { label: T.attention.alsoIntake, href: intake.href } : null
 
+  if (source.kind === "intake_workflow" && source.step === "pipeline") {
+    return { ...base, also, kind: "unfiled", title: T.attention.unfiledTitle, detail: T.attention.unfiledDetail, action: T.attention.open, why: null, next: next(T.attention.next.unfiled) }
+  }
   if (source.kind === "intake_workflow") {
     return { ...base, also, kind: "identity", title: T.attention.identityTitle, detail: T.attention.identityDetail, action: T.attention.open, why: null, next: next(T.attention.next.identity) }
   }
@@ -150,6 +153,8 @@ export type AttentionView =
       unconfirmed: number
       approvals: number
       identity: number
+      /** Linked to a customer, but with no lead on the board. */
+      unfiled: number
     }
 
 export function buildAttention(
@@ -172,6 +177,7 @@ export function buildAttention(
     unconfirmed: count("unconfirmed"),
     approvals: count("conflict", "unchecked", "edit", "approval"),
     identity: count("identity"),
+    unfiled: count("unfiled"),
   }
 }
 

@@ -34,7 +34,9 @@ function formatObservedAt(value: string): string {
 
 function sourceLabel(source: OperationsSource, state: OperationsQueueItem["state"]): string {
   if (source.kind === "intake_workflow") {
-    return STRINGS.pages.operationsBrief.sources.intake
+    return source.step === "pipeline"
+      ? STRINGS.pages.operationsBrief.sources.unfiled
+      : STRINGS.pages.operationsBrief.sources.intake
   }
   if (state === "outcome_unconfirmed") {
     return STRINGS.pages.operationsBrief.sources.deliveryEvidence

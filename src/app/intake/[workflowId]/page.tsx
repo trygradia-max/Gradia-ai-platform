@@ -1,9 +1,11 @@
 import { createHash, randomUUID } from "node:crypto"
 import Link from "next/link"
+import { z } from "zod"
 
 import { ErrorState } from "@/components/gradia/error-state"
 import { IntakeAddVehicleForm } from "@/components/gradia/intake-add-vehicle-form"
 import { IntakeHistoryView } from "@/components/gradia/intake-history"
+import { IntakeIdentityReview } from "@/components/gradia/intake-identity-review"
 import { IntakePipeline } from "@/components/gradia/intake-pipeline"
 import { IntakeVehicleForm } from "@/components/gradia/intake-vehicle-form"
 import { Pagination } from "@/components/gradia/pagination"
@@ -13,6 +15,7 @@ import { TeamChrome } from "@/components/gradia/team-chrome"
 import { loadIntakeHistory } from "@/lib/data/intake-history"
 import { loadIntakePipeline } from "@/lib/data/intake-pipeline"
 import { loadLeadQualification, loadLeadQualificationHistory } from "@/lib/data/lead-qualification"
+import { intakeCustomerSchema } from "@/lib/intake-identity"
 import { intakeVehicleChoicesSchema } from "@/lib/intake-vehicle"
 import { requireUser } from "@/lib/shop"
 import { STRINGS } from "@/lib/strings"
@@ -72,7 +75,7 @@ export default async function IntakeHistoryPage({
   searchParams,
 }: {
   params: Promise<{ workflowId: string }>
-  searchParams: Promise<{ shop?: string; page?: string; qhpage?: string; revision?: string }>
+  searchParams: Promise<{ shop?: string; page?: string; qhpage?: string; revision?: string; query?: string }>
 }) {
   await requireUser()
   const { workflowId } = await params
@@ -184,6 +187,18 @@ export default async function IntakeHistoryPage({
   // owner-only note with no queue control. Reads reuse the existing thread
   // RPC and its authority — no new permission is introduced here.
   const isOwner = workspace.role === "owner"
+  const identity =
+    isOwner && pipeline?.ok && pipeline.data.state === "identity_review" && !pipeline.data.is_test
+      ? pipeline.data
+      : null
+  // While this text's own lead approval waits, that approval is the decision.
+  const askWho = identity !== null && identity.text_approval?.status !== "waiting"
+  const customerQuery = typeof query.query === "string" ? query.query.slice(0, 100) : ""
+  const customerRows = askWho
+    ? await db.rpc("search_intake_customers", { p_shop: shopId, p_query: customerQuery })
+    : null
+  const customers =
+    customerRows && !customerRows.error ? z.array(intakeCustomerSchema).safeParse(customerRows.data) : null
   const customerId =
     qualification.ok && qualification.data.identity.customer_id
       ? qualification.data.identity.customer_id
@@ -214,6 +229,14 @@ export default async function IntakeHistoryPage({
         <IntakePipeline result={pipeline} shopId={shopId} commandId={randomUUID()} isOwner={isOwner} />
       ) : null}
       <IntakeHistoryView result={result} />
+      {askWho && identity ? (
+        <IntakeIdentityReview
+          data={identity}
+          shopId={shopId}
+          customers={customers?.success ? customers.data : null}
+          query={customerQuery}
+        />
+      ) : null}
       {canChoose ? (
         candidates && addVehicle ? (
           candidates.vehicles.length === 0 ? (
@@ -247,15 +270,17 @@ export default async function IntakeHistoryPage({
           />
         )
       ) : null}
-      <QualificationReview
-        result={qualification}
-        history={qualificationHistory}
-        shopId={shopId}
-        commandId={randomUUID()}
-        services={services}
-        threads={queueThreads}
-        isOwner={isOwner}
-      />
+      {result.ok && result.history.state === "closed" ? null : (
+        <QualificationReview
+          result={qualification}
+          history={qualificationHistory}
+          shopId={shopId}
+          commandId={randomUUID()}
+          services={services}
+          threads={queueThreads}
+          isOwner={isOwner}
+        />
+      )}
       <Link href={base} className={backLink}>
         Refresh history
       </Link>

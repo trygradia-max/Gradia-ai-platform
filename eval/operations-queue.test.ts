@@ -29,6 +29,7 @@ const intake = (patch: Partial<OperationsIntake> = {}): OperationsIntake => ({
   shop_id: "shop-1",
   revision: 1,
   last_received_at: "2026-10-21T12:01:00Z",
+  step: "identity",
   ...patch,
 })
 const queue = (actions: OperationsAction[] = [], intakes: OperationsIntake[] = []) =>
@@ -174,6 +175,7 @@ describe("operations queue authorized reader", () => {
     delivery_conflict: false,
     linked_workflow_id: null,
     intake_revision: null,
+    intake_step: null,
     ...patch,
   })
   const intakeRow = (patch: Record<string, unknown> = {}) => {
@@ -188,6 +190,7 @@ describe("operations queue authorized reader", () => {
       delivery_conflict: null,
       linked_workflow_id: sourceId,
       intake_revision: 2,
+      intake_step: "identity",
       ...patch,
     })
   }

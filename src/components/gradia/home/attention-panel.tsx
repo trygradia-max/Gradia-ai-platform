@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { CircleAlert, ClipboardCheck, Info, Pencil, TriangleAlert, X, type LucideIcon } from "lucide-react"
+import { CircleAlert, CircleDashed, ClipboardCheck, Info, Pencil, TriangleAlert, X, type LucideIcon } from "lucide-react"
 
 import { Panel, PanelUnavailable, WorkRow, panelButton } from "@/components/gradia/operating-panel"
 import { StatusPill, type StatusPillTone } from "@/components/ui/status-pill"
@@ -16,6 +16,7 @@ const BADGE: Record<AttentionKind, { tone: StatusPillTone; icon: LucideIcon }> =
   edit: { tone: "warn", icon: Pencil },
   approval: { tone: "warn", icon: ClipboardCheck },
   identity: { tone: "accent", icon: Info },
+  unfiled: { tone: "warn", icon: CircleDashed },
 }
 
 function Row({ item }: { item: AttentionItem }) {

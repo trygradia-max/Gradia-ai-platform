@@ -8,6 +8,7 @@ import { linkIntakeIdentity } from "@/app/actions/intake-identity"
 import { FormField } from "@/components/gradia/form-field"
 import { Button } from "@/components/ui/button"
 import type { IntakeCustomer } from "@/lib/intake-identity"
+import { STRINGS } from "@/lib/strings"
 
 export function IntakeIdentityForm({
   shopId,
@@ -15,12 +16,18 @@ export function IntakeIdentityForm({
   revision,
   commandId,
   customers,
+  matched = 0,
+  quiet = false,
 }: {
   shopId: string
   workflowId: string
   revision: number
   commandId: string
   customers: IntakeCustomer[]
+  /** How many of the first customers share the submitted phone or email. */
+  matched?: number
+  /** Another action on the same screen is the likelier answer. */
+  quiet?: boolean
 }) {
   const [selected, setSelected] = useState("")
   const [confirmed, setConfirmed] = useState(false)
@@ -29,6 +36,11 @@ export function IntakeIdentityForm({
   const [busy, start] = useTransition()
   const router = useRouter()
   const customer = customers.find((c) => c.id === selected)
+  const option = (c: IntakeCustomer) => (
+    <option key={c.id} value={c.id}>
+      {c.name ?? "Unnamed customer"} · {c.phone ?? "No phone"} · {c.email ?? "No email"}
+    </option>
+  )
   const selectError =
     failed && !customer ? "Choose a customer and confirm the reviewed identity first." : undefined
 
@@ -80,11 +92,20 @@ export function IntakeIdentityForm({
           }}
         >
           <option value="">Choose explicitly — no automatic match</option>
-          {customers.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name ?? "Unnamed customer"} · {c.phone ?? "No phone"} · {c.email ?? "No email"}
-            </option>
-          ))}
+          {matched > 0 ? (
+            <>
+              <optgroup label={STRINGS.pages.inquiry.identity.matched}>
+                {customers.slice(0, matched).map(option)}
+              </optgroup>
+              {customers.length > matched ? (
+                <optgroup label={STRINGS.pages.inquiry.identity.others}>
+                  {customers.slice(matched).map(option)}
+                </optgroup>
+              ) : null}
+            </>
+          ) : (
+            customers.map(option)
+          )}
         </select>
       </FormField>
       <label className="flex min-h-11 items-start gap-2 text-sm text-foreground">
@@ -98,7 +119,12 @@ export function IntakeIdentityForm({
         I checked the submitted information and confirm this is the selected customer. This does not
         grant communication consent.
       </label>
-      <Button type="submit" className="min-h-11" disabled={!customer || !confirmed || busy}>
+      <Button
+        type="submit"
+        variant={quiet ? "outline" : "default"}
+        className="min-h-11"
+        disabled={!customer || !confirmed || busy}
+      >
         {busy ? "Recording…" : "Confirm identity link"}
       </Button>
       {message ? (

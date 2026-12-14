@@ -32,7 +32,9 @@ const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0
 const [shop, workflow, customer, command, leadA, leadB, action] = [1, 2, 3, 4, 5, 6, 7].map(uuid)
 const lead = (id: string, over: Partial<IntakePipelineLead> = {}): IntakePipelineLead => ({ id, stage: "new", status: "new", car_info: null, created_at: "2026-12-14T18:00:00Z", has_quote: false, ...over })
 const pipeline = (over: Partial<Pipeline> = {}): Pipeline => ({
-  workflow_id: workflow, revision: 2, state: "identity_linked", customer_id: customer, can_file: true,
+  workflow_id: workflow, revision: 2, state: "identity_linked", channel: "website_form", customer_id: customer, can_file: true,
+  is_test: false, new_person: "unavailable", contact_matches: [], contact: { phone: null, email: null },
+  can_close: false, can_reopen: false, closed_reason: null,
   lead: null, text_approval: null, submitted_vehicle: null, open_leads: [], ...over,
 })
 const show = (data: Pipeline, isOwner = true) =>
@@ -124,14 +126,14 @@ describe("the pipeline card", () => {
     expect(screen.queryByText("Start a quote")).toBeNull()
   })
 
-  it("sends an unlinked or reopened inquiry back to identity review", () => {
+  it("sends an unlinked or reopened inquiry to the identity section on the same page", () => {
     show(pipeline({ state: "identity_review", customer_id: null, can_file: false }))
     expect(screen.getByText("Confirm who this is first")).toBeTruthy()
-    expect(href("Open intake review")).toBe(`/intake?shop=${shop}`)
+    expect(href("Confirm who this is")).toBe("#identity")
     cleanup()
     show(pipeline({ state: "identity_review", can_file: false, lead: lead(leadA) }))
     expect(screen.getByText(/New details arrived after that/)).toBeTruthy()
-    expect(href("Open intake review")).toBe(`/intake?shop=${shop}`)
+    expect(href("Confirm who this is")).toBe("#identity")
     expect(screen.queryByText("Start a quote")).toBeNull()
   })
 
