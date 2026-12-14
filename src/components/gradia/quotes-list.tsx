@@ -5,7 +5,7 @@ import Link from "next/link"
 import { Check, CircleAlert, ExternalLink, FileText, Loader2, MessageSquare } from "lucide-react"
 import { toast } from "sonner"
 
-import { markQuoteAsSent, sendQuote, type QuoteListEntry } from "@/app/actions/quotes"
+import { markQuoteAsSent, markQuoteSharedByOwner, sendQuote, type QuoteListEntry } from "@/app/actions/quotes"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { formatPriceUsd } from "@/lib/service-pricing"
 import { STRINGS } from "@/lib/strings"
@@ -46,6 +46,7 @@ function relTime(iso: string): string {
 export function QuotesList({ quotes }: { quotes: QuoteListEntry[] | null }) {
   const [sending, setSending] = React.useState<string | null>(null)
   const [rows, setRows] = React.useState(quotes ?? [])
+  const [copied, setCopied] = React.useState<string | null>(null)
   const change = (id: string, patch: Partial<QuoteListEntry>) =>
     setRows((prev) => prev.map((q) => (q.id === id ? { ...q, ...patch } : q)))
 
@@ -65,9 +66,9 @@ export function QuotesList({ quotes }: { quotes: QuoteListEntry[] | null }) {
     change(id, { status: "sent", send: null })
   }
 
-  async function markSent(id: string) {
+  async function markSent(id: string, mark: typeof markQuoteAsSent) {
     setSending(id)
-    const result = await markQuoteAsSent(id)
+    const result = await mark(id)
     setSending(null)
     if (!result.ok) {
       toast.error(result.error)
@@ -77,10 +78,13 @@ export function QuotesList({ quotes }: { quotes: QuoteListEntry[] | null }) {
     change(id, { status: "sent", send: null })
   }
 
-  function copyLink(token: string | null) {
-    if (!token) return
-    void navigator.clipboard.writeText(`${window.location.origin}${quotePath(token)}`)
-    toast.success("Quote link copied.")
+  function copyLink(q: QuoteListEntry) {
+    if (!q.public_token) return
+    void navigator.clipboard.writeText(`${window.location.origin}${quotePath(q.public_token)}`)
+    const waiting = q.send && q.send !== "unreadable" && q.send.state === "waiting"
+    toast.success(waiting ? S.copiedWaiting : S.copied)
+    // A draft's link refuses an answer, so the owner is asked whether they are sending it themselves.
+    if (q.status === "draft" && !waiting) setCopied(q.id)
   }
 
   if (!quotes) {
@@ -159,7 +163,7 @@ export function QuotesList({ quotes }: { quotes: QuoteListEntry[] | null }) {
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
                     {send?.state === "unmarked" ? (
-                      <Button type="button" size="sm" className="min-h-11 gap-1.5 sm:min-h-8" disabled={sending === q.id} onClick={() => markSent(q.id)}>
+                      <Button type="button" size="sm" className="min-h-11 gap-1.5 sm:min-h-8" disabled={sending === q.id} onClick={() => markSent(q.id, markQuoteAsSent)}>
                         {sending === q.id ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Check className="size-3.5" aria-hidden />}
                         {S.mark}
                       </Button>
@@ -193,7 +197,7 @@ export function QuotesList({ quotes }: { quotes: QuoteListEntry[] | null }) {
                       variant="outline"
                       size="sm"
                       className="h-8"
-                      onClick={() => copyLink(q.public_token)}
+                      onClick={() => copyLink(q)}
                     >
                       Copy link
                     </Button>
@@ -208,6 +212,15 @@ export function QuotesList({ quotes }: { quotes: QuoteListEntry[] | null }) {
                       </Link>
                     ) : null}
                   </div>
+                  {copied === q.id && q.status === "draft" && send?.state !== "unmarked" ? (
+                    <div role="status" className="flex basis-full flex-wrap items-center justify-between gap-2 rounded-sm bg-muted/40 px-3 py-2">
+                      <p className="text-sm text-foreground">{S.sharedAsk}</p>
+                      <Button type="button" variant="outline" size="sm" className="min-h-11 gap-1.5 sm:min-h-8" disabled={sending === q.id} onClick={() => markSent(q.id, markQuoteSharedByOwner)}>
+                        <Check className="size-3.5" aria-hidden />
+                        {S.mark}
+                      </Button>
+                    </div>
+                  ) : null}
                 </li>
                 )
               })}

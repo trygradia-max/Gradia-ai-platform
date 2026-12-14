@@ -6,6 +6,7 @@ import * as memory from "@/lib/memory"
 import * as pipeline from "@/lib/pipeline"
 import * as rateLimit from "@/lib/rate-limit"
 import { isQuoteExpired } from "@/lib/quotes"
+import { STRINGS } from "@/lib/strings"
 import { respondToQuote } from "@/app/actions/quote-response"
 
 /**
@@ -308,7 +309,8 @@ describe("respondToQuote — acceptance stages the quote-linked booking", () => 
   it("draft quote (never sent) can't be responded to", async () => {
     currentDb = mockDb({ quote: baseQuote({ status: "draft" }) })
     const res = await respondToQuote(TOKEN, "accept")
-    expect(res.ok).toBe(false)
+    // Not "can't be responded to anymore": it was never open for an answer.
+    expect(res).toEqual({ ok: false, error: STRINGS.quotePublic.notReady })
   })
 })
 

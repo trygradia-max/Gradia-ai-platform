@@ -721,6 +721,9 @@ export const STRINGS = {
         unreadable: "It could not be checked whether this quote is already on its way. Nothing was sent. Refresh and try again.",
         unreadableDrafts: "It could not be checked whether any of these are already on their way. Sending checks again first.",
         listUnreadable: "Your quotes could not be read just now. Refresh to try again.",
+        copied: "Quote link copied.",
+        copiedWaiting: "Quote link copied. The customer cannot answer it until the message in Approvals goes out.",
+        sharedAsk: "Sending the link yourself? Mark the quote as sent, or the customer cannot answer it.",
       },
       leadSource: {
         names: {
@@ -1908,6 +1911,8 @@ export const STRINGS = {
     expiredRefusal: "This quote has expired — reach out and we'll price it fresh.",
     invalidLink: "This quote link isn't valid.",
     alreadyDecided: "This quote can't be responded to anymore.",
+    /** The shop has not marked it as sent, so no answer can be recorded. */
+    notReady: "This quote isn't open for answers yet. Reply to our message and we'll open it for you.",
     rateLimited: "Too many tries — wait a minute and try again.",
     saveFailed: "We couldn't save your response. Try again.",
   },

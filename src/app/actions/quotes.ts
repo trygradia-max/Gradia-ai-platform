@@ -6,8 +6,9 @@ import { headers } from "next/headers"
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 
-import { executeApproval, finishQuoteSent } from "@/lib/approvals"
+import { executeApproval, finishQuoteSent, QUOTE_SENT_FROM_STAGES } from "@/lib/approvals"
 import { recordInteraction } from "@/lib/memory"
+import { moveLeadToStage } from "@/lib/pipeline"
 import {
   buildQuoteLineItem,
   computeQuoteTotals,
@@ -332,6 +333,41 @@ export async function markQuoteAsSent(quoteId: string): Promise<{ ok: true } | {
   if (send?.state !== "unmarked" || !await finishQuoteSent(supabase, shop.id, send.actionId)) {
     return { ok: false, error: SEND.markFailed }
   }
+  revalidatePath("/customers")
+  return { ok: true }
+}
+
+/**
+ * The owner sent the link themselves, for example in a Facebook message. Marks the draft as
+ * sent on their word, so the customer can answer. Sends nothing and records no channel.
+ */
+export async function markQuoteSharedByOwner(quoteId: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  await requireUser()
+  const shop = await requireShop()
+  if (!z.string().uuid().safeParse(quoteId).success) return { ok: false, error: SEND.markFailed }
+  const supabase = await createClient()
+  const now = new Date().toISOString()
+  // Only a draft moves: an answer or a send that landed first is kept.
+  const { data, error } = await supabase
+    .from("quotes")
+    .update({ status: "sent", sent_at: now, updated_at: now })
+    .eq("id", quoteId)
+    .eq("shop_id", shop.id)
+    .eq("status", "draft")
+    .select("id, customer_id, lead_id")
+  const quote = (data as Pick<QuoteRow, "id" | "customer_id" | "lead_id">[] | null)?.[0]
+  if (error || !quote) return { ok: false, error: SEND.markFailed }
+  if (quote.lead_id) {
+    await moveLeadToStage(supabase, shop.id, quote.lead_id, "quote_sent", { by: "owner", from: QUOTE_SENT_FROM_STAGES })
+  }
+  await recordInteraction(supabase, {
+    shopId: shop.id,
+    customerId: quote.customer_id,
+    channel: "note",
+    role: "system",
+    content: "Quote marked as sent by the owner, who shared the link themselves.",
+    metadata: { kind: "quote", quote_id: quote.id, event: "sent", via: "owner" },
+  })
   revalidatePath("/customers")
   return { ok: true }
 }

@@ -2,11 +2,13 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-const mocks = vi.hoisted(() => ({ send: vi.fn(), mark: vi.fn(), toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), info: vi.fn() }) }))
-vi.mock("@/app/actions/quotes", () => ({ sendQuote: mocks.send, markQuoteAsSent: mocks.mark }))
+const mocks = vi.hoisted(() => ({ send: vi.fn(), mark: vi.fn(), shared: vi.fn(), toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), info: vi.fn() }) }))
+vi.mock("@/app/actions/quotes", () => ({ sendQuote: mocks.send, markQuoteAsSent: mocks.mark, markQuoteSharedByOwner: mocks.shared }))
+vi.mock("@/app/actions/quote-response", () => ({ respondToQuote: vi.fn() }))
 vi.mock("sonner", () => ({ toast: mocks.toast }))
 
 import type { QuoteListEntry } from "@/app/actions/quotes"
+import { QuoteResponsePanel } from "@/components/gradia/quote-response-panel"
 import { QuotesList } from "@/components/gradia/quotes-list"
 import { STRINGS } from "@/lib/strings"
 
@@ -16,7 +18,10 @@ const quote = (over: Partial<QuoteListEntry> = {}) => ({
 }) as QuoteListEntry
 const section = (title: string) => within(screen.getByText(new RegExp(`^${title} · `)).closest("section")!)
 
-beforeEach(() => vi.clearAllMocks())
+beforeEach(() => {
+  vi.clearAllMocks()
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: vi.fn() } })
+})
 afterEach(cleanup)
 
 describe("Quotes tab: a draft whose message was already started", () => {
@@ -67,5 +72,42 @@ describe("Quotes tab: reads that fail", () => {
     render(<QuotesList quotes={null} />)
     expect(screen.getByRole("alert").textContent).toBe(S.listUnreadable)
     expect(screen.queryByText(/No quotes/)).toBeNull()
+  })
+})
+
+describe("sending the link by hand", () => {
+  const copy = () => fireEvent.click(screen.getByRole("button", { name: "Copy link" }))
+  it("copying a draft's link asks, and only the owner's yes marks it as sent", async () => {
+    mocks.shared.mockResolvedValue({ ok: true })
+    render(<QuotesList quotes={[quote()]} />)
+    expect(screen.queryByText(S.sharedAsk)).toBeNull()
+    copy()
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith(expect.stringContaining("tok"))
+    expect(screen.getByText(S.sharedAsk)).toBeTruthy()
+    expect(mocks.shared).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole("button", { name: S.mark }))
+    await waitFor(() => expect(section("Sent").getByText("Dana Reyes")).toBeTruthy())
+    expect(mocks.shared).toHaveBeenCalledWith("q-1")
+    expect(mocks.mark).not.toHaveBeenCalled()
+  })
+  it("a quote already sent is only copied; one waiting in Approvals says why it cannot be answered yet", () => {
+    render(<QuotesList quotes={[quote({ status: "sent" })]} />)
+    copy()
+    expect(mocks.toast.success).toHaveBeenLastCalledWith(S.copied)
+    expect(screen.queryByText(S.sharedAsk)).toBeNull()
+    cleanup()
+    render(<QuotesList quotes={[quote({ send: { state: "waiting", actionId: "a", via: "sms" } })]} />)
+    copy()
+    expect(mocks.toast.success).toHaveBeenLastCalledWith(S.copiedWaiting)
+    expect(screen.queryByText(S.sharedAsk)).toBeNull()
+  })
+  it("the customer's page offers no button that would refuse", () => {
+    const panel = (status: "draft" | "sent") => render(<QuoteResponsePanel token="t" status={status} expired={false} calendarLink={null} shopPhone={null} />)
+    panel("draft")
+    expect(screen.getByText(STRINGS.quotePublic.notReady)).toBeTruthy()
+    expect(screen.queryByRole("button")).toBeNull()
+    cleanup()
+    panel("sent")
+    expect(screen.getByRole("button", { name: "Book it" })).toBeTruthy()
   })
 })

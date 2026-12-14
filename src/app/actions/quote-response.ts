@@ -181,6 +181,7 @@ export async function respondToQuote(
       (await hasStagedQuoteBooking(supabase, quote.shop_id, quote.id))
     return { ok: true, status: nextStatus, bookingStaged }
   }
+  if (quote.status === "draft") return { ok: false, error: STRINGS.quotePublic.notReady }
   if (quote.status !== "sent" && quote.status !== "viewed") {
     return { ok: false, error: STRINGS.quotePublic.alreadyDecided }
   }

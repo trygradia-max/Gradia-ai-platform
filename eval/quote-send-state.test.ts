@@ -12,7 +12,8 @@ vi.mock("@/lib/tenant-references", () => ({ validQuoteReferences: async () => tr
 vi.mock("@/lib/pipeline", async (original) => ({ ...(await original<object>()), moveLeadToStage: vi.fn(async () => true) }))
 vi.mock("@/lib/approvals", async (original) => ({ ...(await original<object>()), executeApproval: mocks.execute }))
 
-import { listQuotesForCurrentShop, markQuoteAsSent, sendQuote } from "@/app/actions/quotes"
+import { listQuotesForCurrentShop, markQuoteAsSent, markQuoteSharedByOwner, sendQuote } from "@/app/actions/quotes"
+import { recordInteraction } from "@/lib/memory"
 import { moveLeadToStage } from "@/lib/pipeline"
 import { quoteSendState } from "@/lib/quote-send-state"
 import { STRINGS } from "@/lib/strings"
@@ -72,6 +73,7 @@ function database(actions: Row[], quote: Row = {}, broken: string[] = []) {
 beforeEach(() => {
   mocks.execute.mockReset().mockResolvedValue({ ok: true, status: "executed" })
   vi.mocked(moveLeadToStage).mockClear()
+  vi.mocked(recordInteraction).mockClear()
   vi.spyOn(console, "error").mockImplementation(() => {})
   vi.spyOn(console, "warn").mockImplementation(() => {})
 })
@@ -166,5 +168,29 @@ describe("marking it as sent", () => {
     expect(await markQuoteAsSent(Q)).toEqual({ ok: false, error: SAYS.markFailed })
     expect(tables.quotes[0]!.status).toBe("draft")
     expect((await markQuoteAsSent("not-an-id")).ok).toBe(false)
+  })
+})
+
+describe("an owner who sent the link themselves", () => {
+  it("opens the quote for an answer, names no channel, and sends nothing", async () => {
+    const tables = database([])
+    expect(await markQuoteSharedByOwner(Q)).toEqual({ ok: true })
+    expect(tables.quotes[0]).toMatchObject({ status: "sent", sent_via: null, sent_at: expect.any(String) })
+    expect(moveLeadToStage).toHaveBeenCalledWith(mocks.db, "shop-1", "lead-1", "quote_sent", { by: "owner", from: [null, "new", "needs_quote"] })
+    expect(vi.mocked(recordInteraction).mock.calls[0]![1]).toMatchObject({ customerId: "cust-1", content: expect.stringContaining("by the owner") })
+    expect(mocks.execute).not.toHaveBeenCalled()
+    expect(tables.pending_actions).toHaveLength(0)
+  })
+  it("never overwrites an answer, another shop's quote, or a write that failed", async () => {
+    for (const quote of [{ status: "accepted" }, { status: "declined" }, { status: "sent", sent_at: SENT_AT }, { shop_id: "shop-2" }]) {
+      const tables = database([], quote)
+      expect(await markQuoteSharedByOwner(Q)).toEqual({ ok: false, error: SAYS.markFailed })
+      expect(tables.quotes[0]).toMatchObject(quote)
+    }
+    database([], {}, ["quotes:update"])
+    expect((await markQuoteSharedByOwner(Q)).ok).toBe(false)
+    expect((await markQuoteSharedByOwner("not-an-id")).ok).toBe(false)
+    expect(recordInteraction).not.toHaveBeenCalled()
+    expect(moveLeadToStage).not.toHaveBeenCalled()
   })
 })

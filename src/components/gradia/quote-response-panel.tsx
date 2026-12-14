@@ -7,6 +7,7 @@ import { respondToQuote } from "@/app/actions/quote-response"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { STRINGS } from "@/lib/strings"
 import type { QuoteStatus } from "@/lib/types/database"
 
 /**
@@ -48,6 +49,15 @@ export function QuoteResponsePanel({
   }
 
   if (expired) return null
+
+  // A draft cannot be answered yet, so it offers no button that would refuse.
+  if (state === "draft") {
+    return (
+      <section className="rounded-2xl border border-border/60 bg-card p-6 text-center">
+        <p className="text-sm text-muted-foreground">{STRINGS.quotePublic.notReady}</p>
+      </section>
+    )
+  }
 
   if (state === "accepted") {
     return (

@@ -539,3 +539,18 @@ which no screen read, and the customer held a link that refuses an answer.
 - With no confirmed result, the way forward is to ask the customer, then make a new quote.
   Gradia does not guess and does not send again.
 - Quotes that could not be read are no longer shown as "No quotes yet".
+
+### A quote the owner sends by hand
+
+Gradia does not send into Facebook or Instagram, so **Copy link** is how a quote reaches
+those customers. A copied draft link showed "Book it", and pressing it answered "This quote
+can't be responded to anymore". The owner was not told.
+
+- After copying a draft's link, the Quotes tab asks whether the owner is sending it
+  themselves. **Mark as sent** opens the quote for an answer. Copying alone changes nothing.
+- It is recorded as the owner's word: no channel is stored, nothing is sent, the lead moves
+  to Quote sent unless it is already further along, and the customer's history says the owner
+  shared the link. A quote that was answered or sent first is left alone.
+- The customer's page offers no button for a draft and says the quote is not open yet.
+- Copying the link of a quote whose message is waiting in Approvals says it cannot be
+  answered until that message goes out.

@@ -2244,7 +2244,7 @@ async function executeCreateQuote(
 }
 
 /** Pipeline stages a sent quote may advance from; later stages never move back. */
-const QUOTE_SENT_FROM_STAGES: readonly (CrmStage | null)[] = [null, "new", "needs_quote"]
+export const QUOTE_SENT_FROM_STAGES: readonly (CrmStage | null)[] = [null, "new", "needs_quote"]
 /** Compare-and-swap attempts before the quote update is left for reconciliation. */
 const QUOTE_SENT_ATTEMPTS = 5
 
