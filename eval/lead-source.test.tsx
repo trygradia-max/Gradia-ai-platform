@@ -23,9 +23,10 @@ vi.mock("@/lib/data/lead-booking", () => ({ readLeadBookingState: async () => mo
 vi.mock("@/lib/data/lead-qualification", () => ({ loadLeadQualification: async () => mocks.record }))
 
 import { getLeadDetail } from "@/app/actions/pipeline"
-import { LeadRequestBlock, LeadSourceMark } from "@/components/gradia/pipeline-board"
+import { LeadHistoryBlock, LeadRequestBlock, LeadSourceMark } from "@/components/gradia/pipeline-board"
 import { executeApproval } from "@/lib/approvals"
 import { leadSourceLabel } from "@/lib/lead-source"
+import { STRINGS } from "@/lib/strings"
 
 /**
  * A website or Facebook lead showed a phone icon, the list printed "website_form", an
@@ -132,5 +133,39 @@ describe("approving a proposal", () => {
     const { db, sources } = database("create_lead", source)
     expect(await executeApproval(db, "pa-1", "shop-1", { userId: "owner-1" })).toMatchObject({ ok: true, status: "executed" })
     expect(sources()).toEqual(recorded)
+  })
+})
+
+describe("the history in the lead's panel", () => {
+  const H = STRINGS.pages.customers.leadHistory
+  async function history(answer: { data: unknown; error: unknown }) {
+    const rows: Record<string, Row> = {
+      leads: { id: "lead-1", shop_id: "shop-1", customer_id: "cust-1", customer_name: "Dana Reyes", phone: "+15035550142", car_info: null, next_action_at: "2026-12-15T01:00:00Z" },
+      shops: { timezone: "Pacific/Honolulu" },
+    }
+    mocks.db = {
+      rpc: async () => ({ data: null, error: null }),
+      from: (table: string) => {
+        const q: Row = { maybeSingle: async () => ({ data: rows[table] ?? null, error: null }), then: (done: (v: unknown) => unknown) => Promise.resolve(answer).then(done) }
+        for (const m of ["select", "eq", "order", "limit"]) q[m] = () => q
+        return q
+      },
+    }
+    return html(createElement(LeadHistoryBlock, { detail: (await getLeadDetail("lead-1"))! })).replace(/\s/g, " ")
+  }
+  const row = (channel: string) => ({ id: channel, channel, content: `said by ${channel}`, occurred_at: "2026-12-14T20:30:00Z" })
+
+  it("names each channel in words and tells every time on the shop's clock", async () => {
+    const shown = await history({ data: [row("sms"), row("voice"), row("note"), row("carrier_pigeon")], error: null })
+    for (const label of ["Text · ", "Call · ", "Note · ", "Update · "]) expect(shown).toContain(label)
+    expect(shown).not.toMatch(/sms ·|voice ·|carrier_pigeon ·/)
+    expect(shown.match(/Mon, Dec 14, 10:30 AM HST/g)).toHaveLength(4)
+    expect(shown).toContain("Next step due Mon, Dec 14, 3:00 PM HST")
+  })
+  it("a history that could not be read is not shown as an empty one", async () => {
+    const failed = await history({ data: null, error: { message: "down" } })
+    expect(failed).toContain(H.unreadable)
+    expect(failed).not.toContain(H.empty)
+    expect(await history({ data: [], error: null })).toContain(H.empty)
   })
 })

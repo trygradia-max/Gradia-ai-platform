@@ -565,3 +565,9 @@ from this tab.
   is. With neither, it says so and leads to the customer's record.
 - Being on file is not permission to send. Consent, opt-out, quiet hours and the connected
   inbox are still checked by the one send path, and a held message waits in Approvals.
+
+### The history in a lead's panel
+
+The panel printed `sms` and `voice`, told times on the viewer's device clock without naming
+a zone, and showed "Nothing logged yet" when the history could not be read. It now names the
+channel in words, uses the shop's clock like the customer's file, and says when the read failed.

@@ -695,6 +695,15 @@ export const STRINGS = {
       },
       /** Booking a lead from inside the shop: lead panel, form and its answers. */
       /** Where a lead came from, and what the person asked for. */
+      /** What has happened with this person, in the lead's panel. */
+      leadHistory: {
+        heading: "Timeline",
+        due: (when: string) => `Next step due ${when}`,
+        empty: "Nothing logged yet. Their calls, texts and quotes will stack up here.",
+        unreadable: "Their history could not be read just now. Close this and open it again.",
+        channel: { voice: "Call", sms: "Text", email: "Email", web: "Website", note: "Note" },
+        other: "Update",
+      },
       /** A draft quote whose own text or email has already been started. */
       quoteSend: {
         heading: "Check before sending",

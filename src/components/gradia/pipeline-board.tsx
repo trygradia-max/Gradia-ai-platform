@@ -125,6 +125,35 @@ export function LeadSourceMark({ source }: { source: string | null }) {
   )
 }
 
+/** When the next step is due and what has happened so far, on the shop's clock. */
+export function LeadHistoryBlock({ detail }: { detail: Pick<LeadDetail, "nextActionWhen" | "timeline"> }) {
+  const H = STRINGS.pages.customers.leadHistory
+  return (
+    <>
+      {detail.nextActionWhen ? <p className="text-xs text-muted-foreground">{H.due(detail.nextActionWhen)}</p> : null}
+      <div className="space-y-2">
+        <p className="label-eyebrow text-muted-foreground/70">{H.heading}</p>
+        {detail.timeline === null ? (
+          <p role="alert" className="text-sm text-status-warning-fg">{H.unreadable}</p>
+        ) : detail.timeline.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{H.empty}</p>
+        ) : (
+          <ul className="space-y-2">
+            {detail.timeline.map((t) => (
+              <li key={t.id} className="rounded-lg border border-border/40 px-3 py-2">
+                <p className="text-xs text-muted-foreground">
+                  {t.channel} · <span className="font-data">{t.when}</span>
+                </p>
+                <p className="mt-0.5 line-clamp-3 text-sm text-foreground">{t.content}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </>
+  )
+}
+
 /** What the person asked for, in the words first recorded. */
 export function LeadRequestBlock({ detail }: { detail: Pick<LeadDetail, "request" | "source" | "inquiry" | "booking"> }) {
   const source = leadSourceLabel(detail.source)
@@ -859,32 +888,7 @@ function LeadSlideOver({
                 </Link>
               ) : null}
 
-              {detail.nextActionAt ? (
-                <p className="text-xs text-muted-foreground">
-                  Next action due {new Date(detail.nextActionAt).toLocaleString()}
-                </p>
-              ) : null}
-
-              <div className="space-y-2">
-                <p className="label-eyebrow text-muted-foreground/70">Timeline</p>
-                {detail.timeline.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">
-                    Nothing logged yet — their calls, texts, and quotes will
-                    stack up here.
-                  </p>
-                ) : (
-                  <ul className="space-y-2">
-                    {detail.timeline.map((t) => (
-                      <li key={t.id} className="rounded-lg border border-border/40 px-3 py-2">
-                        <p className="text-xs text-muted-foreground">
-                          {t.channel} · {new Date(t.occurred_at).toLocaleString()}
-                        </p>
-                        <p className="mt-0.5 line-clamp-3 text-sm text-foreground">{t.content}</p>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
+              <LeadHistoryBlock detail={detail} />
 
               <div className="flex gap-2">
                 <Input

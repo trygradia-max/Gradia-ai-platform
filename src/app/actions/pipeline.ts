@@ -17,6 +17,7 @@ import {
 import { quotePath } from "@/lib/quotes"
 import { requireShop, requireUser } from "@/lib/shop"
 import { formatDateTime, shopDate } from "@/lib/shop-day"
+import { STRINGS } from "@/lib/strings"
 import { createClient } from "@/lib/supabase/server"
 import { describeVehicle, leadVehicle, vehiclesByCustomerIds } from "@/lib/vehicles"
 import type { CrmStage, InteractionRow, QuoteRow, QuoteStatus } from "@/lib/types/database"
@@ -136,8 +137,10 @@ export type LeadDetail = {
   source: string | null
   /** The inquiry it came from, and what is still unknown. */
   inquiry: LeadInquiry
-  nextActionAt: string | null
-  timeline: { id: string; channel: string; role: string; content: string; occurred_at: string }[]
+  /** When the next step is due, on the shop's clock. */
+  nextActionWhen: string | null
+  /** Newest first, on the shop's clock. Null when the history could not be read. */
+  timeline: { id: string; channel: string; when: string; content: string }[] | null
 }
 
 /** Slide-over card detail — fetched on open, not with the board. */
@@ -214,19 +217,24 @@ export async function getLeadDetail(leadId: string): Promise<LeadDetail | null> 
 
   let timeline: LeadDetail["timeline"] = []
   if (lead.customer_id) {
-    const { data: interactions } = await supabase
+    const { data: interactions, error: historyError } = await supabase
       .from("interactions")
-      .select("id, channel, role, content, occurred_at")
+      .select("id, channel, content, occurred_at")
       .eq("shop_id", shop.id)
       .eq("customer_id", lead.customer_id)
       .order("occurred_at", { ascending: false })
       .limit(12)
-    timeline =
-      (interactions as Pick<
-        InteractionRow,
-        "id" | "channel" | "role" | "content" | "occurred_at"
-      >[] | null) ?? []
+    const rows = interactions as Pick<InteractionRow, "id" | "channel" | "content" | "occurred_at">[] | null
+    timeline = historyError || !rows
+      ? null
+      : rows.map((t) => ({
+          id: t.id,
+          channel: STRINGS.pages.customers.leadHistory.channel[t.channel] ?? STRINGS.pages.customers.leadHistory.other,
+          when: formatDateTime(t.occurred_at, zone, { withZone: true }),
+          content: t.content,
+        }))
   }
+  const dueAt = (lead as { next_action_at?: string | null }).next_action_at
 
   return {
     id: lead.id,
@@ -240,7 +248,7 @@ export async function getLeadDetail(leadId: string): Promise<LeadDetail | null> 
     request: lead.pin_notes?.trim() || null,
     source: lead.source ?? null,
     inquiry,
-    nextActionAt: ((lead as { next_action_at?: string | null }).next_action_at ?? null),
+    nextActionWhen: dueAt ? formatDateTime(dueAt, zone, { withZone: true }) : null,
     timeline,
   }
 }
