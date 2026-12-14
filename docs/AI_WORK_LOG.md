@@ -3697,7 +3697,7 @@ PR #180, first CI run: `checks` passed; `integration` had 2 failures in `channel
 Residuals: founder and legal review before broad release; no job enforces the provisional audio, content or rejected-candidate periods; deletion is a manual email request; the phone receptionist's default greeting does not mention recording or AI; `trygradia.com/privacy` redirects to the consulting policy, which does not cover the app. Migrations in this PR are still only `20261211120000` and `20261211130000`, applied before the code.
 
 [AI: claude-code] [DATE: 2026-12-14] [AREA: platform] [STATUS: done]
-**CLAUDE LAUNCH-READINESS SWEEP** (`claude/launch-connections-sweep`, base `aa577c4` = `origin/main`; 15 local commits plus this entry, not pushed, no PR, no merge, no deploy, no env or provider change, no shared data touched, no prompt or model change). The four migrations are not applied to any shared database.
+**CLAUDE LAUNCH-READINESS SWEEP** (`claude/launch-connections-sweep`, base `aa577c4` = `origin/main`; 16 local commits plus this entry, not pushed, no PR, no merge, no deploy, no env or provider change, no shared data touched, no prompt or model change). The four migrations are not applied to any shared database.
 Audit: each step of the core loop existed, but owners fell out between steps. An accepted inquiry's page refused to open; an inquiry linked to an existing customer could not become a lead; nothing could be closed; Setup did not mention the website form; a lead could be quoted but not booked; an accepted quote was silent; and several failures were saved to fields no screen read.
 Changed, by commit. Details are in `docs/architecture/LEAD_INTAKE_REVIEW.md`.
 - `7526dd9`: the page of an accepted website or Facebook inquiry opens. It allowed only four older history reasons and rejected the rest.
@@ -3712,9 +3712,10 @@ Changed, by commit. Details are in `docs/architecture/LEAD_INTAKE_REVIEW.md`.
 - `9e1e998`: a quote whose message is waiting, unconfirmed, or sent but not marked is no longer listed as unsent with a send button. `sendQuote` refuses a second one. "Mark as sent" finishes the bookkeeping from a recorded send.
 - `73909ac`: an owner who sends a quote link by hand, the only way to reach a Facebook customer, can open it for an answer. Before, the customer's "Book it" was refused.
 - `d146c13`: a saved draft can go by email. `2ac83f3`: a lead's history uses the shop's clock and says when it could not be read. `06a0973`: a race in this branch's own booking test, 5 failures in 24 loaded runs before, 0 in 24 after.
+- `54d27e7`: when a customer without a phone accepted a quote and picked a time, the booking form now shows and starts from that time. It was only in a note.
 Unchanged: approvals, consent, STOP/DNC, replay, the one executor and send path, tenant scope, the Google Calendar requirement for approving a booking, pricing, providers and the egress freeze.
 Verified (Node 24.15.0):
-- On the final tree: `tsc --noEmit` clean; ESLint clean on all 98 changed TypeScript files; `git diff --check` clean. `vitest related` on every changed source file: 106 files passed, 50 skipped; 1,742 tests passed, 678 skipped. The changed test files: 19 passed, 2 skipped; 339 tests passed, 12 skipped.
+- On the final tree: `tsc --noEmit` clean; ESLint clean on all 98 changed TypeScript files; `git diff --check` clean. `vitest related` on every changed source file: 106 files passed, 50 skipped; 1,746 tests passed, 678 skipped. The changed test files: 19 passed, 2 skipped; 343 tests passed, 12 skipped.
 - All migrations applied from zero in an embedded Postgres (scripts outside the repo), then logic, grants, other-owner, anon and service refusal, replay and stale revision: 101 + 124 + 20 + 10 + 10 checks, 0 failed. One connection only, so concurrency is not proven.
 - Old code failed the new tests where that was tried: the accepted-inquiry page (2), the shop's clock (7), the quote send guard switched off (4).
 - 390px renders of the new screens were looked at, from static markup.
