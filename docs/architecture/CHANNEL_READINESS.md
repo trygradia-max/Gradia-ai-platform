@@ -103,8 +103,37 @@ from the table. "Paused" is never derived here.
 - **A revoked mailbox grant isn't detected here.** It only surfaces when the
   token is next used, and no "reconnect" state is stored. Readiness can't see
   it without a provider call.
-- **Website forms are not a channel here.** Their evidence (last inquiry, last
-  test) is on the form in Settings. See `PUBLIC_FORM_INTAKE.md`.
+- **Website forms are not a channel here.** They are an intake source, described
+  below. Their full evidence is on the form in Settings. See
+  `PUBLIC_FORM_INTAKE.md`.
 - **Onboarding and Settings now use this contract.** Other legacy screens may
   still use `connectionStatus()`. `eval/channel-readiness.test.ts` lists
   the cases where the old flag said "connected" but the channel isn't ready.
+
+## Where inquiries come from: intake sources on Setup — December 14, 2026
+
+Channel readiness answers "may Gradia use this channel?". It does not answer "has an
+inquiry ever arrived here?", and Setup did not mention the website form at all, the
+one source that needs no outside approval. `/setup` now lists every place an inquiry
+can come from, with one action each. `src/lib/intake-sources.ts` is pure; the evidence
+comes from the owner-only RPC `intake_source_evidence` (migration
+`20261214140000_intake_source_evidence.sql`).
+
+| Source | Receiving means | Before that |
+| --- | --- | --- |
+| Website form | Every switched-on form has received a real inquiry since it last changed | Not started, switched off, or ready to test |
+| Facebook lead ads | The Meta rules above: a lead's contact details arrived | The Meta state and message above |
+| Texts | A number is on file and a text has arrived. Which number received it is not checked | No number, or a number and no text yet |
+| Calls you answer (Call Copilot) | Never today | Unavailable. No route hands a live call to it |
+
+- A saved setting, a connected account and Gradia's own website test never count as
+  receiving. Changing a form's address, or switching it off and on, means one new
+  inquiry is needed to prove it again.
+- Receiving a text and being allowed to reply are separate. Carrier registration holds
+  replies, and the row says so.
+- Evidence that cannot be read is `unknown`, never "nothing has arrived".
+- Sources are not steps. One is enough to start, so they do not change the setup count.
+- A test compares the Call Copilot row with the routes. The change that connects live
+  calls has to update the row and the empty call review page.
+- The last step of the path to a first lead opens the newest waiting inquiry when one
+  has arrived. Quick add is offered only when none has.

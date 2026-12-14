@@ -7,6 +7,7 @@ import { CallsPill } from "@/components/gradia/home/side-panels"
 import { SetupJourneyPanel } from "@/components/gradia/setup-journey-panel"
 import { DetailRows, PageHeading, Panel, PanelBody, PanelNote, panelButton } from "@/components/gradia/operating-panel"
 import { StatusPill, type StatusPillTone } from "@/components/ui/status-pill"
+import type { IntakeSource } from "@/lib/intake-sources"
 import type { SetupReadiness, SetupState, SetupStep } from "@/lib/setup-readiness"
 import type { SetupJourney } from "@/lib/setup-journey"
 import { STRINGS } from "@/lib/strings"
@@ -79,6 +80,35 @@ function StepRow({ step, open }: { step: SetupStep; open: boolean }) {
   )
 }
 
+/** One way an inquiry can arrive: what has been shown to work, and the one place to act. */
+function SourceRow({ source }: { source: IntakeSource }) {
+  const { tone, icon: Icon, marker } = STATE[source.state]
+  return (
+    <li className="flex gap-3 border-t border-border px-4 py-3" data-source={source.id} data-state={source.state}>
+      <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-full", marker)} aria-hidden>
+        <Icon className="size-3.5" />
+      </span>
+      <div className="min-w-0 flex-1 space-y-0.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-base font-medium text-foreground">{source.title}</p>
+          <StatusPill tone={tone} size="default" className="shrink-0 py-0.5" icon={<Icon className="size-3" aria-hidden />}>
+            {source.badge}
+          </StatusPill>
+        </div>
+        <p className="text-xs break-words text-muted-foreground">{source.detail}</p>
+        {source.action ? (
+          <Link
+            href={source.action.href}
+            className="inline-flex min-h-11 items-center text-xs text-accent-text underline underline-offset-4 md:min-h-6"
+          >
+            {source.action.label}
+          </Link>
+        ) : null}
+      </div>
+    </li>
+  )
+}
+
 /**
  * Setup. The path to a first lead comes first and owns the page's one primary
  * action; the checklist below says what else is on record, the Test card says
@@ -107,6 +137,14 @@ export function SetupReadinessView({ setup, journey }: { setup: SetupReadiness; 
       />
 
       <SetupJourneyPanel journey={journey} />
+
+      <Panel id="setup-sources" title={T.sources.title} subtitle={T.sources.subtitle}>
+        <ul>
+          {setup.sources.map((source) => (
+            <SourceRow key={source.id} source={source} />
+          ))}
+        </ul>
+      </Panel>
 
       <div className="space-y-1">
         <h2 className="text-lg font-semibold text-foreground">{T.checklistTitle}</h2>

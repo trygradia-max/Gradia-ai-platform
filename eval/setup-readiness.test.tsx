@@ -32,7 +32,7 @@ function channels(shop: SetupShop, over: Partial<ReadinessShop> = {}, configured
 }
 const facts = (shop: SetupShop, over: Partial<SetupFacts> = {}): SetupFacts => ({
   shop, activeServices: shop === EMPTY ? 0 : 3, startingPoint: { status: "not_started", role: "owner", draft: null },
-  channels: channels(shop), available: all, ownerPhoneConfirmed: true, ...over,
+  channels: channels(shop), available: all, intake: null, ownerPhoneConfirmed: true, ...over,
 })
 const step = (f: SetupFacts, id: SetupStepId) => buildSetupReadiness(f).groups.flatMap((g) => g.steps).find((s) => s.id === id)!
 const texting = (state: ReadinessState) => {

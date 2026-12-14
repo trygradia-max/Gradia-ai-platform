@@ -545,11 +545,43 @@ export const STRINGS = {
         readyHold: "Review the greeting, hours and test call, then use the call switch in Settings.",
         lockedDetail: "Available after every required check passes",
       },
+      /** Every place an inquiry can come from. Only a real one counts as receiving. */
+      sources: {
+        title: "Where inquiries come from",
+        subtitle: "One is enough to start. Each inquiry waits for you to confirm who it is from, then joins your pipeline.",
+        receiving: "Receiving",
+        unknown: "This could not be checked. Nothing is assumed.",
+        names: { website: "Website form", meta: "Facebook lead ads", texting: "Texts", copilot: "Calls you answer" },
+        website: {
+          none: "No form yet. Enter your website address, switch the form on and paste one piece of code.",
+          off: "Your form is switched off, so it accepts nothing.",
+          untested: "Switched on, not tested since it last changed. Send a test, then one inquiry from your own website.",
+          tested: "Gradia's side passed its test. Send one inquiry from your own website to check the installed form.",
+          partial: (n: number, total: number) =>
+            `${n} of ${total} forms have received an inquiry since they last changed. Send one from each of the others.`,
+          receiving: (date: string) => `Last inquiry arrived ${date}.`,
+          setUp: "Set up your form",
+          turnOn: "Turn on your form",
+          test: "Test your form",
+          manage: "Manage your form",
+        },
+        meta: { connect: "Connect your page", manage: "Manage lead ads" },
+        texting: {
+          none: "Get a business number to receive texts.",
+          untested: "No text has arrived yet. Text your business number from your own phone.",
+          receiving: (date: string) => `Last text arrived ${date}.`,
+          held: "Replies are held until your registration is complete.",
+          setUp: "Get a number",
+          manage: "Manage texting",
+        },
+        copilot:
+          "Call Copilot, which prepares work from calls you answer yourself, is not available yet. It does not hear or record any call, and there is nothing for you to set up.",
+      },
       optionalTitle: "Other channels",
       optionalSubtitle: "Optional. Not counted in the steps above.",
       optionalUnknown: "Status could not be read.",
       optionalManage: (name: string) => `Manage ${name.toLowerCase()}`,
-      optional: { email: "Email", meta: "Lead ads" },
+      optional: { email: "Email" },
       checklistTitle: "Setup details",
       checklistSummary: (done: number, total: number) =>
         `${done} of ${total} on record. Channels and the phone receptionist switch on separately and do not block your first lead.`,
@@ -619,7 +651,11 @@ export const STRINGS = {
           noResult: "A real lead is on file. No approved next step with a recorded result is linked to it yet",
           waiting: (n: number) => `A real lead is on file. ${n} ${n === 1 ? "proposal waits" : "proposals wait"} for your decision`,
           unknown: "Leads and approvals could not be fully checked",
-          noLeadBody: "Add a lead you are really working, or let one arrive. Demo records do not count.",
+          noLeadBody: "Add a lead you are really working, or let one arrive from a source below. Demo records do not count.",
+          inquiry: (n: number) =>
+            n === 1 ? "An inquiry arrived and is not a lead yet" : `${n} inquiries arrived and are not leads yet`,
+          inquiryBody: "Open it, confirm who it is from and add it to your pipeline. Or close it if there is no job in it.",
+          openInquiry: "Open the inquiry",
           waitingBody: "Review what Gradia proposed. Nothing reaches a customer until you approve it.",
           noResultBody:
             "Proof needs one approved next step for that same lead whose result was saved: a reply, a draft quote or a booking. Filing the lead itself, or approved work for another customer, does not count.",
@@ -1185,7 +1221,7 @@ export const STRINGS = {
         "Calls where Gradia listened with both people's consent. Nothing changes in your customer records until you approve it.",
       listEmptyTitle: "No calls to review yet",
       listEmptyBody:
-        "When a call that Gradia is allowed to listen to has been prepared, it shows up here with what was heard and what Gradia proposes.",
+        "Call Copilot is not available yet. It does not hear or record any call, and there is nothing to set up. Calls prepared for review will show up here.",
       listErrorTitle: "Calls could not be loaded. Nothing is assumed to be clear; refresh to try again.",
       forbiddenTitle: "You don't have access to call reviews for this shop.",
       forbiddenBody: "Ask the shop owner to give your account customer access.",

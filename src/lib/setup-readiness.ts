@@ -2,6 +2,7 @@ import { callSwitch, type CallSwitchView } from "@/lib/operating-home"
 import type { ChannelKey, ChannelReadiness } from "@/lib/channel-readiness"
 import { connectionStatus, type IntegrationAvailability } from "@/lib/data/connections"
 import { hasPackage2 } from "@/lib/entitlements"
+import { buildIntakeSources, type IntakeSource, type IntakeSourceEvidence } from "@/lib/intake-sources"
 import type { StartingPointDto } from "@/lib/onboarding-baseline/dto"
 import { formatShortDate, resolveTimeZone } from "@/lib/shop-day"
 import { readShopTimeZone } from "@/lib/shop-time-zone"
@@ -66,7 +67,9 @@ export type SetupReadiness = {
   next: SetupStep | null
   /** The step drawn open: what is holding setup up right now. */
   current: SetupStepId | null
-  optional: { key: "email" | "meta"; title: string; label: string; detail: string; href: string }[]
+  /** Where inquiries come from. Not steps: one source is enough to start. */
+  sources: IntakeSource[]
+  optional: { key: "email"; title: string; label: string; detail: string; href: string }[]
   test: TestReadiness
   live: { calls: CallSwitchView; callsDetail: string; messagesDetail: string }
 }
@@ -86,6 +89,8 @@ export type SetupFacts = {
   /** null when readiness could not be read. */
   channels: Record<ChannelKey, ChannelReadiness> | null
   available: IntegrationAvailability
+  /** What has arrived from each source; null when it could not be read. */
+  intake: IntakeSourceEvidence | null
   /** Supabase-confirmed phone on the signed-in owner. The only test-call destination. */
   ownerPhoneConfirmed: boolean
 }
@@ -266,10 +271,11 @@ export function buildSetupReadiness(facts: SetupFacts): SetupReadiness {
     unknown: steps.filter((s) => s.state === "unknown").length,
     next,
     current: blocked?.id ?? null,
-    optional: (["email", "meta"] as const).map((key) => ({
+    sources: buildIntakeSources({ evidence: facts.intake, channels, zone: resolveTimeZone(shop.timezone).zone }),
+    optional: (["email"] as const).map((key) => ({
       key,
       title: T.optional[key],
-      href: key === "email" ? "/settings#email" : "/settings#meta",
+      href: "/settings#email",
       label: channels ? T.channelState[channels[key].state] : T.badge.unknown,
       detail: channels ? channels[key].message : T.optionalUnknown,
     })),

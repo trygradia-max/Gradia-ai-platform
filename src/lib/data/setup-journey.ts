@@ -3,6 +3,7 @@ import "server-only"
 import { unstable_rethrow } from "next/navigation"
 
 import { getAgentsHome, getBuilderResume } from "@/app/actions/agent-definitions"
+import { loadIntakeSourceEvidence } from "@/lib/data/intake-sources"
 import {
   countReal,
   isRealLead,
@@ -113,7 +114,7 @@ async function loadProofRecords(db: Db, shopId: string, results: ResultEvidenceR
 async function loadProofFacts(): Promise<ProofFacts> {
   const shop = await requireShop()
   const db = await createClient()
-  const [demoRes, leadsRes, resultsRes, waitingRes] = await Promise.all([
+  const [demoRes, leadsRes, resultsRes, waitingRes, intake] = await Promise.all([
     settled("demo customers", () =>
       db.from("customers").select("id").eq("shop_id", shop.id).or("name.like.SMOKE:%,source.eq.demo").limit(ROW_CAP)
     ),
@@ -145,6 +146,7 @@ async function loadProofFacts(): Promise<ProofFacts> {
     settled("waiting approvals", () =>
       db.from("pending_actions").select("id", { count: "exact", head: true }).eq("shop_id", shop.id).eq("status", "pending")
     ),
+    loadIntakeSourceEvidence(shop.id),
   ])
 
   const demoRows = rowsOf<{ id: string }>("demo customers", demoRes)
@@ -160,6 +162,9 @@ async function loadProofFacts(): Promise<ProofFacts> {
     realLeads: markers ? countReal(leads, (r) => isRealLead(r, markers), PAGE) : null,
     proven: leadProven(results, records, markers, PAGE),
     waiting: !waitingRes || waitingRes.error ? null : waitingRes.count ?? null,
+    inquiry: intake?.next_inquiry_id
+      ? { count: intake.waiting, href: `/intake/${intake.next_inquiry_id}?shop=${encodeURIComponent(shop.id)}` }
+      : null,
   }
 }
 
