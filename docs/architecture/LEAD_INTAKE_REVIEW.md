@@ -310,3 +310,51 @@ no function, state, transition reason or screen in this ledger was modified, and
 workflow in identity review still cannot be qualified. New evidence, a changed
 customer or a changed vehicle link marks an existing qualification as needing
 review; it is never carried forward silently.
+
+## From a linked inquiry to the pipeline — December 14, 2026
+
+Migration `20261214120000_intake_to_pipeline.sql`. This closes three dead ends in
+the ledger above: an accepted inquiry could not open its own page, a customer with
+no vehicle on file could not finish the vehicle step, and an inquiry linked to an
+existing customer never became a pipeline lead.
+
+The inquiry page (`/intake/[workflowId]`) now answers "where does this go next?"
+before it shows the evidence. `read_intake_pipeline` returns the lead this inquiry
+became, the customer's open leads, and the lead approval staged by the same text.
+A failed read is shown as a failure, never as "not in your pipeline".
+
+| Owner decision | RPC | History reason |
+| --- | --- | --- |
+| File a new lead for a linked customer | `file_intake_lead` with no lead | `lead_created` |
+| Connect a lead the customer already has | `file_intake_lead` with a lead | `lead_linked` |
+| Add a vehicle that is not on file and confirm it | `add_intake_vehicle` | `vehicle_confirmed` |
+
+Rules the database enforces:
+
+- Owner only, under the shop lock, bound to the reviewed revision and customer. An
+  exact retry returns the recorded result. A changed request under the same command
+  id is refused.
+- The set of open leads the owner saw is part of the command. A lead that appeared
+  since then stops the command, so the owner never creates a duplicate by racing.
+- One text never becomes two leads. The text channel stages its own `create_lead`
+  approval with the provider message id, which is also the intake event id. While
+  that approval waits, filing is refused and the page links to it. Once approved,
+  only that lead can be connected.
+- A lead counts as this inquiry's lead only while it belongs to the inquiry's
+  current customer. Correcting the customer makes the inquiry unfiled again and
+  leaves the first lead where it was.
+- Connecting a lead does not change its stage, notes, source or timer. Filing writes
+  no consent, message, quote or booking. A `synthetic` inquiry is refused.
+- The number already on the customer's file is used before an unverified submitted
+  number.
+- Once an inquiry has both a lead and a confirmed vehicle, the lead names that
+  vehicle (`carry_intake_vehicle_to_lead`). A vehicle set on the lead some other way
+  is kept.
+
+`leads.vehicle_id` was written before this slice but nothing read it. The board, the
+lead panel and the quote builder all showed the customer's oldest vehicle. They now
+use `leadVehicle()`: the vehicle the lead names, then the one its words match, and
+no vehicle at all when its car is not on file.
+
+Managers with `crm.read` see the status without controls. Texts are still not
+threaded or matched by phone number.

@@ -2,17 +2,22 @@ import { createHash, randomUUID } from "node:crypto"
 import Link from "next/link"
 
 import { ErrorState } from "@/components/gradia/error-state"
+import { IntakeAddVehicleForm } from "@/components/gradia/intake-add-vehicle-form"
 import { IntakeHistoryView } from "@/components/gradia/intake-history"
+import { IntakePipeline } from "@/components/gradia/intake-pipeline"
 import { IntakeVehicleForm } from "@/components/gradia/intake-vehicle-form"
 import { Pagination } from "@/components/gradia/pagination"
 import { QualificationReview } from "@/components/gradia/qualification-review"
 import { SectionHeader } from "@/components/gradia/section-header"
 import { TeamChrome } from "@/components/gradia/team-chrome"
 import { loadIntakeHistory } from "@/lib/data/intake-history"
+import { loadIntakePipeline } from "@/lib/data/intake-pipeline"
 import { loadLeadQualification, loadLeadQualificationHistory } from "@/lib/data/lead-qualification"
 import { intakeVehicleChoicesSchema } from "@/lib/intake-vehicle"
 import { requireUser } from "@/lib/shop"
+import { STRINGS } from "@/lib/strings"
 import { createClient } from "@/lib/supabase/server"
+import { parseVehicle } from "@/lib/vehicle"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { threadSchema, type WhisperThread } from "@/lib/whisper-inbox"
 import type { QualificationQueueThreads } from "@/components/gradia/qualification-queue"
@@ -118,13 +123,16 @@ export default async function IntakeHistoryPage({
     result.history.can_link_vehicle &&
     result.history.state === "identity_linked" &&
     result.history.customer_id !== null
-  const choices = canChoose
-    ? await db.rpc("intake_vehicle_choices", {
-        p_shop: workspace.id,
-        p_workflow: workflowId,
-        p_revision: result.history.revision,
-      })
-    : null
+  const [choices, pipeline] = await Promise.all([
+    canChoose
+      ? db.rpc("intake_vehicle_choices", {
+          p_shop: workspace.id,
+          p_workflow: workflowId,
+          p_revision: result.history.revision,
+        })
+      : null,
+    result.ok ? loadIntakePipeline(db, workspace.id, workflowId, result.history.revision) : null,
+  ])
   const parsed =
     choices && !choices.error ? intakeVehicleChoicesSchema.safeParse(choices.data) : null
   const candidates =
@@ -158,6 +166,19 @@ export default async function IntakeHistoryPage({
           )
       : []
   const base = `/intake/${encodeURIComponent(workflowId)}?shop=${encodeURIComponent(shopId)}`
+  const submittedVehicle = pipeline?.ok ? pipeline.data.submitted_vehicle : null
+  const addVehicle =
+    candidates && result.ok
+      ? {
+          shopId,
+          workflowId,
+          revision: result.history.revision,
+          customerId: candidates.customer_id,
+          customerUpdatedAt: candidates.customer_updated_at,
+          submitted: submittedVehicle,
+          suggestion: parseVehicle(submittedVehicle),
+        }
+      : null
   // Queue-for-approval inputs are owner-only: only the active owner may stage
   // a message, so threads are read only for owners. Everyone else sees the
   // owner-only note with no queue control. Reads reuse the existing thread
@@ -186,22 +207,39 @@ export default async function IntakeHistoryPage({
       <SectionHeader
         level={1}
         eyebrow="Intake"
-        title="Intake history"
-        subhead="Evidence and owner decisions for this submission. Qualification is reviewed below. Reading does not grant consent or send a message."
+        title={STRINGS.pages.inquiry.title}
+        subhead={STRINGS.pages.inquiry.subhead}
       />
+      {pipeline ? (
+        <IntakePipeline result={pipeline} shopId={shopId} commandId={randomUUID()} isOwner={isOwner} />
+      ) : null}
       <IntakeHistoryView result={result} />
       {canChoose ? (
-        candidates && result.ok ? (
-          <IntakeVehicleForm
-            key={vehicleReviewKey}
-            shopId={shopId}
-            workflowId={workflowId}
-            revision={result.history.revision}
-            commandId={randomUUID()}
-            customerId={candidates.customer_id}
-            customerUpdatedAt={candidates.customer_updated_at}
-            vehicles={candidates.vehicles}
-          />
+        candidates && addVehicle ? (
+          candidates.vehicles.length === 0 ? (
+            <IntakeAddVehicleForm key={vehicleReviewKey} commandId={randomUUID()} {...addVehicle} />
+          ) : (
+            <>
+              <IntakeVehicleForm
+                key={vehicleReviewKey}
+                shopId={shopId}
+                workflowId={workflowId}
+                revision={addVehicle.revision}
+                commandId={randomUUID()}
+                customerId={candidates.customer_id}
+                customerUpdatedAt={candidates.customer_updated_at}
+                vehicles={candidates.vehicles}
+              />
+              <details className="rounded-md bg-card px-5 py-2 ring-1 ring-border sm:px-6">
+                <summary className="inline-flex min-h-11 cursor-pointer items-center text-sm text-accent-text underline-offset-4 hover:underline">
+                  {STRINGS.pages.inquiry.vehicle.addMore}
+                </summary>
+                <div className="pb-4 pt-2">
+                  <IntakeAddVehicleForm key={vehicleReviewKey} commandId={randomUUID()} nested {...addVehicle} />
+                </div>
+              </details>
+            </>
+          )
         ) : (
           <ErrorState
             compact

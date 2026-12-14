@@ -18,6 +18,7 @@ const reasons: Record<IntakeHistoryReason, string> = {
   identity_confirmed: "Owner confirmed customer identity",
   vehicle_confirmed: "Owner confirmed vehicle",
   lead_created: "Owner added this inquiry to the pipeline",
+  lead_linked: "Owner connected this inquiry to an existing lead",
 }
 /** What each entry is. Submitted evidence is never presented as a decision. */
 const kinds: Record<IntakeHistoryReason, { tone: "good" | "warn"; label: string }> = {
@@ -26,6 +27,7 @@ const kinds: Record<IntakeHistoryReason, { tone: "good" | "warn"; label: string 
   identity_confirmed: { tone: "good", label: "Identity decision" },
   vehicle_confirmed: { tone: "good", label: "Vehicle decision" },
   lead_created: { tone: "good", label: "Pipeline decision" },
+  lead_linked: { tone: "good", label: "Pipeline decision" },
 }
 const time = (value: string) =>
   new Date(value).toLocaleString("en-US", { timeZone: "UTC" }) + " UTC"

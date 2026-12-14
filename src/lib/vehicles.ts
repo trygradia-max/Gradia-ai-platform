@@ -23,7 +23,7 @@
 import { ownedReference } from "@/lib/tenant-references"
 import type { SupabaseClient } from "@supabase/supabase-js"
 
-import type { ParsedVehicle } from "@/lib/vehicle"
+import { parseVehicle, type ParsedVehicle } from "@/lib/vehicle"
 import type { VehicleRow } from "@/lib/types/database"
 
 export type VehicleLite = Pick<
@@ -124,6 +124,23 @@ export function matchCustomerVehicle(
 ): VehicleLite | null {
   if (!v.make && !v.model && !v.year && !v.color) return null
   return (v.make ? existing.find((e) => matchesExisting(e, v)) : existing[0]) ?? null
+}
+
+/**
+ * Which of the customer's vehicles a lead is about: the one it names, else the one
+ * its own words match. A lead about a car that is not on file gets null, so its
+ * words are shown instead of a different car. Only a lead that says nothing falls
+ * back to the customer's oldest vehicle.
+ */
+export function leadVehicle(
+  vehicles: VehicleLite[] | undefined,
+  lead: { vehicle_id?: string | null; car_info?: string | null }
+): VehicleLite | null {
+  const list = vehicles ?? []
+  const named = lead.vehicle_id ? list.find((v) => v.id === lead.vehicle_id) : undefined
+  if (named) return named
+  if (!lead.car_info?.trim()) return list[0] ?? null
+  return matchCustomerVehicle(list, parseVehicle(lead.car_info))
 }
 
 /**

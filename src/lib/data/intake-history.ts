@@ -5,7 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 /** Every reason `lead_workflow_transitions` can record. An unknown one would hide the
  *  whole page, so a test compares this list with the database constraint. */
 export const INTAKE_HISTORY_REASONS = [
-  "identity_unresolved", "additional_evidence", "identity_confirmed", "vehicle_confirmed", "lead_created",
+  "identity_unresolved", "additional_evidence", "identity_confirmed", "vehicle_confirmed", "lead_created", "lead_linked",
 ] as const
 export type IntakeHistoryReason = (typeof INTAKE_HISTORY_REASONS)[number]
 

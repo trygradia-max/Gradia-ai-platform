@@ -4,6 +4,7 @@ import { getCustomerVehicles } from "@/app/actions/quotes"
 import { listServicesForCurrentShop } from "@/lib/data/services"
 import { requireShop } from "@/lib/shop"
 import { createClient } from "@/lib/supabase/server"
+import { leadVehicle } from "@/lib/vehicles"
 
 export const dynamic = "force-dynamic"
 
@@ -37,7 +38,19 @@ export default async function NewQuotePage({
     params.customer && customers.some((c) => c.id === params.customer)
       ? params.customer
       : null
-  const vehicles = preselectedId ? await getCustomerVehicles(preselectedId) : []
+  const [vehicles, lead] = await Promise.all([
+    preselectedId ? getCustomerVehicles(preselectedId) : [],
+    preselectedId && params.lead
+      ? supabase
+          .from("leads")
+          .select("vehicle_id, car_info")
+          .eq("shop_id", shop.id)
+          .eq("customer_id", preselectedId)
+          .eq("id", params.lead)
+          .maybeSingle()
+          .then(({ data }) => data as { vehicle_id: string | null; car_info: string | null } | null)
+      : null,
+  ])
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-8">
@@ -53,6 +66,7 @@ export default async function NewQuotePage({
         services={services}
         initialCustomerId={preselectedId}
         initialVehicles={vehicles}
+        initialVehicleId={(lead ? leadVehicle(vehicles, lead) : vehicles[0])?.id ?? null}
         leadId={params.lead ?? null}
       />
     </div>

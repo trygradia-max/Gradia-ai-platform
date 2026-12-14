@@ -22,7 +22,7 @@ export function IntakeCreateLeadForm({shopId,workflowId,revision,commandId,sourc
    try{
     const result=await acceptPublicIntakeLead({shopId,workflowId,revision,commandId,confirmed})
     setMessage(result.message);setFailed(!result.ok)
-    if(result.ok){toast.success(result.message);router.push("/customers")}
+    if(result.ok){toast.success(result.message);router.push(`/intake/${workflowId}?shop=${shopId}`)}
    }catch{setFailed(true);setMessage("Result uncertain. Refresh intake before trying again.")}
   })
  }}>

@@ -14,7 +14,7 @@ import {
 import { quotePath } from "@/lib/quotes"
 import { requireShop, requireUser } from "@/lib/shop"
 import { createClient } from "@/lib/supabase/server"
-import { describeVehicle, vehiclesByCustomerIds } from "@/lib/vehicles"
+import { describeVehicle, leadVehicle, vehiclesByCustomerIds } from "@/lib/vehicles"
 import type { CrmStage, InteractionRow, QuoteRow, QuoteStatus } from "@/lib/types/database"
 
 /** Pipeline actions (CRM C2). Owner drag/tap = stage change with history. */
@@ -141,6 +141,7 @@ export async function getLeadDetail(leadId: string): Promise<LeadDetail | null> 
         customer_name: string
         phone: string
         car_info: string | null
+        vehicle_id?: string | null
       })
     | null
   if (!lead) return null
@@ -155,7 +156,7 @@ export async function getLeadDetail(leadId: string): Promise<LeadDetail | null> 
       .maybeSingle()
     email = (cust as { email: string | null } | null)?.email ?? null
     const vehicles = await vehiclesByCustomerIds(supabase, shop.id, [lead.customer_id])
-    vehicle = describeVehicle(vehicles.get(lead.customer_id)?.[0]) ?? lead.car_info
+    vehicle = describeVehicle(leadVehicle(vehicles.get(lead.customer_id), lead)) ?? lead.car_info
   }
 
   let quote: LeadDetail["quote"] = null
