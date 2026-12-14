@@ -126,14 +126,33 @@ export function LeadSourceMark({ source }: { source: string | null }) {
 }
 
 /** What the person asked for, in the words first recorded. */
-export function LeadRequestBlock({ detail }: { detail: Pick<LeadDetail, "request" | "source"> }) {
+export function LeadRequestBlock({ detail }: { detail: Pick<LeadDetail, "request" | "source" | "inquiry" | "booking"> }) {
   const source = leadSourceLabel(detail.source)
-  if (!detail.request && !source) return null
+  const { inquiry } = detail
+  if (!detail.request && !source && inquiry.status === "none") return null
+  // Once the job is booked, what was unknown before it no longer asks for anything.
+  const open =
+    inquiry.status !== "found" || detail.booking.kind === "booked"
+      ? null
+      : inquiry.review === "unreadable"
+        ? LS.detailsUnread
+        : inquiry.review === "not_started"
+          ? LS.notReviewed
+          : inquiry.missing?.length
+            ? LS.missing(inquiry.missing.join(", "))
+            : null
   return (
     <section className="space-y-1">
       <p className="label-eyebrow text-muted-foreground/70">{LS.requestTitle}</p>
       {detail.request ? <p className="break-words whitespace-pre-line text-sm text-foreground">{detail.request}</p> : null}
       {source ? <p className="text-xs text-muted-foreground">{LS.from(source)}</p> : null}
+      {open ? <p className="text-xs text-muted-foreground">{open}</p> : null}
+      {inquiry.status === "unreadable" ? <p className="text-xs text-status-warning-fg">{LS.inquiryUnread}</p> : null}
+      {inquiry.status === "found" ? (
+        <Link href={inquiry.href} className="inline-flex min-h-11 items-center text-sm font-medium text-accent-text underline-offset-4 hover:underline md:min-h-9">
+          {LS.openInquiry}
+        </Link>
+      ) : null}
     </section>
   )
 }

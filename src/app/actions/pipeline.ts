@@ -5,6 +5,7 @@ import { z } from "zod"
 
 import { findOrCreateCustomer } from "@/lib/customers"
 import { readLeadBookingState } from "@/lib/data/lead-booking"
+import { readLeadInquiry, type LeadInquiry } from "@/lib/data/lead-inquiry"
 import { readShopZone } from "@/lib/data/proposal-context"
 import { recordInteraction } from "@/lib/memory"
 import {
@@ -133,6 +134,8 @@ export type LeadDetail = {
   /** What the person asked for, as first recorded. */
   request: string | null
   source: string | null
+  /** The inquiry it came from, and what is still unknown. */
+  inquiry: LeadInquiry
   nextActionAt: string | null
   timeline: { id: string; channel: string; role: string; content: string; occurred_at: string }[]
 }
@@ -195,7 +198,11 @@ export async function getLeadDetail(leadId: string): Promise<LeadDetail | null> 
     }
   }
 
-  const [bookingState, zone] = await Promise.all([readLeadBookingState(supabase, shop.id, { leadId: lead.id }), readShopZone()])
+  const [bookingState, zone, inquiry] = await Promise.all([
+    readLeadBookingState(supabase, shop.id, { leadId: lead.id }),
+    readShopZone(),
+    readLeadInquiry(supabase, shop.id, lead.id),
+  ])
   const booking: LeadPanelBooking =
     bookingState.kind === "booked"
       ? {
@@ -232,6 +239,7 @@ export async function getLeadDetail(leadId: string): Promise<LeadDetail | null> 
     booking,
     request: lead.pin_notes?.trim() || null,
     source: lead.source ?? null,
+    inquiry,
     nextActionAt: ((lead as { next_action_at?: string | null }).next_action_at ?? null),
     timeline,
   }

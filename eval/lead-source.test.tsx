@@ -4,7 +4,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { SupabaseClient } from "@supabase/supabase-js"
 
-const mocks = vi.hoisted(() => ({ db: null as unknown }))
+const mocks = vi.hoisted(() => ({
+  db: null as unknown,
+  inquiry: { data: null, error: null } as { data: unknown; error: { code: string } | null },
+  record: { ok: false } as { ok: boolean; data?: unknown },
+  booking: { kind: "none" } as Record<string, unknown>,
+}))
 vi.mock("server-only", () => ({}))
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
 vi.mock("next/navigation", () => ({ useRouter: () => ({}), unstable_rethrow: () => {} }))
@@ -14,7 +19,8 @@ vi.mock("@/lib/pipeline", async (original) => ({ ...(await original<object>()), 
 vi.mock("@/lib/customers", async (original) => ({ ...(await original<object>()), findOrCreateCustomer: vi.fn(async () => ({ ok: true, customer: { id: "cust-1" } })) }))
 vi.mock("@/lib/vehicles", async (original) => ({ ...(await original<object>()), upsertCustomerVehicle: vi.fn(async () => null), vehiclesByCustomerIds: vi.fn(async () => new Map()) }))
 vi.mock("@/lib/crm-provider", () => ({ pushBookingToCrm: vi.fn(), pushLeadToCrm: vi.fn() }))
-vi.mock("@/lib/data/lead-booking", () => ({ readLeadBookingState: async () => ({ kind: "none" }) }))
+vi.mock("@/lib/data/lead-booking", () => ({ readLeadBookingState: async () => mocks.booking }))
+vi.mock("@/lib/data/lead-qualification", () => ({ loadLeadQualification: async () => mocks.record }))
 
 import { getLeadDetail } from "@/app/actions/pipeline"
 import { LeadRequestBlock, LeadSourceMark } from "@/components/gradia/pipeline-board"
@@ -48,9 +54,47 @@ describe("the lead's panel", () => {
   const open = async (row: Row) => {
     const q: Row = { maybeSingle: async () => ({ data: row, error: null }) }
     for (const m of ["select", "eq", "order", "limit"]) q[m] = () => q
-    mocks.db = { from: () => q }
+    mocks.db = { from: () => q, rpc: async (fn: string, args: Row) => (fn === "lead_inquiry" && args.p_shop === "shop-1" && args.p_lead === "lead-1" ? mocks.inquiry : { data: null, error: { code: "wrong call" } }) }
     return (await getLeadDetail("lead-1"))!
   }
+  const FLOW = "44444444-4444-4444-8444-444444444444"
+  const panel = async (row: Row = lead()) => html(createElement(LeadRequestBlock, { detail: await open(row) }))
+  beforeEach(() => {
+    mocks.inquiry = { data: null, error: null }
+    mocks.record = { ok: false }
+    mocks.booking = { kind: "none" }
+    vi.spyOn(console, "error").mockImplementation(() => {})
+  })
+  it("leads back to the inquiry and says what is still unknown", async () => {
+    mocks.inquiry = { data: { workflow_id: FLOW, channel: "website_form", last_received_at: "2026-12-14T18:00:00Z" }, error: null }
+    const read = (review_state: string, missing: string[]) => (mocks.record = { ok: true, data: { review_state, missing } })
+    read("not_started", ["vehicle", "service", "timing"])
+    let out = await panel()
+    expect(out).toContain(`href="/intake/${FLOW}?shop=shop-1"`)
+    expect(out).toContain("Nobody has gone over the details yet.")
+    read("in_progress", ["vehicle", "vehicle_condition", "open_questions"])
+    out = await panel()
+    expect(out).toContain("Still to find out: Vehicle, Vehicle condition, Open questions")
+    read("reviewed", [])
+    expect(await panel()).not.toMatch(/Still to find out|Nobody has/)
+    mocks.record = { ok: false }
+    expect(await panel()).toContain("What is still unknown could not be checked.")
+    // A booked job asks for nothing more, and the inquiry stays one click away.
+    mocks.booking = { kind: "booked", appointmentId: "job-1", scheduledAt: "2026-12-20T18:00:00Z" }
+    read("in_progress", ["timing"])
+    out = await panel()
+    expect(out).not.toContain("Still to find out")
+    expect(out).toContain("Open their inquiry")
+  })
+  it("a lead added by hand has no inquiry, and a failed read says so", async () => {
+    expect(await panel(lead({ source: "manual" }))).not.toMatch(/Open their inquiry|could not be read/)
+    for (const inquiry of [{ data: null, error: { code: "42501" } }, { data: { workflow_id: "not-an-id" }, error: null }]) {
+      mocks.inquiry = inquiry
+      const out = await panel(lead({ pin_notes: null, source: null }))
+      expect(out).toContain("Their original inquiry could not be read just now.")
+      expect(out).not.toContain("/intake/")
+    }
+  })
   it("shows what they asked for, in their words, and where it came from", async () => {
     const out = html(createElement(LeadRequestBlock, { detail: await open(lead()) }))
     expect(out).toContain("Requested service: Ceramic coating\nCan you do it before Friday?")

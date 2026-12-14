@@ -492,3 +492,8 @@ person asked for, although the lead held it.
 - Approving a proposal from a text, call, email, the assistant, Whisper or a connected app
   records that source on the lead it creates. Other values are ignored. Leads approved
   earlier keep no source; they were not backfilled.
+- **Open their inquiry** leads from the panel back to the original request
+  (`lead_inquiry`, migration `20261214150000_lead_inquiry.sql`, owner only). Until the job is
+  booked, the panel also says what the qualification record still has as unknown, or that
+  nobody has gone over the details. It reads that record and never changes it.
+- A lead with no inquiry shows no link. A read that fails says so.
