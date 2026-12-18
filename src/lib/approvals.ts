@@ -1218,12 +1218,13 @@ type QuoteLeadRefs = {
 /**
  * Resolve the payload's quote/lead references SERVER-SIDE, scoped to
  * claimed.shop_id. Payload ids are hints, never authorization: a forged or
- * foreign-shop id simply fails to resolve and the executor falls back to its
- * historical create-lead behavior — no cross-tenant row is ever read into the
- * result. When the quote resolves, ITS lead link is the trusted anchor and
- * wins over the payload's lead_id.
+ * foreign-shop id simply fails to resolve — no cross-tenant row is ever read
+ * into the result. When the quote resolves, ITS lead link is the trusted anchor
+ * and wins over the payload's lead_id.
  *
- * A clean not-found (deleted/foreign row) is a documented fallback-to-create.
+ * A clean not-found of a quote-only reference is a documented fallback-to-create.
+ * A named lead (lead_id or lead_action_id) that does not resolve is never
+ * replaced (`noFallback`): the caller records reconciliation instead.
  * A read ERROR is different: the reference may still be valid, so we surface
  * `readError` and let the caller fail closed instead of duplicating the lead.
  */
@@ -1241,7 +1242,11 @@ async function resolveQuoteLeadRefs(
   if (!rawQuoteId && !rawLeadId && !rawLeadActionId) {
     return { quoteId: null, leadId: null, hadRefs: false, fallbackReason: null, noFallback: false, readError: false }
   }
-  const noFallback = rawLeadActionId !== null
+  // A card that names its lead (the exact create_lead action, or the lead itself:
+  // the owner's "Book this job" and Call Copilot both name one exact lead) never
+  // gets a replacement lead when that one no longer resolves. Only a quote-only
+  // or reference-free payload keeps the historical create fallback.
+  const noFallback = rawLeadActionId !== null || rawLeadId !== null
   // A lead is named one way only; two at once is never resolved (and never replaced).
   if (rawLeadActionId && (rawLeadId || rawQuoteId)) {
     return { quoteId: null, leadId: null, hadRefs: true, fallbackReason: "lead_action_unresolved", noFallback, readError: false }
