@@ -29,3 +29,13 @@ describe("a booking that names its lead never creates a second lead", () => {
     expect(bookkeeping).toMatch(/return \{ leadId: refs\.leadId, createFallback: !refs\.leadId \}/)
   })
 })
+
+describe("a job that exists starts as booked, so its outcome can be recorded", () => {
+  const sql = readFileSync(join(__dirname, "..", "supabase", "migrations", "20261218120000_appointment_job_status_default.sql"), "utf8")
+  it("appointments.status defaults to booked, and the NULL backlog follows the C1 rule only", () => {
+    expect(sql).toMatch(/ALTER TABLE public\.appointments ALTER COLUMN status SET DEFAULT 'booked';/)
+    expect(sql).toMatch(/SET status = CASE WHEN confirmed_at IS NOT NULL THEN 'confirmed'::public\.job_status ELSE 'booked' END\s*WHERE status IS NULL;/)
+    const statements = sql.replace(/--.*$/gm, "")
+    expect(statements).not.toMatch(/completed|in_progress|checked_in|paid|closed/)
+  })
+})
