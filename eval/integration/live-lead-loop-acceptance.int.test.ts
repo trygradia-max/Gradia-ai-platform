@@ -53,7 +53,9 @@ import { prepareLeadBooking } from "@/app/actions/lead-booking"
 const phone = () => "+1555" + String(Math.floor(Math.random() * 1e7)).padStart(7, "0")
 let slot = 0
 /** A future wall-clock time in the shop's zone (UTC: the seeded shop has none), one per booking. */
-const startsAt = () => toZonedInputValue(new Date(Date.parse("2034-03-06T17:00:00.000Z") + ++slot * 48 * 60 * 60_000), "UTC")
+/** Within the one-year booking window the action enforces, on whole hours, two days apart. */
+const BASE = Math.ceil((Date.now() + 30 * 24 * 60 * 60_000) / 3_600_000) * 3_600_000
+const startsAt = () => toZonedInputValue(new Date(BASE + ++slot * 48 * 60 * 60_000), "UTC")
 
 describe.skipIf(!INTEGRATION_WITH_SESSION)("live lead loop: intake → qualification → approval → booking → outcome", () => {
   const password = randomUUID()
@@ -105,7 +107,7 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("live lead loop: intake → qualifica
     const fields = {
       ...unknownQualificationFields(),
       service: { status: "reported", source: "customer", evidence_revision: null, service_id: shop.serviceId, text: "Full detail" },
-      timing: { status: "reported", source: "customer", evidence_revision: null, earliest: "2034-03-01", latest: "2034-03-31", text: "Any weekday" },
+      timing: { status: "reported", source: "customer", evidence_revision: null, earliest: new Date(BASE).toISOString().slice(0, 10), latest: new Date(BASE + 60 * 24 * 60 * 60_000).toISOString().slice(0, 10), text: "Any weekday" },
     }
     const saved = await owner.rpc("update_lead_qualification", {
       p_shop: shop.shopId, p_workflow: first.workflowId, p_command: randomUUID(), p_revision: 0, p_customer: c.id, p_vehicle: null,
