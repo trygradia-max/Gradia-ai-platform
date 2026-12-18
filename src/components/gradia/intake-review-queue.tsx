@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/gradia/empty-state"
 import { ErrorState } from "@/components/gradia/error-state"
 import { IntakeIdentityForm } from "@/components/gradia/intake-identity-form"
 import { IntakeCreateLeadForm } from "@/components/gradia/intake-create-lead-form"
+import { IntakeCloseForm } from "@/components/gradia/intake-settle"
 import { MetaLeadRetry } from "@/components/gradia/meta-lead-retry"
 import { ReviewCard } from "@/components/gradia/review-card"
 import { StatusPill } from "@/components/ui/status-pill"
@@ -67,7 +68,7 @@ export function IntakeReviewQueue({
               title={result.queue.total === 0 ? "No unresolved intake." : "No items on this page."}
               description={
                 result.queue.total === 0
-                  ? "New website, SMS, and Meta submissions appear here until an owner links an existing customer."
+                  ? "New website, SMS, and Meta submissions appear here until the owner links, adds or closes them."
                   : "This page is empty. Use Previous to return to earlier unresolved items."
               }
             />
@@ -114,9 +115,9 @@ export function IntakeReviewQueue({
                             </p>
                           ) : null}
                           <p className="mt-3 text-sm text-muted-foreground">
-                            Identity linking is available to the owner in the full intake queue;
-                            dismissal is not available. Any existing customer or conversation record
-                            must be checked separately; matching contact text is not proof of identity.
+                            The owner can link, add or close it in the full intake queue. Any existing
+                            customer or conversation record must be checked separately; matching
+                            contact text is not proof of identity.
                           </p>
                         </details>
                       </>
@@ -145,6 +146,8 @@ export function IntakeReviewQueue({
                               revision={item.revision} commandId={randomUUID()}/>
                           ):<MetaLeadRetry shopId={shopId} workflowId={item.id}/>
                         ):null}
+                        <IntakeCloseForm shopId={shopId} workflowId={item.id} revision={item.revision}
+                          commandId={randomUUID()}/>
                       </div>
                     ) : null}
                   </ReviewCard>

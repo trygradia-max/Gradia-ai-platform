@@ -4,6 +4,9 @@ import { revalidatePath } from "next/cache"
 import { z } from "zod"
 
 import { findOrCreateCustomer } from "@/lib/customers"
+import { readLeadBookingState } from "@/lib/data/lead-booking"
+import { readLeadInquiry, type LeadInquiry } from "@/lib/data/lead-inquiry"
+import { readShopZone } from "@/lib/data/proposal-context"
 import { recordInteraction } from "@/lib/memory"
 import {
   LOST_REASONS,
@@ -13,8 +16,10 @@ import {
 } from "@/lib/pipeline"
 import { quotePath } from "@/lib/quotes"
 import { requireShop, requireUser } from "@/lib/shop"
+import { formatDateTime, shopDate } from "@/lib/shop-day"
+import { STRINGS } from "@/lib/strings"
 import { createClient } from "@/lib/supabase/server"
-import { describeVehicle, vehiclesByCustomerIds } from "@/lib/vehicles"
+import { describeVehicle, leadVehicle, vehiclesByCustomerIds } from "@/lib/vehicles"
 import type { CrmStage, InteractionRow, QuoteRow, QuoteStatus } from "@/lib/types/database"
 
 /** Pipeline actions (CRM C2). Owner drag/tap = stage change with history. */
@@ -111,6 +116,13 @@ export async function quickCreateLead(
   return { ok: true, leadId }
 }
 
+export type LeadPanelBooking =
+  | { kind: "none" }
+  | { kind: "waiting"; approvalId: string }
+  /** `when` and `dateKey` are in the shop's own zone. */
+  | { kind: "booked"; when: string; dateKey: string }
+  | { kind: "unreadable" }
+
 export type LeadDetail = {
   id: string
   name: string
@@ -119,8 +131,16 @@ export type LeadDetail = {
   customerId: string | null
   vehicle: string | null
   quote: { id: string; totalCents: number; status: QuoteStatus; publicPath: string | null } | null
-  nextActionAt: string | null
-  timeline: { id: string; channel: string; role: string; content: string; occurred_at: string }[]
+  booking: LeadPanelBooking
+  /** What the person asked for, as first recorded. */
+  request: string | null
+  source: string | null
+  /** The inquiry it came from, and what is still unknown. */
+  inquiry: LeadInquiry
+  /** When the next step is due, on the shop's clock. */
+  nextActionWhen: string | null
+  /** Newest first, on the shop's clock. Null when the history could not be read. */
+  timeline: { id: string; channel: string; when: string; content: string }[] | null
 }
 
 /** Slide-over card detail — fetched on open, not with the board. */
@@ -141,6 +161,9 @@ export async function getLeadDetail(leadId: string): Promise<LeadDetail | null> 
         customer_name: string
         phone: string
         car_info: string | null
+        vehicle_id?: string | null
+        pin_notes?: string | null
+        source?: string | null
       })
     | null
   if (!lead) return null
@@ -155,7 +178,7 @@ export async function getLeadDetail(leadId: string): Promise<LeadDetail | null> 
       .maybeSingle()
     email = (cust as { email: string | null } | null)?.email ?? null
     const vehicles = await vehiclesByCustomerIds(supabase, shop.id, [lead.customer_id])
-    vehicle = describeVehicle(vehicles.get(lead.customer_id)?.[0]) ?? lead.car_info
+    vehicle = describeVehicle(leadVehicle(vehicles.get(lead.customer_id), lead)) ?? lead.car_info
   }
 
   let quote: LeadDetail["quote"] = null
@@ -178,21 +201,40 @@ export async function getLeadDetail(leadId: string): Promise<LeadDetail | null> 
     }
   }
 
+  const [bookingState, zone, inquiry] = await Promise.all([
+    readLeadBookingState(supabase, shop.id, { leadId: lead.id }),
+    readShopZone(),
+    readLeadInquiry(supabase, shop.id, lead.id),
+  ])
+  const booking: LeadPanelBooking =
+    bookingState.kind === "booked"
+      ? {
+          kind: "booked",
+          when: formatDateTime(bookingState.scheduledAt, zone),
+          dateKey: shopDate(new Date(bookingState.scheduledAt), zone),
+        }
+      : bookingState
+
   let timeline: LeadDetail["timeline"] = []
   if (lead.customer_id) {
-    const { data: interactions } = await supabase
+    const { data: interactions, error: historyError } = await supabase
       .from("interactions")
-      .select("id, channel, role, content, occurred_at")
+      .select("id, channel, content, occurred_at")
       .eq("shop_id", shop.id)
       .eq("customer_id", lead.customer_id)
       .order("occurred_at", { ascending: false })
       .limit(12)
-    timeline =
-      (interactions as Pick<
-        InteractionRow,
-        "id" | "channel" | "role" | "content" | "occurred_at"
-      >[] | null) ?? []
+    const rows = interactions as Pick<InteractionRow, "id" | "channel" | "content" | "occurred_at">[] | null
+    timeline = historyError || !rows
+      ? null
+      : rows.map((t) => ({
+          id: t.id,
+          channel: STRINGS.pages.customers.leadHistory.channel[t.channel] ?? STRINGS.pages.customers.leadHistory.other,
+          when: formatDateTime(t.occurred_at, zone, { withZone: true }),
+          content: t.content,
+        }))
   }
+  const dueAt = (lead as { next_action_at?: string | null }).next_action_at
 
   return {
     id: lead.id,
@@ -202,7 +244,11 @@ export async function getLeadDetail(leadId: string): Promise<LeadDetail | null> 
     customerId: lead.customer_id,
     vehicle,
     quote,
-    nextActionAt: ((lead as { next_action_at?: string | null }).next_action_at ?? null),
+    booking,
+    request: lead.pin_notes?.trim() || null,
+    source: lead.source ?? null,
+    inquiry,
+    nextActionWhen: dueAt ? formatDateTime(dueAt, zone, { withZone: true }) : null,
     timeline,
   }
 }

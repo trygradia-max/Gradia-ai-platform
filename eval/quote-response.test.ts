@@ -6,6 +6,7 @@ import * as memory from "@/lib/memory"
 import * as pipeline from "@/lib/pipeline"
 import * as rateLimit from "@/lib/rate-limit"
 import { isQuoteExpired } from "@/lib/quotes"
+import { STRINGS } from "@/lib/strings"
 import { respondToQuote } from "@/app/actions/quote-response"
 
 /**
@@ -308,7 +309,8 @@ describe("respondToQuote — acceptance stages the quote-linked booking", () => 
   it("draft quote (never sent) can't be responded to", async () => {
     currentDb = mockDb({ quote: baseQuote({ status: "draft" }) })
     const res = await respondToQuote(TOKEN, "accept")
-    expect(res.ok).toBe(false)
+    // Not "can't be responded to anymore": it was never open for an answer.
+    expect(res).toEqual({ ok: false, error: STRINGS.quotePublic.notReady })
   })
 })
 
@@ -318,6 +320,7 @@ describe("respondToQuote — no-phone / staging-failure acceptance is never sile
     const calls: Call[] = []
     currentDb = mockDb({
       quote: baseQuote({
+        shops: { id: "shop-1", name: "Shine Co", owner_id: "owner-1", voice_config: null, timezone: "Pacific/Honolulu" },
         customers: { id: "cust-1", name: "Ada", phone: null, email: "ada@example.test" },
       }),
       calls,
@@ -330,8 +333,10 @@ describe("respondToQuote — no-phone / staging-failure acceptance is never sile
         (input.metadata as { event?: string } | undefined)?.event === "accepted_no_booking"
     )
     expect(note).toBeDefined()
-    expect((note?.[1].metadata as { reason?: string }).reason).toBe("no_phone")
+    expect(note?.[1].metadata).toMatchObject({ reason: "no_phone", asked_for: "2030-02-01T17:00:00.000Z" })
     expect(note?.[1].content).toContain("no phone")
+    // The owner reads the time the customer asked for on the shop's clock, not as a raw timestamp.
+    expect(note?.[1].content).toMatch(/asked for Fri, Feb 1, 7:00\sAM HST, but/)
   })
 
   it("staging insert failure: accepted, bookingStaged false, note records the drop", async () => {

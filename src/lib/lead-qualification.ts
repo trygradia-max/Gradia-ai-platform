@@ -69,7 +69,7 @@ const summary = {
   channel: z.string(),
   last_received_at: timestamp,
   identity: z.object({
-    state: z.enum(["identity_review", "identity_linked"]),
+    state: z.enum(["identity_review", "identity_linked", "closed"]),
     customer_id: uuid.nullable(), customer_name: z.string().nullable(),
     vehicle_id: uuid.nullable(), vehicle_status: z.enum(["unresolved", "confirmed", "needs_review"]),
     vehicle: z.object({ year: z.number().int().nullable(), make: z.string().nullable(), model: z.string().nullable(), color: z.string().nullable() }).nullable(),

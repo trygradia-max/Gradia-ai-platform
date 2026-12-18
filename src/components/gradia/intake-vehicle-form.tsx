@@ -68,7 +68,7 @@ export function IntakeVehicleForm({
       <h2 className="font-display text-xl text-foreground">Confirm the customer’s vehicle</h2>
       <p className="text-sm text-muted-foreground">
         Review the submitted evidence first. Up to 50 existing vehicles for this customer are shown.
-        Missing vehicles stay unresolved; add genuine vehicles through the CRM.
+        If the right one is missing, add it below instead of picking a similar one.
       </p>
       <FormField
         id={`intake-vehicle-${workflowId}`}

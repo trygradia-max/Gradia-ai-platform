@@ -47,20 +47,21 @@ export function QuoteBuilder({
   services,
   initialCustomerId,
   initialVehicles,
+  initialVehicleId = initialVehicles[0]?.id ?? null,
   leadId,
 }: {
   customers: CustomerOption[]
   services: ServiceRow[]
   initialCustomerId: string | null
   initialVehicles: VehicleLite[]
+  /** null leaves the choice open: the lead is about a car that is not listed. */
+  initialVehicleId?: string | null
   leadId: string | null
 }) {
   const router = useRouter()
   const [customerId, setCustomerId] = React.useState<string | null>(initialCustomerId)
   const [vehicles, setVehicles] = React.useState<VehicleLite[]>(initialVehicles)
-  const [vehicleId, setVehicleId] = React.useState<string | null>(
-    initialVehicles[0]?.id ?? null
-  )
+  const [vehicleId, setVehicleId] = React.useState<string | null>(initialVehicleId)
   const [vehicleText, setVehicleText] = React.useState("")
   const [selections, setSelections] = React.useState<Selection[]>([])
   const [discount, setDiscount] = React.useState("")

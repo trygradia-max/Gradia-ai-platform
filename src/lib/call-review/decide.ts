@@ -1,4 +1,5 @@
 import type { ApprovalResult, DecisionResult } from "@/lib/approvals"
+import { calendarNotice } from "@/lib/calendar-notice"
 import type { ReadOutcome } from "@/lib/call-copilot/review-read"
 import type { ProposalKind, ReviewDetail, ReviewProposal } from "@/lib/call-copilot/review-dto"
 import { freshnessCopy, planSelection, selectionRefusalCopy, type SelectionRefusal } from "@/lib/call-copilot/review-model"
@@ -39,7 +40,8 @@ export type ProposalAfter = {
 }
 
 export type StepOutcome =
-  | { proposalId: string; result: "approved"; message: string }
+  /** `attention`: it ran, but the owner still has something to check (Google Calendar did not confirm it). */
+  | { proposalId: string; result: "approved"; message: string; attention?: true }
   | { proposalId: string; result: "already_decided"; message: string }
   | { proposalId: string; result: "dismissed"; message: string }
   | { proposalId: string; result: "refused"; message: string; code: string }
@@ -115,6 +117,8 @@ async function approveStep(
   if (result.status === "already_decided") {
     return { proposalId: item.proposalId, result: "already_decided", message: "This was already decided. Nothing new ran." }
   }
+  const notice = "calendarUnconfirmed" in result ? calendarNotice(result.actionType, result.calendarUnconfirmed) : null
+  if (notice) return { proposalId: item.proposalId, result: "approved", message: notice, attention: true }
   return { proposalId: item.proposalId, result: "approved", message: DONE[proposal.kind] }
 }
 
@@ -157,7 +161,8 @@ export async function approveSelected(
   const ok = steps.length === plan.ordered.length && steps.every((s) => s.result === "approved" || s.result === "already_decided")
   const last = steps[steps.length - 1]
   const message = ok
-    ? steps.length === 1 ? steps[0]!.message : `Approved ${steps.filter((s) => s.result === "approved").length} in order.`
+    ? steps.length === 1 ? steps[0]!.message
+      : [`Approved ${steps.filter((s) => s.result === "approved").length} in order.`, ...steps.flatMap((s) => (s.result === "approved" && s.attention ? [s.message] : []))].join(" ")
     : `${last?.message ?? UNVERIFIED}${notAttempted.length ? ` ${notAttempted.length} more not attempted.` : ""}`
   const fresh = await deps.readDetail()
   return { ok, message, steps, notAttempted, after: after(fresh, plan.ordered.map((p) => p.id)) }

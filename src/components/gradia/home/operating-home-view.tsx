@@ -18,8 +18,10 @@ function reviewDetail(view: OperatingHome["attention"]): string {
   if (view.status === "unavailable") return T.unavailableBody
   if (view.conflicts > 0) return M.conflicts(view.conflicts)
   if (view.unconfirmed > 0) return M.unconfirmed(view.unconfirmed)
+  if (view.accepted) return M.accepted(view.accepted)
   if (view.approvals > 0) return M.waiting(view.approvals)
-  return view.identity > 0 ? M.identity(view.identity) : M.reviewClear
+  if (view.identity > 0) return M.identity(view.identity)
+  return view.unfiled > 0 ? M.unfiled(view.unfiled) : M.reviewClear
 }
 
 const dollars = (a: Amount | null) => (!a ? T.unavailable : a.cents === null ? M.noAmount : formatCents(a.cents))

@@ -6,7 +6,7 @@ import type { OperationsQueueItem } from "@/lib/operations-queue"
 import type { OperationsQueuePage } from "@/lib/operations-queue-reader"
 import { formatShortDate, formatTime, inWindow, type Window } from "@/lib/shop-day"
 import { STRINGS } from "@/lib/strings"
-import type { AppointmentRow, JobStatus, PendingActionRow, ShopRow } from "@/lib/types/database"
+import type { AppointmentRow, CrmStage, JobStatus, PendingActionRow, QuoteRow, ShopRow } from "@/lib/types/database"
 
 /**
  * Operating Home read model. Pure projections over rows already read for one
@@ -18,7 +18,7 @@ const T = STRINGS.pages.home
 
 // ---------- Needs your attention ----------
 
-export type AttentionKind = "unconfirmed" | "conflict" | "unchecked" | "edit" | "approval" | "identity"
+export type AttentionKind = "unconfirmed" | "conflict" | "accepted" | "unchecked" | "edit" | "approval" | "identity" | "unfiled"
 
 export type AttentionItem = {
   key: string
@@ -41,7 +41,7 @@ export type AttentionItem = {
 /** Only the columns the attention list needs; the payload stays server-side. */
 export type AttentionAction = Pick<PendingActionRow, "id" | "action_type" | "status" | "payload">
 
-const RANK: Record<AttentionKind, number> = { unconfirmed: 0, conflict: 1, unchecked: 2, edit: 3, approval: 4, identity: 5 }
+const RANK: Record<AttentionKind, number> = { unconfirmed: 0, conflict: 1, accepted: 2, unchecked: 3, edit: 4, approval: 5, identity: 6, unfiled: 6 }
 
 function text(value: unknown, max = 60): string | null {
   if (typeof value !== "string") return null
@@ -110,6 +110,9 @@ function toAttention(
   const also =
     intake && intake !== source ? { label: T.attention.alsoIntake, href: intake.href } : null
 
+  if (source.kind === "intake_workflow" && source.step === "pipeline") {
+    return { ...base, also, kind: "unfiled", title: T.attention.unfiledTitle, detail: T.attention.unfiledDetail, action: T.attention.open, why: null, next: next(T.attention.next.unfiled) }
+  }
   if (source.kind === "intake_workflow") {
     return { ...base, also, kind: "identity", title: T.attention.identityTitle, detail: T.attention.identityDetail, action: T.attention.open, why: null, next: next(T.attention.next.identity) }
   }
@@ -139,6 +142,51 @@ function toAttention(
   }
 }
 
+// ---------- Accepted, not booked ----------
+
+/** A quote answered longer ago than this is left to the Quotes list. */
+export const ACCEPTED_WINDOW_DAYS = 30
+
+export type AcceptedQuoteRow = Pick<QuoteRow, "id" | "lead_id" | "total_cents" | "is_range" | "line_items"> & {
+  responded_at: string
+  customers: { name: string | null } | null
+}
+
+/**
+ * Quotes a customer accepted that nobody has put on the calendar. One with a booking card
+ * waiting is already in the queue. One with a job, or whose lead the owner moved to Booked
+ * or Lost, is settled.
+ */
+export function acceptedWithoutBooking(
+  quotes: AcceptedQuoteRow[],
+  links: {
+    cards: { payload: Record<string, unknown> | null }[]
+    jobs: { lead_id: string | null; quote_id: string | null }[]
+    leads: { id: string; stage: CrmStage | null }[]
+  }
+): AttentionItem[] {
+  const named = new Set<unknown>(
+    [...links.cards.flatMap((c) => [c.payload?.quote_id, c.payload?.lead_id]), ...links.jobs.flatMap((j) => [j.quote_id, j.lead_id])].filter(Boolean)
+  )
+  for (const lead of links.leads) if (lead.stage === "booked" || lead.stage === "lost") named.add(lead.id)
+  return quotes
+    .filter((q) => !named.has(q.id) && !(q.lead_id && named.has(q.lead_id)))
+    .map((q) => ({
+      key: `quote:${q.id}`,
+      kind: "accepted" as const,
+      title: T.attention.acceptedTitle,
+      detail: [text(q.customers?.name, 40), q.is_range ? null : formatCents(q.total_cents), text((q.line_items ?? []).map((l) => l.name).filter(Boolean).join(", "), 48)]
+        .filter(Boolean)
+        .join(" · "),
+      action: T.attention.book,
+      href: `/customers/bookings/new?quote=${q.id}`,
+      also: null,
+      observedAt: q.responded_at,
+      why: null,
+      next: next(T.attention.next.accepted),
+    }))
+}
+
 export type AttentionView =
   | { status: "unavailable" }
   | {
@@ -148,8 +196,12 @@ export type AttentionView =
       hasMore: boolean
       conflicts: number
       unconfirmed: number
+      /** Accepted by the customer, with no booking. Null when that could not be read. */
+      accepted: number | null
       approvals: number
       identity: number
+      /** Linked to a customer, but with no lead on the board. */
+      unfiled: number
     }
 
 export function buildAttention(
@@ -157,11 +209,14 @@ export function buildAttention(
   actions: Map<string, AttentionAction> | null,
   zone: string,
   /** Decision-log sentences by action id; null when they could not be read. */
-  reasons: Map<string, string> | null = null
+  reasons: Map<string, string> | null = null,
+  /** Accepted quotes with no booking; null when they could not be read. */
+  accepted: AttentionItem[] | null = []
 ): AttentionView {
   if (queue.status === "unavailable") return { status: "unavailable" }
   const items = queue.items
     .map((item) => toAttention(item, actions, zone, reasons))
+    .concat(accepted ?? [])
     .sort((a, b) => RANK[a.kind] - RANK[b.kind] || b.observedAt.localeCompare(a.observedAt) || a.key.localeCompare(b.key))
   const count = (...kinds: AttentionKind[]) => items.filter((i) => kinds.includes(i.kind)).length
   return {
@@ -170,8 +225,10 @@ export function buildAttention(
     hasMore: queue.hasMore,
     conflicts: count("conflict"),
     unconfirmed: count("unconfirmed"),
+    accepted: accepted && count("accepted"),
     approvals: count("conflict", "unchecked", "edit", "approval"),
     identity: count("identity"),
+    unfiled: count("unfiled"),
   }
 }
 

@@ -13,11 +13,14 @@ export type OperationsAction = Pick<
   deliveryConflict: boolean
   linkedWorkflowId: string | null
 }
+export type IntakeStep = "identity" | "pipeline"
 export type OperationsIntake = {
   id: string
   shop_id: string
   revision: number
   last_received_at: string
+  /** What the inquiry is waiting for: who it is from, or a place in the pipeline. */
+  step: IntakeStep
 }
 export type OperationsSource =
   | {
@@ -26,7 +29,7 @@ export type OperationsSource =
       actionType: PendingActionRow["action_type"]
       href: string
     }
-  | { kind: "intake_workflow"; id: string; revision: number; href: string }
+  | { kind: "intake_workflow"; id: string; revision: number; step: IntakeStep; href: string }
 export type OperationsQueueItem = {
   /** Stable grouping key. A qualification action and its workflow are one work item. */
   workKey: string
@@ -168,7 +171,8 @@ export function projectOperationsQueue(
           kind: "intake_workflow",
           id: intake.id,
           revision: intake.revision,
-          href: `/intake?shop=${encodeURIComponent(shopId)}`,
+          step: intake.step,
+          href: `/intake/${intake.id}?shop=${encodeURIComponent(shopId)}`,
         },
       ],
     })

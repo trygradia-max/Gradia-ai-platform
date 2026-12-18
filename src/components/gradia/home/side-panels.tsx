@@ -23,8 +23,10 @@ function waiting(home: OperatingHome): string {
   const a = home.attention
   if (a.status === "unavailable") return T.unavailable
   const parts = [
+    a.accepted ? T.agent.waitingAccepted(a.accepted) : null,
     a.approvals > 0 ? T.agent.waitingApprovals(a.approvals) : null,
     a.identity > 0 ? T.agent.waitingIdentity(a.identity) : null,
+    a.unfiled > 0 ? T.agent.waitingUnfiled(a.unfiled) : null,
     a.unconfirmed > 0 ? T.agent.waitingUnconfirmed(a.unconfirmed) : null,
   ].filter(Boolean)
   return parts.length ? `${parts.join(" · ")}${a.hasMore ? "+" : ""}` : T.agent.waitingNone

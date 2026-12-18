@@ -53,10 +53,12 @@ import { findCustomerByChannel, findOrCreateCustomer } from "@/lib/customers"
 import { pushBookingToCrm, pushLeadToCrm } from "@/lib/crm-provider"
 import { recordInteraction } from "@/lib/memory"
 import { evaluateSmsSendPolicy, evaluateCustomerSendPolicy, type SendCategory } from "@/lib/send-policy"
+import { capturedLeadSource } from "@/lib/lead-source"
 import { moveLeadToStage, stageFromLegacyStatus } from "@/lib/pipeline"
 import { buildQuoteLineItem, computeQuoteTotals, matchMenuServices } from "@/lib/quotes"
 import { parseVehicle } from "@/lib/vehicle"
 import { upsertCustomerVehicle, vehiclesByCustomerIds } from "@/lib/vehicles"
+import { bookingZone, formatDateTime, resolveTimeZone } from "@/lib/shop-day"
 import { draftBookingConfirmationSms } from "@/lib/sms-drafter"
 import { bookingDurationHold, resolveBookingDuration } from "@/lib/booking-duration"
 import { smsGateForShop } from "@/lib/telephony-provider"
@@ -170,18 +172,22 @@ export type ApprovalSuccess =
       resultId: string
       proposal: BookingProposal
       calendarEventId: string | null
+      /** The job stands in Gradia, but Google Calendar did not confirm it. */
+      calendarUnconfirmed?: true
     }
   | {
       status: "executed"
       actionType: "reschedule_appointment"
       resultId: string
       proposal: Record<string, unknown>
+      calendarUnconfirmed?: true
     }
   | {
       status: "executed"
       actionType: "cancel_appointment"
       resultId: string
       proposal: Record<string, unknown>
+      calendarUnconfirmed?: true
     }
   | {
       status: "executed"
@@ -404,11 +410,12 @@ async function executeCreateLead(
     return { ok: false, error: insertErr?.message ?? "Lead insert failed" }
   }
 
-  if (vehicleId) {
+  const source = capturedLeadSource(claimed.payload)
+  if (vehicleId || source) {
     // Best-effort — only reachable when the C1 migration is applied.
     await supabase
       .from("leads")
-      .update({ vehicle_id: vehicleId })
+      .update({ ...(vehicleId ? { vehicle_id: vehicleId } : {}), ...(source ? { source } : {}) })
       .eq("id", created.id)
   }
   // Auto-move (C2, code): an agent-captured lead lands on the board.
@@ -896,6 +903,10 @@ async function loadShopWithToken(
   return (data as ShopRow | null) ?? null
 }
 
+/** A job's time as the owner reads it in the customer's file. */
+const jobTime = (at: string | Date, shop: ShopRow | null) =>
+  formatDateTime(at, resolveTimeZone(shop?.timezone).zone, { withZone: true })
+
 type AppointmentChangeProposal = {
   appointment_id?: string | null
   current_scheduled_at?: string | null
@@ -1037,10 +1048,11 @@ async function executeRescheduleAppointment(
 
   // External calendar sync SECOND: the mirror follows the truth. A provider
   // failure here never un-moves the Gradia booking; it is recorded as a
-  // synchronization/reconciliation condition.
+  // synchronization/reconciliation condition, and the owner is told.
+  const shop = await loadShopWithToken(supabase, claimed.shop_id)
+  let calendarUnconfirmed = false
   if (appointment.aurinko_event_id && appointment.aurinko_calendar_id) {
     try {
-      const shop = await loadShopWithToken(supabase, claimed.shop_id)
       const accessToken = shop
         ? await getAurinkoAccessTokenForShop(supabase, shop)
         : null
@@ -1062,6 +1074,7 @@ async function executeRescheduleAppointment(
         `[approvals] calendar sync failed for moved appointment ${appointment.id} (action ${claimed.id}) — move stands; sync needs reconciliation:`,
         err instanceof Error ? err.message : err
       )
+      calendarUnconfirmed = true
       await recordPayloadReconciliation(supabase, claimed, {
         calendar_sync: {
           status: "failed",
@@ -1077,7 +1090,7 @@ async function executeRescheduleAppointment(
     customerId: appointment.customer_id,
     channel: "voice",
     role: "system",
-    content: `Rescheduled ${proposal.service ?? "appointment"} to ${newStart.toISOString()} (was ${proposal.current_scheduled_at ?? "?"}).`,
+    content: `Rescheduled ${proposal.service ?? "appointment"} to ${jobTime(newStart, shop)} (was ${jobTime(appointment.scheduled_at, shop)}).`,
     metadata: { pending_action_id: claimed.id },
   })
 
@@ -1087,6 +1100,7 @@ async function executeRescheduleAppointment(
     actionType: "reschedule_appointment",
     resultId: appointment.id,
     proposal,
+    ...(calendarUnconfirmed ? { calendarUnconfirmed } : {}),
   }
 }
 
@@ -1111,8 +1125,9 @@ async function executeCancelAppointment(
     }
   }
 
+  const shop = await loadShopWithToken(supabase, claimed.shop_id)
+  let calendarUnconfirmed = false
   if (appointment.aurinko_event_id && appointment.aurinko_calendar_id) {
-    const shop = await loadShopWithToken(supabase, claimed.shop_id)
     let accessToken: string | null = null
     if (shop) {
       try {
@@ -1135,6 +1150,9 @@ async function executeCancelAppointment(
           error: `Calendar delete failed: ${err instanceof Error ? err.message : String(err)}`,
         }
       }
+    } else {
+      // No working calendar connection: the job still goes, its event stays behind.
+      calendarUnconfirmed = true
     }
   }
 
@@ -1151,13 +1169,18 @@ async function executeCancelAppointment(
     .update({ result_id: appointment.id })
     .eq("id", claimed.id)
     .eq("shop_id", claimed.shop_id)
+  if (calendarUnconfirmed) {
+    await recordPayloadReconciliation(supabase, claimed, {
+      calendar_sync: { status: "failed", error: "calendar not connected / token unavailable", at: new Date().toISOString() },
+    })
+  }
 
   await recordInteraction(supabase, {
     shopId: claimed.shop_id,
     customerId: appointment.customer_id,
     channel: "voice",
     role: "system",
-    content: `Cancelled ${proposal.service ?? "appointment"} scheduled for ${proposal.current_scheduled_at ?? "?"}${proposal.reason ? ` — reason: ${proposal.reason}` : ""}.`,
+    content: `Cancelled ${proposal.service ?? "appointment"} scheduled for ${jobTime(appointment.scheduled_at, shop)}${proposal.reason ? ` — reason: ${proposal.reason}` : ""}.`,
     metadata: { pending_action_id: claimed.id },
   })
 
@@ -1167,6 +1190,7 @@ async function executeCancelAppointment(
     actionType: "cancel_appointment",
     resultId: appointment.id,
     proposal,
+    ...(calendarUnconfirmed ? { calendarUnconfirmed } : {}),
   }
 }
 
@@ -1499,7 +1523,7 @@ async function executeBookAppointment(
     return {
       ok: false,
       error:
-        "Connect Google Calendar via Aurinko (in /settings) before approving bookings.",
+        "Connect Google Calendar in Settings, then approve this booking. Nothing was booked.",
     }
   }
 
@@ -1673,11 +1697,12 @@ async function executeBookAppointment(
         .update({ lead_id: leadId })
         .eq("id", appointmentId)
         .eq("shop_id", claimed.shop_id)
-      if (vehicleId) {
+      const source = capturedLeadSource(claimed.payload)
+      if (vehicleId || source) {
         // Best-effort — only reachable when the C1 migration is applied.
         await supabase
           .from("leads")
-          .update({ vehicle_id: vehicleId })
+          .update({ ...(vehicleId ? { vehicle_id: vehicleId } : {}), ...(source ? { source } : {}) })
           .eq("id", leadId)
           .eq("shop_id", claimed.shop_id)
       }
@@ -1733,6 +1758,7 @@ async function executeBookAppointment(
   const subject = subjectParts.join(" — ")
 
   let calendarEventId: string | null = null
+  let calendarUnconfirmed = false
   try {
     const created = await createCalendarEvent(accessToken, calendarId, {
       subject,
@@ -1743,26 +1769,26 @@ async function executeBookAppointment(
       attendeeEmail: proposal.email,
     })
     calendarEventId = created.id || null
-    if (calendarEventId) {
-      const { error: linkErr } = await supabase
-        .from("appointments")
-        .update({
-          aurinko_calendar_id: calendarId,
-          aurinko_event_id: calendarEventId,
-        })
-        .eq("id", appointmentId)
-        .eq("shop_id", claimed.shop_id)
-      if (linkErr) {
-        console.error(
-          `[approvals] calendar event ${calendarEventId} created but not linked to appointment ${appointmentId} — reconcile: ${linkErr.message}`
-        )
-      }
+    if (!calendarEventId) throw new Error("calendar returned no event id")
+    const { error: linkErr } = await supabase
+      .from("appointments")
+      .update({
+        aurinko_calendar_id: calendarId,
+        aurinko_event_id: calendarEventId,
+      })
+      .eq("id", appointmentId)
+      .eq("shop_id", claimed.shop_id)
+    if (linkErr) {
+      console.error(
+        `[approvals] calendar event ${calendarEventId} created but not linked to appointment ${appointmentId} — reconcile: ${linkErr.message}`
+      )
     }
   } catch (err) {
     console.error(
       `[approvals] calendar sync failed for appointment ${appointmentId} (action ${claimed.id}) — booking stands; sync needs reconciliation:`,
       err instanceof Error ? err.message : err
     )
+    calendarUnconfirmed = true
     await recordPayloadReconciliation(supabase, claimed, {
       calendar_sync: {
         status: "failed",
@@ -1835,6 +1861,7 @@ async function executeBookAppointment(
     resultId: leadId ?? appointmentId,
     proposal,
     calendarEventId,
+    ...(calendarUnconfirmed ? { calendarUnconfirmed } : {}),
   }
 }
 
@@ -1953,7 +1980,7 @@ async function queueBookingConfirmationSms(
     service: proposal.service,
     isoStartTime: proposal.iso_start_time,
     durationMinutes: proposal.duration_minutes,
-    timezone: proposal.timezone,
+    timezone: bookingZone(proposal.timezone, shop.timezone),
     vehicle: proposal.car_info,
   })
   if (!draft) return null
@@ -2217,7 +2244,7 @@ async function executeCreateQuote(
 }
 
 /** Pipeline stages a sent quote may advance from; later stages never move back. */
-const QUOTE_SENT_FROM_STAGES: readonly (CrmStage | null)[] = [null, "new", "needs_quote"]
+export const QUOTE_SENT_FROM_STAGES: readonly (CrmStage | null)[] = [null, "new", "needs_quote"]
 /** Compare-and-swap attempts before the quote update is left for reconciliation. */
 const QUOTE_SENT_ATTEMPTS = 5
 
@@ -2242,7 +2269,9 @@ const QUOTE_SENT_ATTEMPTS = 5
 async function markQuoteSent(
   supabase: SupabaseClient,
   claimed: ClaimedAction,
-  via: "sms" | "email"
+  via: "sms" | "email",
+  /** When the message went out, if that was earlier than now. */
+  sentAt: string | null = null
 ): Promise<void> {
   const quoteId = (claimed.payload as { quote_id?: unknown }).quote_id
   if (typeof quoteId !== "string" || !quoteId) return
@@ -2266,7 +2295,7 @@ async function markQuoteSent(
         .update({
           status: quote.status === "draft" ? "sent" : quote.status,
           sent_via: quote.sent_via && quote.sent_via !== via ? "both" : via,
-          sent_at: quote.sent_at ?? now,
+          sent_at: quote.sent_at ?? sentAt ?? now,
           updated_at: now,
         })
         .eq("id", quote.id)
@@ -2291,6 +2320,29 @@ async function markQuoteSent(
       quote_sent_reconciliation: { status: "failed", via, error: message, at: new Date().toISOString() },
     })
   }
+}
+
+/**
+ * Owner repair for a quote whose message went out but which is still a draft, so its link
+ * refuses the customer's answer. Repeats only the guarded bookkeeping above, for a send with
+ * a recorded result. It sends nothing. True only when the quote reads back as no longer a draft.
+ */
+export async function finishQuoteSent(supabase: SupabaseClient, shopId: string, actionId: string): Promise<boolean> {
+  const { data } = await supabase
+    .from("pending_actions")
+    .select("id, shop_id, action_type, status, result_id, decided_at, payload")
+    .eq("id", actionId)
+    .eq("shop_id", shopId)
+    .maybeSingle()
+  const action = data as (ClaimedAction & { status: string; decided_at: string | null }) | null
+  if (!action || action.status !== "approved" || !action.result_id) return false
+  if (action.action_type !== "send_sms" && action.action_type !== "send_email") return false
+  const quoteId = action.payload.quote_id
+  if (typeof quoteId !== "string" || !quoteId) return false
+  await markQuoteSent(supabase, action, action.action_type === "send_sms" ? "sms" : "email", action.decided_at)
+  const { data: quote } = await supabase.from("quotes").select("status").eq("id", quoteId).eq("shop_id", shopId).maybeSingle()
+  const status = (quote as { status: string } | null)?.status
+  return Boolean(status) && status !== "draft"
 }
 
 /** Why a queued qualification question is held at send (see LEAD_QUALIFICATION.md). */

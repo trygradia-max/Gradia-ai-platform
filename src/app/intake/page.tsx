@@ -3,6 +3,7 @@ import Link from "next/link"
 
 import { ErrorState } from "@/components/gradia/error-state"
 import { FormField } from "@/components/gradia/form-field"
+import { IntakeClosedList } from "@/components/gradia/intake-closed-list"
 import { IntakeReviewQueue } from "@/components/gradia/intake-review-queue"
 import { ListToolbar } from "@/components/gradia/list-toolbar"
 import { Pagination } from "@/components/gradia/pagination"
@@ -12,6 +13,7 @@ import { TeamChrome } from "@/components/gradia/team-chrome"
 import { buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
+import { loadClosedIntake } from "@/lib/data/intake-pipeline"
 import { loadIntakeReview } from "@/lib/data/intake-review"
 import { loadLeadQualifications } from "@/lib/data/lead-qualification"
 import { intakeCustomerSchema } from "@/lib/intake-identity"
@@ -79,12 +81,11 @@ export default async function IntakePage({
     rawQualificationPage < 100000
       ? rawQualificationPage
       : 1
-  const result = await loadIntakeReview(db, workspace.id, (page - 1) * 20)
-  const qualifications = await loadLeadQualifications(
-    db,
-    workspace.id,
-    (qualificationPage - 1) * 20
-  )
+  const [result, qualifications, closed] = await Promise.all([
+    loadIntakeReview(db, workspace.id, (page - 1) * 20),
+    loadLeadQualifications(db, workspace.id, (qualificationPage - 1) * 20),
+    loadClosedIntake(db, workspace.id),
+  ])
   const pageQuery = query ? `&query=${encodeURIComponent(query)}` : ""
   const base = `/intake?shop=${workspace.id}`
   const start = (page - 1) * 20 + 1
@@ -175,6 +176,7 @@ export default async function IntakePage({
             : null
         }
       />
+      <IntakeClosedList result={closed} shopId={workspace.id} />
       <QualificationList result={qualifications} shopId={workspace.id} />
       <Pagination
         label="Qualification pages"

@@ -17,6 +17,15 @@ export function resolveTimeZone(value: string | null | undefined): { zone: strin
   }
 }
 
+/**
+ * The clock a booking is told on: its own zone, else the shop's. Bookings from an accepted
+ * quote or the assistant carry none, and that means the shop's clock, never the server's.
+ */
+export function bookingZone(own: string | null | undefined, shop: string | null | undefined): string {
+  const first = resolveTimeZone(own)
+  return first.fallback ? resolveTimeZone(shop).zone : first.zone
+}
+
 function parts(at: Date, zone: string) {
   const out: Record<string, number> = {}
   for (const p of new Intl.DateTimeFormat("en-US", {

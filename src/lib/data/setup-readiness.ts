@@ -5,6 +5,7 @@ import { unstable_rethrow } from "next/navigation"
 import { getChannelReadiness } from "@/app/actions/channel-readiness"
 import { getBaselineStartingPoint } from "@/app/actions/onboarding-baseline"
 import { integrationAvailability } from "@/lib/data/connections"
+import { loadIntakeSourceEvidence } from "@/lib/data/intake-sources"
 import { buildSetupReadiness, type SetupReadiness, type SetupShop } from "@/lib/setup-readiness"
 import { requireShop, requireUser } from "@/lib/shop"
 import { createClient } from "@/lib/supabase/server"
@@ -32,7 +33,7 @@ export async function loadSetupReadiness(): Promise<SetupReadiness | null> {
   const user = await requireUser()
   const shop = await requireShop()
   const db = await createClient()
-  const [shopRes, servicesRes, readiness, startingPoint] = await Promise.all([
+  const [shopRes, servicesRes, readiness, startingPoint, intake] = await Promise.all([
     db.from("shops").select(SHOP_COLUMNS).eq("id", shop.id).maybeSingle(),
     db.from("services").select("id", { count: "exact", head: true }).eq("shop_id", shop.id).eq("active", true),
     getChannelReadiness().catch((err: unknown) => {
@@ -44,6 +45,7 @@ export async function loadSetupReadiness(): Promise<SetupReadiness | null> {
       unstable_rethrow(err)
       return { status: "unavailable" } as const
     }),
+    loadIntakeSourceEvidence(shop.id),
   ])
   if (shopRes.error || !shopRes.data) {
     console.error("[data/setup-readiness] shop read failed:", shopRes.error)
@@ -56,6 +58,7 @@ export async function loadSetupReadiness(): Promise<SetupReadiness | null> {
     startingPoint,
     channels: readiness?.ok ? readiness.channels : null,
     available: integrationAvailability(),
+    intake,
     ownerPhoneConfirmed: phoneConfirmed(user, shopRes.data as unknown as SetupShop),
   })
 }

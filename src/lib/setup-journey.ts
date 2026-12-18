@@ -70,6 +70,8 @@ export type ProofFacts = {
   proven: boolean | null
   /** Proposals waiting for a decision; null when unread. */
   waiting: number | null
+  /** Real inquiries with no lead yet, and the newest one's page. Null when none or unread; nothing is claimed either way. */
+  inquiry?: { count: number; href: string } | null
 }
 
 export type JourneyFacts = { agents: AgentFacts; proof: ProofFacts }
@@ -176,10 +178,13 @@ function activateEvidence(agents: AgentFacts, tested: boolean): Evidence {
     : { kind: "todo", detail: T.activate.ready(focus.latestRevision.revision), body: T.ownerOnly, action: { label: T.openAgents, href: "/agents" } }
 }
 
-function proveEvidence({ realLeads, proven, waiting }: ProofFacts): Evidence {
+function proveEvidence({ realLeads, proven, waiting, inquiry }: ProofFacts): Evidence {
   if (proven) return { kind: "done", detail: T.prove.done }
   if (realLeads === null || proven === null) {
     return { kind: "unknown", detail: T.prove.unknown, action: { label: T.prove.openPipeline, href: "/customers" } }
+  }
+  if (realLeads === 0 && inquiry) {
+    return { kind: "todo", detail: T.prove.inquiry(inquiry.count), body: T.prove.inquiryBody, action: { label: T.prove.openInquiry, href: inquiry.href } }
   }
   if (realLeads === 0) {
     return { kind: "todo", detail: T.prove.noLead, body: T.prove.noLeadBody, action: { label: T.prove.addLead, href: "/customers" } }

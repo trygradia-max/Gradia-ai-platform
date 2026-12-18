@@ -46,6 +46,7 @@ function readiness(shop: SetupShop, over: Partial<SetupFacts> = {}) {
     startingPoint: shop === NEW_SHOP ? { status: "not_started", role: "owner", draft: null } : ({ status: "ready", revision: 1 } as SetupFacts["startingPoint"]),
     channels,
     available: { email: false, calendar: false, sms: false, voice: false, crm: false },
+    intake: null,
     ownerPhoneConfirmed: false,
     ...over,
   })

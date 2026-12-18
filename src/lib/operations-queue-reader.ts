@@ -38,6 +38,7 @@ const queueRow = z
     delivery_conflict: z.boolean().nullable(),
     linked_workflow_id: z.string().uuid().nullable(),
     intake_revision: z.number().int().positive().nullable(),
+    intake_step: z.enum(["identity", "pipeline"]).nullable(),
   })
   .strict()
   .superRefine((row, context) => {
@@ -51,7 +52,8 @@ const queueRow = z
         row.completed_at === null &&
         row.delivery_conflict === null &&
         row.linked_workflow_id === row.source_id &&
-        row.intake_revision !== null
+        row.intake_revision !== null &&
+        row.intake_step !== null
       if (!valid) context.addIssue({ code: "custom", message: "Inconsistent intake evidence" })
       return
     }
@@ -69,6 +71,7 @@ const queueRow = z
       row.delivery_state !== null &&
       row.delivery_conflict !== null &&
       row.intake_revision === null &&
+      row.intake_step === null &&
       evidenceValid
     if (!valid) context.addIssue({ code: "custom", message: "Inconsistent action evidence" })
   })
@@ -142,6 +145,7 @@ export async function readOperationsQueuePage(
       p_before_source_kind: cursor?.sourceKind ?? null,
       p_before_source_id: cursor?.sourceId ?? null,
       p_limit: limit,
+      p_unfiled: true,
     })
     if (error) return unavailable()
     const parsed = queueRead.safeParse(data)
@@ -158,6 +162,7 @@ export async function readOperationsQueuePage(
           shop_id: row.shop_id,
           revision: row.intake_revision!,
           last_received_at: row.observed_at,
+          step: row.intake_step!,
         })
         continue
       }

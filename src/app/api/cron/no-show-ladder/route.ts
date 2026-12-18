@@ -25,6 +25,7 @@ import {
   CONFIRM_LEAD_HOURS,
   buildConfirmSms,
 } from "@/lib/no-show-ladder"
+import { bookingZone, formatDateTime } from "@/lib/shop-day"
 import { createServiceClient } from "@/lib/supabase/service"
 import type { AppointmentRow, CustomerRow, ShopRow } from "@/lib/types/database"
 
@@ -37,28 +38,13 @@ const HOUR_MS = 60 * 60 * 1000
 type JoinedAppointment = AppointmentRow & {
   shop: Pick<
     ShopRow,
-    "id" | "name" | "owner_id" | "twilio_phone_number" | "plan" | "voice_addon" | "credit_period_start"
+    "id" | "name" | "owner_id" | "twilio_phone_number" | "plan" | "voice_addon" | "credit_period_start" | "timezone"
   > | null
   customer: Pick<CustomerRow, "id" | "name" | "phone"> | null
 }
 
 function unauthorized() {
   return new Response("Unauthorized", { status: 401 })
-}
-
-function formatWhen(iso: string, timezone: string | null): string {
-  try {
-    return new Intl.DateTimeFormat("en-US", {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-      timeZone: timezone ?? undefined,
-    }).format(new Date(iso))
-  } catch {
-    return new Date(iso).toLocaleString()
-  }
 }
 
 async function handle(request: Request) {
@@ -86,7 +72,7 @@ async function handle(request: Request) {
     .select(
       `
         *,
-        shop:shops!inner(id, name, owner_id, twilio_phone_number, plan, voice_addon, credit_period_start),
+        shop:shops!inner(id, name, owner_id, twilio_phone_number, plan, voice_addon, credit_period_start, timezone),
         customer:customers(id, name, phone)
       `
     )
@@ -141,6 +127,7 @@ async function stageConfirm(
   gate: AutomationConfig
 ): Promise<boolean> {
   if (!appt.shop || !appt.customer?.phone) return false
+  const when = formatDateTime(appt.scheduled_at, bookingZone(appt.timezone, appt.shop.timezone), { withZone: true })
 
   // Owner template override wins; the empty default keeps the built-in
   // confirm copy with its Reply-YES contract (pre-catalog behavior).
@@ -148,14 +135,14 @@ async function stageConfirm(
     ? renderTemplate(gate.template, {
         customer_name: (appt.customer.name ?? "there").split(/\s+/)[0],
         shop_name: appt.shop.name,
-        when: formatWhen(appt.scheduled_at, appt.timezone),
+        when,
         services: appt.service_name ?? "appointment",
       })
     : buildConfirmSms({
         shopName: appt.shop.name,
         customerName: appt.customer.name,
         service: appt.service_name,
-        whenText: `on ${formatWhen(appt.scheduled_at, appt.timezone)}`,
+        whenText: `on ${when}`,
       })
   const reason = appt.service_name?.trim()
     ? `Confirm · ${appt.service_name.trim()}`
