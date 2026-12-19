@@ -83,6 +83,21 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("live lead loop: intake → qualifica
   const appointmentsFor = async (actionId: string) =>
     (await db.from("appointments").select("id, lead_id, customer_id, status, pending_action_id").eq("shop_id", shop.shopId).eq("pending_action_id", actionId)).data ?? []
 
+  const cardResult = async (id: string) =>
+    (await db.from("pending_actions").select("status, result_id").eq("id", id).single()).data
+  /** The owner's client, except that the booking write commits and its response is lost. */
+  const losingTheWriteResponse = () =>
+    new Proxy(owner, {
+      get(target, key) {
+        if (key === "rpc") return async (fn: string, args: Record<string, unknown>) => {
+          const res = await target.rpc(fn, args)
+          return fn === "write_appointment_serialized" ? { data: null, error: { message: "Synthetic lost response" } } : res
+        }
+        const value = Reflect.get(target, key, target)
+        return typeof value === "function" ? value.bind(target) : value
+      },
+    })
+
   /** A website inquiry the owner has turned into one qualified pipeline lead. */
   async function qualifiedLead() {
     const c = (await db.from("customers").insert({ shop_id: shop.shopId, name: "Fictional Inquirer", phone: phone() }).select("id,name,phone,email,updated_at").single()).data!
@@ -147,10 +162,14 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("live lead loop: intake → qualifica
     // Two tabs approve at once: exactly one booking.
     const results = await Promise.all([execute(commandId, owner), execute(commandId, ownerTwo)])
     expect(results.map((r) => (r.ok ? r.status : "refused")).sort()).toEqual(["already_decided", "executed"])
+    // The winner's result is the lead it booked; the loser names no result of its own.
+    expect(results.find((r) => r.ok && r.status === "executed")).toMatchObject({ resultId: leadId })
+    expect(results.find((r) => r.ok && r.status === "already_decided")).toEqual({ ok: true, status: "already_decided" })
     const jobs = await appointmentsFor(commandId)
     expect(jobs).toEqual([expect.objectContaining({ lead_id: leadId, customer_id: customer.id, status: "booked", pending_action_id: commandId })])
     const appointmentId = jobs[0].id as string
-    expect((await db.from("pending_actions").select("status, result_id").eq("id", commandId).single()).data).toEqual({ status: "approved", result_id: appointmentId })
+    const canonical = { status: "approved", result_id: leadId }
+    expect(await cardResult(commandId)).toEqual(canonical)
 
     // Pipeline: the same lead is booked, by the system, once. No second lead.
     const lead = await leadRow(leadId)
@@ -161,9 +180,10 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("live lead loop: intake → qualifica
     expect(sendOutboundSms).not.toHaveBeenCalled()
     const confirmations = (await db.from("pending_actions").select("status").eq("shop_id", shop.shopId).eq("action_type", "send_sms").eq("payload->>appointment_id", appointmentId)).data ?? []
     expect(confirmations.every((r) => r.status === "pending")).toBe(true)
-    // A replayed approval returns the same job and changes nothing.
-    expect(await execute(commandId)).toMatchObject({ ok: true, status: "already_decided" })
-    expect(await appointmentsFor(commandId)).toHaveLength(1)
+    // A replayed approval changes nothing: same job, same canonical result.
+    expect(await execute(commandId)).toEqual({ ok: true, status: "already_decided" })
+    expect(await appointmentsFor(commandId)).toEqual(jobs)
+    expect(await cardResult(commandId)).toEqual(canonical)
 
     // Outcome: never inferred from the booking. Only an explicit, audited step records it.
     expect((await db.from("appointments").select("status").eq("id", appointmentId).single()).data).toEqual({ status: "booked" })
@@ -219,6 +239,22 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("live lead loop: intake → qualifica
     // Once it can be checked, the same card books the same lead.
     expect(await execute(commandId)).toMatchObject({ ok: true, status: "executed" })
     expect(await appointmentsFor(commandId)).toEqual([expect.objectContaining({ lead_id: leadId })])
+  })
+
+  it("a booking whose write response was lost replays to the same job and records the same canonical result", async () => {
+    const { leadId } = await qualifiedLead()
+    const commandId = await bookingCard(leadId)
+    expect(await execute(commandId, losingTheWriteResponse())).toMatchObject({ ok: false })
+    const jobs = await appointmentsFor(commandId)
+    expect(jobs).toHaveLength(1)
+    expect(await cardResult(commandId)).toEqual({ status: "pending", result_id: null })
+    // Approving again finds the job it already wrote, links the lead and settles the card.
+    expect(await execute(commandId)).toMatchObject({ ok: true, status: "executed", resultId: leadId })
+    expect(await appointmentsFor(commandId)).toEqual([expect.objectContaining({ id: jobs[0].id, lead_id: leadId })])
+    expect(await leadRow(leadId)).toMatchObject({ stage: "booked" })
+    expect(await cardResult(commandId)).toEqual({ status: "approved", result_id: leadId })
+    expect(await execute(commandId)).toEqual({ ok: true, status: "already_decided" })
+    expect(await cardResult(commandId)).toEqual({ status: "approved", result_id: leadId })
   })
 
   it("a lead that is gone by approval time is never replaced by a new one: the job stands and needs reconciliation", async () => {

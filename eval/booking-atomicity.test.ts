@@ -282,6 +282,8 @@ describe("executeBookAppointment — atomicity invariants (P0-004A)", () => {
     const res = await executeApproval(db, "pa-1", "shop-1", { userId: "owner-1" })
     expect(res.ok).toBe(true)
     expect(res).toMatchObject({ status: "executed", resultId: "appt-original" })
+    // The replay records the result it returns; without it the card reads "unconfirmed".
+    expect(writes.filter((w) => w.table === "pending_actions" && "result_id" in w.values).map((w) => w.values)).toEqual([{ result_id: "appt-original" }])
     expect(writes.filter((w) => w.table === "leads" && w.op === "insert")).toHaveLength(0)
     expect(mockedCreateEvent).not.toHaveBeenCalled()
   })

@@ -1443,6 +1443,28 @@ async function applyQuoteBookingBookkeeping(
   return { leadId: refs.leadId, createFallback: !refs.leadId }
 }
 
+/**
+ * A booking's one canonical result is the lead it booked, or the appointment when
+ * it kept no lead. A re-driven claim (the write committed but its response was
+ * lost, so the card went back to pending) must land on that same result: keep one
+ * already recorded, otherwise record it, or the card reads "unconfirmed" forever.
+ */
+async function settleReplayedBookingResult(
+  supabase: SupabaseClient,
+  claimed: ClaimedAction,
+  leadId: string | null,
+  appointmentId: string
+): Promise<string> {
+  if (claimed.result_id) return claimed.result_id
+  const resultId = leadId ?? appointmentId
+  await supabase
+    .from("pending_actions")
+    .update({ result_id: resultId })
+    .eq("id", claimed.id)
+    .eq("shop_id", claimed.shop_id)
+  return resultId
+}
+
 async function executeBookAppointment(
   supabase: SupabaseClient,
   claimed: ClaimedAction,
@@ -1476,13 +1498,14 @@ async function executeBookAppointment(
       // P0-009: idempotent repair — a crash between the appointment write
       // and the quote/lead bookkeeping must not leave them stale forever.
       // No-op for payloads without quote refs (voice bookings).
-      await applyQuoteBookingBookkeeping(supabase, claimed, proposal, priorId)
+      const { leadId } = await applyQuoteBookingBookkeeping(supabase, claimed, proposal, priorId)
+      const resultId = await settleReplayedBookingResult(supabase, claimed, leadId, priorId)
       await ensureBookingConfirmation(supabase, claimed, proposal, priorId)
       return {
         ok: true,
         status: "executed",
         actionType: "book_appointment",
-        resultId: priorId,
+        resultId,
         proposal,
         calendarEventId: null,
       }
@@ -1628,13 +1651,14 @@ async function executeBookAppointment(
       `[approvals] booking replay for action ${claimed.id} — appointment ${appointmentId} already exists; returning executed idempotently`
     )
     // P0-009: same idempotent quote/lead repair as the fast-path above.
-    await applyQuoteBookingBookkeeping(supabase, claimed, proposal, appointmentId)
+    const { leadId } = await applyQuoteBookingBookkeeping(supabase, claimed, proposal, appointmentId)
+    const resultId = await settleReplayedBookingResult(supabase, claimed, leadId, appointmentId)
     await ensureBookingConfirmation(supabase, claimed, proposal, appointmentId)
     return {
       ok: true,
       status: "executed",
       actionType: "book_appointment",
-      resultId: appointmentId,
+      resultId,
       proposal,
       calendarEventId: null,
     }
