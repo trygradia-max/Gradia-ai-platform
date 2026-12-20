@@ -37,11 +37,18 @@ export function ClearDemoDataCard() {
     }
     const total = Object.values(result.deleted).reduce((s, n) => s + n, 0)
     toast.success(
-      total > 0
+      (total > 0
         ? `Cleared ${total} demo row${total === 1 ? "" : "s"} (${Object.entries(result.deleted)
             .map(([t, n]) => `${n} ${t}`)
             .join(", ")}).`
-        : "No demo rows found — the books are already clean."
+        : "No demo rows found — the books are already clean.") +
+        (result.keptInquiries > 0
+          ? ` Kept ${result.keptInquiries} website inquiry that looks like demo but is linked to a real customer or lead.`.replace(
+              "inquiry that looks",
+              result.keptInquiries === 1 ? "inquiry that looks" : "inquiries that look"
+            )
+          : "") +
+        (result.inquiriesUnchecked ? " Website inquiries could not be checked; try again." : "")
     )
   }
 
@@ -53,8 +60,9 @@ export function ClearDemoDataCard() {
           <HelpTip label="Clear demo data" text={STRINGS.help.settings.demoData} />
         </p>
         <p className="text-xs text-muted-foreground">
-          Removes rows created by the smoke seed (marked demo). Real
-          customers are never touched.
+          Removes rows created by the smoke seed (marked demo), and demo
+          inquiries sent through your website form (fictional contact
+          details only). Real customers are never touched.
         </p>
       </div>
       <Button
@@ -74,8 +82,9 @@ export function ClearDemoDataCard() {
             <DialogTitle className="font-display">Clear demo data?</DialogTitle>
             <DialogDescription>
               Deletes only rows carrying the demo markers — SMOKE-prefixed
-              names, smoke-seed notes, and demo-sourced records. This
-              can&apos;t be undone.
+              names, smoke-seed notes, demo-sourced records, and website
+              inquiries whose contact details are reserved fictional ones
+              (555-0000 numbers, example.com). This can&apos;t be undone.
             </DialogDescription>
           </DialogHeader>
           <div className="flex justify-end gap-2">

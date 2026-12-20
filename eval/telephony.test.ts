@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, it, expect, vi } from "vitest
 import type { SupabaseClient } from "@supabase/supabase-js"
 
 import { encryptSecret } from "@/lib/crypto"
-import { purchaseNumber, smsGateForShop } from "@/lib/telephony-provider"
+import { NUMBERS_NOT_READY, purchaseNumber, smsGateForShop } from "@/lib/telephony-provider"
 import { pilotEnvNumberFor, resolveTwilioCredentials, verifyTwilioSignature } from "@/lib/twilio"
 import { advancesDeliveryStatus, conflictingTerminalOutcome } from "@/lib/twilio-delivery-status"
 
@@ -106,7 +106,70 @@ describe("A2P SMS gate — blocked in code until carriers approve", () => {
   })
 })
 
+describe("purchase — Gradia's own provider account is required before anything else", () => {
+  const saved: Record<string, string | undefined> = {}
+  beforeAll(() => {
+    for (const k of ["TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN"]) saved[k] = process.env[k]
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k]
+      else process.env[k] = v
+    }
+  })
+
+  const untouchable = () =>
+    ({
+      from: () => {
+        throw new Error("the database was read before the provider account was checked")
+      },
+      rpc: () => {
+        throw new Error("a purchase claim was taken before the provider account was checked")
+      },
+    }) as unknown as SupabaseClient
+
+  for (const missing of ["TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN"] as const) {
+    it(`refuses with the owner-safe sentence when ${missing} is not configured: no pricing read, no claim, no network`, async () => {
+      process.env.TWILIO_ACCOUNT_SID = "ACmaster"
+      process.env.TWILIO_AUTH_TOKEN = "master-token"
+      delete process.env[missing]
+      const fetchSpy = vi.fn(() => {
+        throw new Error("vendor call attempted without a provider account")
+      })
+      vi.stubGlobal("fetch", fetchSpy)
+
+      const result = await purchaseNumber({
+        supabase: untouchable(),
+        shop,
+        e164: "+16175550142",
+        origin: "https://app.gradia.test",
+      })
+
+      expect(result).toEqual({ ok: false, error: NUMBERS_NOT_READY })
+      // Same wording as number search, and no credential or vendor name for the owner to see.
+      expect(NUMBERS_NOT_READY).toBe("We're finishing texting setup on our side — check back soon.")
+      expect(NUMBERS_NOT_READY).not.toMatch(/twilio|credential|token|env/i)
+      expect(fetchSpy).not.toHaveBeenCalled()
+    })
+  }
+})
+
 describe("purchase — credit pre-check runs before any vendor call", () => {
+  const saved: Record<string, string | undefined> = {}
+  beforeAll(() => {
+    for (const k of ["TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN"]) saved[k] = process.env[k]
+    // Provider account present: this block isolates the credit gate that follows it.
+    process.env.TWILIO_ACCOUNT_SID = "ACmaster"
+    process.env.TWILIO_AUTH_TOKEN = "master-token"
+  })
+  afterAll(() => {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k]
+      else process.env[k] = v
+    }
+  })
+
   it("over-cap purchase fails closed with the credit reason and never touches the network", async () => {
     const fetchSpy = vi.fn(() => {
       throw new Error("vendor call attempted before credit pre-check")
