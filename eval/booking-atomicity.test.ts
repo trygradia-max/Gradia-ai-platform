@@ -92,6 +92,7 @@ function mockDb(opts: {
   rpcResult?: Record<string, unknown> | Error
   rpcCalls?: RpcCall[]
   writes?: Write[]
+  updateErrorTable?: string
 }): SupabaseClient {
   const rpcCalls = opts.rpcCalls ?? []
   const writes = opts.writes ?? []
@@ -155,7 +156,15 @@ function mockDb(opts: {
       chain.maybeSingle = () => Promise.resolve({ data: terminal, error: null })
       chain.single = () => Promise.resolve({ data: terminal, error: null })
       chain.then = (resolve: (v: unknown) => unknown) =>
-        Promise.resolve(resolve({ data: null, error: null }))
+        Promise.resolve(
+          resolve({
+            data: null,
+            error:
+              opts.updateErrorTable === table
+                ? { message: `synthetic ${table} update failure` }
+                : null,
+          })
+        )
       return {
         ...chain,
         update: (values: Record<string, unknown>) => {
@@ -285,6 +294,20 @@ describe("executeBookAppointment — atomicity invariants (P0-004A)", () => {
     // The replay records the result it returns; without it the card reads "unconfirmed".
     expect(writes.filter((w) => w.table === "pending_actions" && "result_id" in w.values).map((w) => w.values)).toEqual([{ result_id: "appt-original" }])
     expect(writes.filter((w) => w.table === "leads" && w.op === "insert")).toHaveLength(0)
+    expect(mockedCreateEvent).not.toHaveBeenCalled()
+  })
+
+  it("replay result write failure never reports the booking card as confirmed", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    vi.spyOn(console, "warn").mockImplementation(() => {})
+    const db = mockDb({
+      rpcResult: { status: "exists", id: "appt-original" },
+      updateErrorTable: "pending_actions",
+    })
+    const res = await executeApproval(db, "pa-1", "shop-1", { userId: "owner-1" })
+    expect(res.ok).toBe(false)
+    if (res.ok) throw new Error("unreachable")
+    expect(res.error).toContain("Booking result could not be recorded")
     expect(mockedCreateEvent).not.toHaveBeenCalled()
   })
 

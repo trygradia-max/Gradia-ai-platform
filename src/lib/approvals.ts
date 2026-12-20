@@ -1454,15 +1454,21 @@ async function settleReplayedBookingResult(
   claimed: ClaimedAction,
   leadId: string | null,
   appointmentId: string
-): Promise<string> {
-  if (claimed.result_id) return claimed.result_id
+): Promise<{ ok: true; resultId: string } | { ok: false; error: string }> {
+  if (claimed.result_id) return { ok: true, resultId: claimed.result_id }
   const resultId = leadId ?? appointmentId
-  await supabase
+  const { error } = await supabase
     .from("pending_actions")
     .update({ result_id: resultId })
     .eq("id", claimed.id)
     .eq("shop_id", claimed.shop_id)
-  return resultId
+  if (error) {
+    return {
+      ok: false,
+      error: `Booking result could not be recorded: ${error.message}`,
+    }
+  }
+  return { ok: true, resultId }
 }
 
 async function executeBookAppointment(
@@ -1499,13 +1505,17 @@ async function executeBookAppointment(
       // and the quote/lead bookkeeping must not leave them stale forever.
       // No-op for payloads without quote refs (voice bookings).
       const { leadId } = await applyQuoteBookingBookkeeping(supabase, claimed, proposal, priorId)
-      const resultId = await settleReplayedBookingResult(supabase, claimed, leadId, priorId)
+      const settled = await settleReplayedBookingResult(supabase, claimed, leadId, priorId)
+      if (!settled.ok) {
+        await rollbackClaim(supabase, claimed)
+        return { ok: false, error: settled.error }
+      }
       await ensureBookingConfirmation(supabase, claimed, proposal, priorId)
       return {
         ok: true,
         status: "executed",
         actionType: "book_appointment",
-        resultId,
+        resultId: settled.resultId,
         proposal,
         calendarEventId: null,
       }
@@ -1652,13 +1662,17 @@ async function executeBookAppointment(
     )
     // P0-009: same idempotent quote/lead repair as the fast-path above.
     const { leadId } = await applyQuoteBookingBookkeeping(supabase, claimed, proposal, appointmentId)
-    const resultId = await settleReplayedBookingResult(supabase, claimed, leadId, appointmentId)
+    const settled = await settleReplayedBookingResult(supabase, claimed, leadId, appointmentId)
+    if (!settled.ok) {
+      await rollbackClaim(supabase, claimed)
+      return { ok: false, error: settled.error }
+    }
     await ensureBookingConfirmation(supabase, claimed, proposal, appointmentId)
     return {
       ok: true,
       status: "executed",
       actionType: "book_appointment",
-      resultId,
+      resultId: settled.resultId,
       proposal,
       calendarEventId: null,
     }
