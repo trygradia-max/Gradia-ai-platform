@@ -249,7 +249,9 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("live lead loop: intake → qualifica
     expect(jobs).toHaveLength(1)
     expect(await cardResult(commandId)).toEqual({ status: "pending", result_id: null })
     // Approving again finds the job it already wrote, links the lead and settles the card.
-    expect(await execute(commandId)).toMatchObject({ ok: true, status: "executed", resultId: leadId })
+    expect(await execute(commandId)).toMatchObject({ ok: true, status: "executed", resultId: leadId, calendarUnconfirmed: true })
+    const { data: replayed } = await db.from("pending_actions").select("payload").eq("shop_id", shop.shopId).eq("id", commandId).single()
+    expect(replayed?.payload).toMatchObject({ calendar_sync: { status: "unconfirmed", reason: "event_link_unverified" } })
     expect(await appointmentsFor(commandId)).toEqual([expect.objectContaining({ id: jobs[0].id, lead_id: leadId })])
     expect(await leadRow(leadId)).toMatchObject({ stage: "booked" })
     expect(await cardResult(commandId)).toEqual({ status: "approved", result_id: leadId })

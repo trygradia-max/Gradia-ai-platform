@@ -3745,3 +3745,7 @@ Residual, not changed: a replay does not create the Google Calendar event that t
 
 [AI: codex] [DATE: 2026-12-20] [AREA: platform] [STATUS: done — PR CI pending]
 Reviewed PR #182 and closed a replay durability hole before merge. `settleReplayedBookingResult` no longer reports an executed/confirmed booking when its `pending_actions.result_id` write fails; both replay paths return a retryable failure and release the claim instead. Added a unit regression that injects the failed result write. Focused booking suites passed 30/30, TypeScript, touched-file ESLint and `git diff --check` passed. No provider, deployment, shared database, production or Stripe action occurred; PR CI remains the merge authority.
+
+[AI: codex] [DATE: 2026-12-20] [AREA: platform] [STATUS: done — local verification]
+Booking recovery and calendar visibility on `codex/booking-continuity-20261220` from `404ea75`. Both retry paths keep the original appointment and result. An incomplete or unreadable event link flags the approval and its history without a second calendar write. A lost database response now directs the owner to retry the same card. The calendar lists affected open bookings in shop time, refreshes same-week data, and drops stale jobs and dialogs on navigation.
+Local checks passed with 4,317 unit tests and 4 skips, TypeScript, targeted lint, offline production build and diff check. Extended the lost-response integration test. The local Docker socket timed out, so the database suite remains unverified. No provider writes, migration, push or deployment.

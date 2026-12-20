@@ -93,6 +93,8 @@ function mockDb(opts: {
   rpcCalls?: RpcCall[]
   writes?: Write[]
   updateErrorTable?: string
+  linkedRows?: number
+  bookingReads?: (Record<string, unknown> | Error | null)[]
 }): SupabaseClient {
   const rpcCalls = opts.rpcCalls ?? []
   const writes = opts.writes ?? []
@@ -153,12 +155,20 @@ function mockDb(opts: {
       for (const m of ["select", "eq", "in", "gte", "lt", "order", "limit", "or"]) {
         chain[m] = () => chain
       }
-      chain.maybeSingle = () => Promise.resolve({ data: terminal, error: null })
+      chain.maybeSingle = async () => {
+        if (table === "appointments" && opts.bookingReads?.length) {
+          const row = opts.bookingReads.shift()
+          if (row instanceof Error) return { data: null, error: { message: row.message } }
+          return { data: row, error: null }
+        }
+        return { data: terminal, error: null }
+      }
       chain.single = () => Promise.resolve({ data: terminal, error: null })
       chain.then = (resolve: (v: unknown) => unknown) =>
         Promise.resolve(
           resolve({
             data: null,
+            count: table === "appointments" ? opts.linkedRows ?? 1 : null,
             error:
               opts.updateErrorTable === table
                 ? { message: `synthetic ${table} update failure` }
@@ -277,20 +287,54 @@ describe("executeBookAppointment — atomicity invariants (P0-004A)", () => {
     const res = await executeApproval(db, "pa-1", "shop-1", { userId: "owner-1" })
     expect(res.ok).toBe(false)
     if (res.ok) throw new Error("unreachable")
-    expect(res.error).toContain("nothing was booked")
+    expect(res.error).toContain("retry this same approval")
+    expect(res.error).not.toMatch(/nothing was booked|insert exploded/i)
     expect(mockedCreateEvent).not.toHaveBeenCalled()
   })
 
-  it("replay ('exists') → executed idempotently with the original row; no second side effects", async () => {
+  it("a failed initial lookup keeps the same card pending before attempting another booking", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {})
+    const writes: Write[] = []
+    const rpcCalls: RpcCall[] = []
+    const db = mockDb({ writes, rpcCalls, bookingReads: [new Error("private detail")] })
+    const res = await executeApproval(db, "pa-1", "shop-1", { userId: "owner-1" })
+    expect(res).toEqual({ ok: false, error: expect.stringContaining("retry this same approval") })
+    expect(JSON.stringify(res)).not.toContain("private detail")
+    expect(writes.some((w) => w.table === "pending_actions" && w.values.status === "pending")).toBe(true)
+    expect(rpcCalls).toHaveLength(0)
+    expect(mockedCreateEvent).not.toHaveBeenCalled()
+  })
+
+  it("uses the matching stored event when the serialized write finds a concurrent booking", async () => {
+    const db = mockDb({
+      rpcResult: { status: "exists", id: "appt-original" },
+      bookingReads: [null, { id: "appt-original", aurinko_calendar_id: "primary", aurinko_event_id: "ev-original" }],
+    })
+    const res = await executeApproval(db, "pa-1", "shop-1", { userId: "owner-1" })
+    expect(res).toMatchObject({ ok: true, resultId: "appt-original", calendarEventId: "ev-original" })
+    expect(res).not.toHaveProperty("calendarUnconfirmed")
+    expect(mockedCreateEvent).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    null,
+    new Error("unreadable link"),
+    { id: "other-appointment", aurinko_calendar_id: "primary", aurinko_event_id: "ev-other" },
+  ])("replays an existing job once with a warning if its link cannot be proven (%j)", async (link) => {
     vi.spyOn(console, "warn").mockImplementation(() => {})
     const writes: Write[] = []
     const db = mockDb({
       rpcResult: { status: "exists", id: "appt-original" },
+      bookingReads: [null, link],
       writes,
     })
     const res = await executeApproval(db, "pa-1", "shop-1", { userId: "owner-1" })
     expect(res.ok).toBe(true)
-    expect(res).toMatchObject({ status: "executed", resultId: "appt-original" })
+    expect(res).toMatchObject({ status: "executed", resultId: "appt-original", calendarUnconfirmed: true })
+    expect(writes).toContainEqual(expect.objectContaining({
+      table: "pending_actions",
+      values: { payload: expect.objectContaining({ calendar_sync: expect.objectContaining({ status: "unconfirmed" }) }) },
+    }))
     // The replay records the result it returns; without it the card reads "unconfirmed".
     expect(writes.filter((w) => w.table === "pending_actions" && "result_id" in w.values).map((w) => w.values)).toEqual([{ result_id: "appt-original" }])
     expect(writes.filter((w) => w.table === "leads" && w.op === "insert")).toHaveLength(0)
@@ -352,6 +396,19 @@ describe("executeBookAppointment — atomicity invariants (P0-004A)", () => {
         (w) => w.table === "pending_actions" && w.values.status === "pending"
       )
     ).toBe(false)
+  })
+
+  it.each([{ updateErrorTable: "appointments" }, { linkedRows: 0 }])("flags an event that was created but could not be linked (%j)", async (failure) => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    const writes: Write[] = []
+    const res = await executeApproval(mockDb({ writes, ...failure }), "pa-1", "shop-1", { userId: "owner-1" })
+    expect(res).toMatchObject({ ok: true, status: "executed", calendarEventId: "ev-1", calendarUnconfirmed: true })
+    expect(mockedCreateEvent).toHaveBeenCalledTimes(1)
+    expect(writes).toContainEqual(expect.objectContaining({
+      table: "pending_actions",
+      values: { payload: expect.objectContaining({ calendar_sync: expect.objectContaining({ status: "unconfirmed", reason: "event_link_unverified" }) }) },
+    }))
+    expect(writes.some((w) => w.table === "pending_actions" && w.values.status === "pending")).toBe(false)
   })
 
   it("success → executed, event linked onto the appointment row after creation", async () => {

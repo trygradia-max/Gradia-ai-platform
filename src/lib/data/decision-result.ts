@@ -111,7 +111,9 @@ export async function readDecisionOutcome(pending: Decided): Promise<DecisionOut
     pending.action_type === "cancel_appointment"
   ) {
     const sync = payload.calendar_sync as { status?: unknown } | null | undefined
-    const note = sync?.status === "failed" ? STRINGS.pages.approvals.calendarUnconfirmed[pending.action_type] : null
+    const note = sync?.status === "failed" || sync?.status === "unconfirmed"
+      ? STRINGS.pages.approvals.calendarUnconfirmed[pending.action_type]
+      : null
     return { ...result([], [{ label: D.openCalendar, href: "/calendar" }], note), ...(note ? { attention: true as const } : {}) }
   }
 

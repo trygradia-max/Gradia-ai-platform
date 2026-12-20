@@ -83,8 +83,14 @@ function warnIfCalendarUnconfirmed(unconfirmed: boolean | undefined) {
 }
 
 export function CalendarWeekView({ initial }: { initial: CalendarWeek }) {
+  // Week-specific dialogs and pending drag operations cannot follow navigation.
+  return <Week key={initial.weekKey} initial={initial} />
+}
+
+function Week({ initial }: { initial: CalendarWeek }) {
   const router = useRouter()
   const [jobs, setJobs] = React.useState(initial.jobs)
+  const [serverJobs, setServerJobs] = React.useState(initial.jobs)
   const [openJobId, setOpenJobId] = React.useState<string | null>(null)
   const [blockOpen, setBlockOpen] = React.useState(false)
   const [dragId, setDragId] = React.useState<string | null>(null)
@@ -100,6 +106,16 @@ export function CalendarWeekView({ initial }: { initial: CalendarWeek }) {
   const days = initial.days
   const openJob = jobs.find((j) => j.id === openJobId) ?? null
   const device = React.useSyncExternalStore(noop, deviceTimeZone, () => null)
+
+  // A same-week refresh preserves the open card but replaces optimistic edits
+  // with the server's bookings, blocks and calendar links before painting.
+  if (serverJobs !== initial.jobs) {
+    setServerJobs(initial.jobs)
+    setJobs(initial.jobs)
+  }
+  const needsCalendarCheck = jobs.filter((job) =>
+    job.calendarLinkMissing && !job.isBlock && (job.status === "booked" || job.status === "confirmed")
+  )
 
   const prevWeek = addDaysToKey(initial.weekKey, -7)
   const nextWeek = addDaysToKey(initial.weekKey, 7)
@@ -129,13 +145,14 @@ export function CalendarWeekView({ initial }: { initial: CalendarWeek }) {
     if (!date) return
     const newStart = zonedTimeToInstant(date.year, date.month, date.day, snapped, zone)
 
-    const prev = jobs
+    const proposedTime = newStart.toISOString()
     setJobs((cur) =>
-      cur.map((j) => (j.id === id ? { ...j, scheduledAt: newStart.toISOString() } : j))
+      cur.map((j) => (j.id === id ? { ...j, scheduledAt: proposedTime } : j))
     )
-    const result = await rescheduleJob(id, newStart.toISOString())
+    const result = await rescheduleJob(id, proposedTime)
     if (!result.ok) {
-      setJobs(prev)
+      setJobs((cur) => cur.map((j) => j.id === id && j.scheduledAt === proposedTime
+        ? { ...j, scheduledAt: job.scheduledAt } : j))
       if (result.conflict) {
         // Warn-confirm (P0-004): the move is parked until the owner gives a
         // reason; cancelling leaves everything unchanged.
@@ -162,7 +179,8 @@ export function CalendarWeekView({ initial }: { initial: CalendarWeek }) {
     const move = conflictMove
     if (!move) return
     setConflictMove(null)
-    const prev = jobs
+    const job = jobs.find((j) => j.id === move.id)
+    if (!job) return
     setJobs((cur) =>
       cur.map((j) => (j.id === move.id ? { ...j, scheduledAt: move.iso } : j))
     )
@@ -170,7 +188,8 @@ export function CalendarWeekView({ initial }: { initial: CalendarWeek }) {
       overrideReason: reason,
     })
     if (!result.ok) {
-      setJobs(prev)
+      setJobs((cur) => cur.map((j) => j.id === move.id && j.scheduledAt === move.iso
+        ? { ...j, scheduledAt: job.scheduledAt } : j))
       toast.error(result.error)
       return
     }
@@ -208,6 +227,30 @@ export function CalendarWeekView({ initial }: { initial: CalendarWeek }) {
       </div>
 
       <ZoneLine week={initial} device={device} />
+
+      {needsCalendarCheck.length > 0 ? (
+        <section aria-label="Check Google Calendar" className="flex items-start gap-3 rounded-lg border border-status-warning-fg/30 bg-card px-4 py-3">
+          <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0 text-status-warning-fg" />
+          <div className="min-w-0">
+            <h2 className="text-sm font-medium">Check Google Calendar</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {needsCalendarCheck.length === 1
+                ? "This job is booked in Gradia. Add it to Google Calendar only if it’s missing."
+                : "These jobs are booked in Gradia. Add only the ones missing from Google Calendar."}
+            </p>
+            <ul className="mt-1 max-h-40 overflow-y-auto">
+              {needsCalendarCheck.map((job) => (
+                <li key={job.id}>
+                  <button type="button" onClick={() => setOpenJobId(job.id)}
+                    className="rounded py-1.5 text-left text-sm font-medium text-accent-text underline underline-offset-4">
+                    {job.customerName || job.serviceName || "Job"} · {formatDateKey(shopDate(new Date(job.scheduledAt), zone), { weekday: "short", month: "short", day: "numeric" })} · {formatTime(job.scheduledAt, zone)}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      ) : null}
 
       {/* Desktop week grid */}
       <div className="hidden grid-cols-7 gap-2 lg:grid">

@@ -1471,6 +1471,74 @@ async function settleReplayedBookingResult(
   return { ok: true, resultId }
 }
 
+const BOOKING_WRITE_UNCERTAIN =
+  "We couldn’t verify whether this appointment was saved. Check Gradia’s calendar, then retry this same approval. Don’t create another booking."
+
+type BookingLink = {
+  id: string
+  aurinko_calendar_id: string | null
+  aurinko_event_id: string | null
+}
+
+async function readBookingLink(supabase: SupabaseClient, claimed: ClaimedAction) {
+  try {
+    const { data, error } = await supabase
+      .from("appointments")
+      .select("id, aurinko_calendar_id, aurinko_event_id")
+      .eq("shop_id", claimed.shop_id)
+      .eq("pending_action_id", claimed.id)
+      .maybeSingle()
+    if (error) throw error
+    return { ok: true as const, row: data as BookingLink | null }
+  } catch {
+    console.warn(`[approvals] could not read prior booking for action ${claimed.id}`)
+    return { ok: false as const }
+  }
+}
+
+// An event may already exist. Keep a durable warning without retrying a provider
+// write or allowing a diagnostic failure to undo a confirmed appointment.
+async function recordUnverifiedLink(supabase: SupabaseClient, claimed: ClaimedAction) {
+  try {
+    await recordPayloadReconciliation(supabase, claimed, {
+      calendar_sync: { status: "unconfirmed", reason: "event_link_unverified", at: new Date().toISOString() },
+    })
+  } catch {
+    console.warn(`[approvals] could not save calendar warning for action ${claimed.id}`)
+  }
+}
+
+async function finishReplayedBooking(
+  supabase: SupabaseClient,
+  claimed: ClaimedAction,
+  proposal: BookingProposal,
+  appointmentId: string,
+  link: BookingLink | null
+): Promise<ApprovalResult> {
+  // Both the early read and the serialized write can find a committed job.
+  // Repair the same lead, quote and confirmation draft on either path.
+  const { leadId } = await applyQuoteBookingBookkeeping(supabase, claimed, proposal, appointmentId)
+  const settled = await settleReplayedBookingResult(supabase, claimed, leadId, appointmentId)
+  if (!settled.ok) {
+    await rollbackClaim(supabase, claimed)
+    return { ok: false, error: settled.error }
+  }
+  await ensureBookingConfirmation(supabase, claimed, proposal, appointmentId)
+  const calendarEventId = link?.id === appointmentId && link.aurinko_calendar_id?.trim()
+    ? link.aurinko_event_id?.trim() || null
+    : null
+  if (!calendarEventId) await recordUnverifiedLink(supabase, claimed)
+  return {
+    ok: true,
+    status: "executed",
+    actionType: "book_appointment",
+    resultId: settled.resultId,
+    proposal,
+    calendarEventId,
+    ...(!calendarEventId ? { calendarUnconfirmed: true as const } : {}),
+  }
+}
+
 async function executeBookAppointment(
   supabase: SupabaseClient,
   claimed: ClaimedAction,
@@ -1484,42 +1552,15 @@ async function executeBookAppointment(
     return { ok: false, error: "Booking start time is not a valid ISO date" }
   }
 
-  // P0-004A replay fast-path: if THIS action already produced its durable
-  // appointment (re-driven claim after a crash/retry), the booking is done —
-  // return executed idempotently. Without this, the action's own persisted
-  // row would read as a conflict against its own replay. The serialized
-  // write's in-lock `exists` check remains the race-safe backstop.
-  {
-    const { data: prior } = await supabase
-      .from("appointments")
-      .select("id")
-      .eq("shop_id", claimed.shop_id)
-      .eq("pending_action_id", claimed.id)
-      .maybeSingle()
-    const priorId = (prior as { id: string } | null)?.id
-    if (priorId) {
-      console.warn(
-        `[approvals] booking replay for action ${claimed.id} — appointment ${priorId} already exists; returning executed idempotently`
-      )
-      // P0-009: idempotent repair — a crash between the appointment write
-      // and the quote/lead bookkeeping must not leave them stale forever.
-      // No-op for payloads without quote refs (voice bookings).
-      const { leadId } = await applyQuoteBookingBookkeeping(supabase, claimed, proposal, priorId)
-      const settled = await settleReplayedBookingResult(supabase, claimed, leadId, priorId)
-      if (!settled.ok) {
-        await rollbackClaim(supabase, claimed)
-        return { ok: false, error: settled.error }
-      }
-      await ensureBookingConfirmation(supabase, claimed, proposal, priorId)
-      return {
-        ok: true,
-        status: "executed",
-        actionType: "book_appointment",
-        resultId: settled.resultId,
-        proposal,
-        calendarEventId: null,
-      }
-    }
+  // A saved appointment would conflict with its own replay. If the lookup
+  // failed, keep the same approval pending instead of starting fresh work.
+  const prior = await readBookingLink(supabase, claimed)
+  if (!prior.ok) {
+    await rollbackClaim(supabase, claimed)
+    return { ok: false, error: BOOKING_WRITE_UNCERTAIN }
+  }
+  if (prior.row?.id) {
+    return finishReplayedBooking(supabase, claimed, proposal, prior.row.id, prior.row)
   }
 
   // Step 6: the booking's length comes from the menu (or the owner's own edit,
@@ -1625,13 +1666,13 @@ async function executeBookAppointment(
   } catch (err) {
     // Persistence failure: never "executed" without a durable row.
     console.error(
-      `[approvals] appointment write failed for action ${claimed.id} — nothing was booked:`,
+      `[approvals] appointment write unconfirmed for action ${claimed.id}:`,
       err instanceof Error ? err.message : err
     )
     await rollbackClaim(supabase, claimed)
     return {
       ok: false,
-      error: `Booking could not be saved — nothing was booked. ${err instanceof Error ? err.message : String(err)}`,
+      error: BOOKING_WRITE_UNCERTAIN,
     }
   }
 
@@ -1655,27 +1696,10 @@ async function executeBookAppointment(
 
   const appointmentId = write.id
   if (write.status === "exists") {
-    // Idempotent replay (re-driven claim): the durable row wins; no second
-    // round of side effects, no duplicate appointment.
-    console.warn(
-      `[approvals] booking replay for action ${claimed.id} — appointment ${appointmentId} already exists; returning executed idempotently`
-    )
-    // P0-009: same idempotent quote/lead repair as the fast-path above.
-    const { leadId } = await applyQuoteBookingBookkeeping(supabase, claimed, proposal, appointmentId)
-    const settled = await settleReplayedBookingResult(supabase, claimed, leadId, appointmentId)
-    if (!settled.ok) {
-      await rollbackClaim(supabase, claimed)
-      return { ok: false, error: settled.error }
-    }
-    await ensureBookingConfirmation(supabase, claimed, proposal, appointmentId)
-    return {
-      ok: true,
-      status: "executed",
-      actionType: "book_appointment",
-      resultId: settled.resultId,
-      proposal,
-      calendarEventId: null,
-    }
+    // The lock confirmed the appointment. A failed link read now affects only
+    // the calendar warning, never the durable booking.
+    const saved = await readBookingLink(supabase, claimed)
+    return finishReplayedBooking(supabase, claimed, proposal, appointmentId, saved.ok ? saved.row : null)
   }
 
   // Audit trail — written only now, AFTER authoritative persistence (the
@@ -1811,20 +1835,18 @@ async function executeBookAppointment(
       location: shop.location,
       attendeeEmail: proposal.email,
     })
-    calendarEventId = created.id || null
+    calendarEventId = created.id?.trim() || null
     if (!calendarEventId) throw new Error("calendar returned no event id")
-    const { error: linkErr } = await supabase
+    const { error: linkErr, count } = await supabase
       .from("appointments")
       .update({
         aurinko_calendar_id: calendarId,
         aurinko_event_id: calendarEventId,
-      })
+      }, { count: "exact" })
       .eq("id", appointmentId)
       .eq("shop_id", claimed.shop_id)
-    if (linkErr) {
-      console.error(
-        `[approvals] calendar event ${calendarEventId} created but not linked to appointment ${appointmentId} — reconcile: ${linkErr.message}`
-      )
+    if (linkErr || count !== 1) {
+      throw new Error(`Calendar event ${calendarEventId} link could not be verified`)
     }
   } catch (err) {
     console.error(
@@ -1832,13 +1854,17 @@ async function executeBookAppointment(
       err instanceof Error ? err.message : err
     )
     calendarUnconfirmed = true
-    await recordPayloadReconciliation(supabase, claimed, {
-      calendar_sync: {
-        status: "failed",
-        error: err instanceof Error ? err.message : String(err),
-        at: new Date().toISOString(),
-      },
-    })
+    if (calendarEventId) {
+      await recordUnverifiedLink(supabase, claimed)
+    } else {
+      await recordPayloadReconciliation(supabase, claimed, {
+        calendar_sync: {
+          status: "failed",
+          error: err instanceof Error ? err.message : String(err),
+          at: new Date().toISOString(),
+        },
+      })
+    }
   }
 
   // Best-effort confirmation draft. Always after a successful booking
