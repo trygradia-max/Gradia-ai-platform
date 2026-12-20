@@ -1078,7 +1078,8 @@ export const STRINGS = {
           expired: "Expired",
         },
       },
-      /** The change stands in Gradia, but Google Calendar did not confirm it. Never sent again on its own. */
+      bookingCustomerUnverified: "Check the customer on this job before linking a lead or quote. Gradia couldn’t verify that the records belong together.",
+      /** The job stands in Gradia. A missing event link needs a manual check. */
       calendarUnconfirmed: {
         book_appointment: "Booked in Gradia. We couldn’t verify the Google Calendar link. Check Google Calendar and add the job only if it’s missing.",
         reschedule_appointment: "Moved here, but Google Calendar did not confirm the new time. Check your Google Calendar, and move the job by hand if it shows the old time.",

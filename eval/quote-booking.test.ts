@@ -126,6 +126,7 @@ function mockDb(opts: {
   writes?: Write[]
 }): SupabaseClient {
   const writes = opts.writes ?? []
+  let existingAppointment: { id: unknown; customer_id: string } | null = null
   const claimed = {
     id: "pa-1",
     shop_id: "shop-1",
@@ -139,6 +140,9 @@ function mockDb(opts: {
       if (fn === "call_copilot_pre_effect_recheck") return Promise.resolve({ data: { ok: true, call_proposal: false }, error: null })
       if (opts.rpcResult instanceof Error) {
         return Promise.resolve({ data: null, error: { message: opts.rpcResult.message } })
+      }
+      if (opts.rpcResult?.status === "exists") {
+        existingAppointment = { id: opts.rpcResult.id, customer_id: "cust-1" }
       }
       return Promise.resolve({
         data: opts.rpcResult ?? { status: "inserted", id: "appt-new" },
@@ -159,7 +163,7 @@ function mockDb(opts: {
                 aurinko_token_expires_at: null,
                 ...opts.shop,
               }
-            : (opts.tables?.[table] ?? null)
+            : (table === "appointments" && existingAppointment) || opts.tables?.[table] || null
       const chain: Record<string, unknown> = {}
       for (const m of ["select", "eq", "in", "gte", "lt", "order", "limit", "or"]) {
         chain[m] = () => chain
@@ -170,7 +174,7 @@ function mockDb(opts: {
       chain.single = () =>
         Promise.resolve(readErr ? { data: null, error: readErr } : { data: terminal, error: null })
       chain.then = (resolve: (v: unknown) => unknown) =>
-        Promise.resolve(resolve({ data: null, error: null }))
+        Promise.resolve(resolve({ data: null, error: null, count: 1 }))
       return {
         ...chain,
         update: (values: Record<string, unknown>) => {
@@ -192,8 +196,8 @@ function mockDb(opts: {
 }
 
 const RESOLVING_TABLES = {
-  quotes: { id: "q-1", shop_id: "shop-1", lead_id: "lead-1" },
-  leads: { id: "lead-1", shop_id: "shop-1" },
+  quotes: { id: "q-1", shop_id: "shop-1", lead_id: "lead-1", customer_id: "cust-1" },
+  leads: { id: "lead-1", shop_id: "shop-1", customer_id: "cust-1" },
 }
 
 function leadInserts(writes: Write[]): Write[] {
@@ -216,6 +220,43 @@ afterEach(() => {
 })
 
 describe("executeBookAppointment — quote refs resolve the EXISTING lead (P0-009)", () => {
+  it.each(["quotes", "leads"] as const)("holds the card when %s belongs to another customer in the same shop", async (table) => {
+    const writes: Write[] = []
+    const db = mockDb({
+      tables: { ...RESOLVING_TABLES, [table]: { ...RESOLVING_TABLES[table], customer_id: "cust-2" } },
+      writes,
+    })
+    const res = await executeApproval(db, "pa-1", "shop-1", { userId: "owner-1" })
+    expect(res).toMatchObject({ ok: false, error: expect.stringMatching(/customer/i) })
+    expect(writes.some((w) => w.table === "pending_actions" && w.values.status === "pending")).toBe(true)
+    expect(writes.every((w) => w.table === "pending_actions")).toBe(true)
+    expect(mockedMoveLeadToStage).not.toHaveBeenCalled()
+    expect(aurinko.createCalendarEvent).not.toHaveBeenCalled()
+  })
+  it("holds a direct booking whose lead changed customers after the card was prepared", async () => {
+    const db = mockDb({
+      payload: quotePayload({ quote_id: undefined, customer_id: "cust-1", duration_source: "owner" }),
+      tables: { customers: { id: "cust-1", shop_id: "shop-1" }, leads: { ...RESOLVING_TABLES.leads, customer_id: "cust-2" } },
+    })
+    expect(await executeApproval(db, "pa-1", "shop-1", { userId: "owner-1" })).toMatchObject({ ok: false, error: expect.stringMatching(/customer/i) })
+    expect(mockedMoveLeadToStage).not.toHaveBeenCalled()
+    expect(aurinko.createCalendarEvent).not.toHaveBeenCalled()
+  })
+  it("on replay, leaves a different customer's lead and quote untouched and records a review", async () => {
+    const writes: Write[] = []
+    const db = mockDb({
+      tables: { ...RESOLVING_TABLES, appointments: { id: "appt-prior", customer_id: "cust-2", aurinko_calendar_id: "primary", aurinko_event_id: "ev-1" } },
+      writes,
+    })
+    expect(await executeApproval(db, "pa-1", "shop-1", { userId: "owner-1" })).toMatchObject({ ok: true, status: "executed", resultId: "appt-prior" })
+    expect(writes).toContainEqual(expect.objectContaining({
+      table: "pending_actions",
+      values: { payload: expect.objectContaining({ reconciliation: expect.objectContaining({ kind: "booking_customer_unverified" }) }) },
+    }))
+    expect(writes.every((w) => w.table === "pending_actions")).toBe(true)
+    expect(mockedMoveLeadToStage).not.toHaveBeenCalled()
+    expect(aurinko.createCalendarEvent).not.toHaveBeenCalled()
+  })
   it("the confirmation is told on the shop's clock: an accepted quote carries no time zone", async () => {
     const shop = { name: "Shine Co", twilio_phone_number: "+15035550101", timezone: "Pacific/Honolulu" }
     for (const [timezone, told] of [[null, "Pacific/Honolulu"], ["America/Denver", "America/Denver"]] as const) {
@@ -398,7 +439,7 @@ describe("executeBookAppointment — quote advances to booked only on DURABLE su
   it("replay fast-path (prior appointment row): same idempotent repair", async () => {
     const writes: Write[] = []
     const db = mockDb({
-      tables: { ...RESOLVING_TABLES, appointments: { id: "appt-prior" } },
+      tables: { ...RESOLVING_TABLES, appointments: { id: "appt-prior", customer_id: "cust-1" } },
       writes,
     })
     const res = await executeApproval(db, "pa-1", "shop-1", { userId: "owner-1" })

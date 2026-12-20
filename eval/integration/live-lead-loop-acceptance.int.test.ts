@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 
 import { INTEGRATION_WITH_SESSION, anonClient, cleanup, ownerSessionClient, seedShop, serviceClient, type Seeded } from "./_db"
 import { executeApproval } from "@/lib/approvals"
-import { getAccessTokenForShop } from "@/lib/aurinko"
+import { createCalendarEvent, getAccessTokenForShop } from "@/lib/aurinko"
 import { recordLeadIntake, type LeadIntakeInput } from "@/lib/lead-intake"
 import { qualificationSchema, unknownQualificationFields } from "@/lib/lead-qualification"
 import { toZonedInputValue } from "@/lib/shop-day"
@@ -241,6 +241,20 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("live lead loop: intake → qualifica
     expect(await appointmentsFor(commandId)).toEqual([expect.objectContaining({ lead_id: leadId })])
   })
 
+  it("holds an approval if its lead now belongs to another customer in the same shop", async () => {
+    const { leadId } = await qualifiedLead()
+    const commandId = await bookingCard(leadId)
+    const other = await db.from("customers").insert({ shop_id: shop.shopId, name: "Other Inquirer", phone: phone() }).select("id").single()
+    expect(other.error).toBeNull()
+    expect((await db.from("leads").update({ customer_id: other.data!.id }).eq("shop_id", shop.shopId).eq("id", leadId)).error).toBeNull()
+    expect(await execute(commandId)).toMatchObject({ ok: false })
+    expect(await appointmentsFor(commandId)).toEqual([])
+    expect(await leadRow(leadId)).toMatchObject({ stage: "new", customer_id: other.data!.id })
+    expect(await cardResult(commandId)).toEqual({ status: "pending", result_id: null })
+    expect(createCalendarEvent).not.toHaveBeenCalled()
+    expect(sendOutboundSms).not.toHaveBeenCalled()
+  })
+
   it("a booking whose write response was lost replays to the same job and records the same canonical result", async () => {
     const { leadId } = await qualifiedLead()
     const commandId = await bookingCard(leadId)
@@ -252,6 +266,7 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("live lead loop: intake → qualifica
     expect(await execute(commandId)).toMatchObject({ ok: true, status: "executed", resultId: leadId, calendarUnconfirmed: true })
     const { data: replayed } = await db.from("pending_actions").select("payload").eq("shop_id", shop.shopId).eq("id", commandId).single()
     expect(replayed?.payload).toMatchObject({ calendar_sync: { status: "unconfirmed", reason: "event_link_unverified" } })
+    expect(createCalendarEvent).not.toHaveBeenCalled()
     expect(await appointmentsFor(commandId)).toEqual([expect.objectContaining({ id: jobs[0].id, lead_id: leadId })])
     expect(await leadRow(leadId)).toMatchObject({ stage: "booked" })
     expect(await cardResult(commandId)).toEqual({ status: "approved", result_id: leadId })

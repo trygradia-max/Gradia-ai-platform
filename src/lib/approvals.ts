@@ -98,6 +98,7 @@ export type NoteProposal = {
 }
 
 export type BookingProposal = {
+  customer_id?: string | null
   customer_name: string
   phone: string
   car_info: string | null
@@ -1200,6 +1201,8 @@ async function executeCancelAppointment(
 // ---------------------------------------------------------------------------
 
 type QuoteLeadRefs = {
+  /** Constraints only. A contact lookup must still resolve the same customer. */
+  customerIds: Set<string>
   quoteId: string | null
   leadId: string | null
   /** The payload carried refs at all (voice bookings don't). */
@@ -1233,6 +1236,8 @@ async function resolveQuoteLeadRefs(
   shopId: string,
   proposal: BookingProposal
 ): Promise<QuoteLeadRefs> {
+  const customerIds = new Set<string>()
+  if (proposal.customer_id) customerIds.add(proposal.customer_id)
   const rawQuoteId =
     typeof proposal.quote_id === "string" && proposal.quote_id ? proposal.quote_id : null
   const rawLeadId =
@@ -1240,7 +1245,7 @@ async function resolveQuoteLeadRefs(
   const rawLeadActionId =
     typeof proposal.lead_action_id === "string" && proposal.lead_action_id ? proposal.lead_action_id : null
   if (!rawQuoteId && !rawLeadId && !rawLeadActionId) {
-    return { quoteId: null, leadId: null, hadRefs: false, fallbackReason: null, noFallback: false, readError: false }
+    return { quoteId: null, leadId: null, hadRefs: false, customerIds, fallbackReason: null, noFallback: false, readError: false }
   }
   // A card that names its lead (the exact create_lead action, or the lead itself:
   // the owner's "Book this job" and Call Copilot both name one exact lead) never
@@ -1249,7 +1254,7 @@ async function resolveQuoteLeadRefs(
   const noFallback = rawLeadActionId !== null || rawLeadId !== null
   // A lead is named one way only; two at once is never resolved (and never replaced).
   if (rawLeadActionId && (rawLeadId || rawQuoteId)) {
-    return { quoteId: null, leadId: null, hadRefs: true, fallbackReason: "lead_action_unresolved", noFallback, readError: false }
+    return { quoteId: null, leadId: null, hadRefs: true, customerIds, fallbackReason: "lead_action_unresolved", noFallback, readError: false }
   }
 
   let quoteId: string | null = null
@@ -1275,15 +1280,16 @@ async function resolveQuoteLeadRefs(
   if (rawQuoteId) {
     const { data, error } = await supabase
       .from("quotes")
-      .select("id, lead_id")
+      .select("id, lead_id, customer_id")
       .eq("id", rawQuoteId)
       .eq("shop_id", shopId)
       .maybeSingle()
-    const quote = data as { id: string; lead_id: string | null } | null
+    const quote = data as { id: string; lead_id: string | null; customer_id: string | null } | null
     if (error) {
       readError = true
     } else if (quote) {
       quoteId = quote.id
+      if (quote.customer_id) customerIds.add(quote.customer_id)
       if (quote.lead_id) candidateLeadId = quote.lead_id
     } else {
       fallbackReason = "quote_not_found"
@@ -1294,21 +1300,23 @@ async function resolveQuoteLeadRefs(
   if (candidateLeadId) {
     const { data, error } = await supabase
       .from("leads")
-      .select("id")
+      .select("id, customer_id")
       .eq("id", candidateLeadId)
       .eq("shop_id", shopId)
       .maybeSingle()
     if (error) {
       readError = true
     } else {
-      leadId = (data as { id: string } | null)?.id ?? null
+      const lead = data as { id: string; customer_id: string | null } | null
+      leadId = lead?.id ?? null
+      if (lead?.customer_id) customerIds.add(lead.customer_id)
       if (!leadId) fallbackReason = "lead_not_found"
     }
   } else if (!fallbackReason && !readError) {
     fallbackReason = "lead_not_found"
   }
 
-  return { quoteId, leadId, hadRefs: true, fallbackReason, noFallback, readError }
+  return { quoteId, leadId, hadRefs: true, customerIds, fallbackReason, noFallback, readError }
 }
 
 /** Outcome of quote/lead bookkeeping. `createFallback` tells the caller
@@ -1331,10 +1339,24 @@ async function applyQuoteBookingBookkeeping(
   claimed: ClaimedAction,
   proposal: BookingProposal,
   appointmentId: string,
-  opts: { vehicleId?: string | null; strictLead?: boolean } = {}
+  opts: { customerId: string | null; vehicleId?: string | null; strictLead?: boolean }
 ): Promise<QuoteBookkeepingOutcome> {
   const refs = await resolveQuoteLeadRefs(supabase, claimed.shop_id, proposal)
   if (!refs.hadRefs) return { leadId: null, createFallback: true }
+
+  // A lead can change hands while an approval is waiting or its write is in
+  // flight. Recheck against the saved appointment, including during recovery.
+  if (!opts.customerId || refs.customerIds.size > 1 ||
+      (refs.customerIds.size === 1 && !refs.customerIds.has(opts.customerId))) {
+    await recordPayloadReconciliation(supabase, claimed, {
+      reconciliation: {
+        kind: "booking_customer_unverified",
+        appointment_id: appointmentId,
+        at: new Date().toISOString(),
+      },
+    })
+    return { leadId: null, createFallback: false }
+  }
 
   // A named create_lead action (or a Call Copilot booking that names a lead)
   // never falls back to a fresh lead: that would be a second lead for the
@@ -1357,7 +1379,7 @@ async function applyQuoteBookingBookkeeping(
   // reference that may still be valid, so DON'T create a replacement lead
   // (that resurrects the duplicate-card bug). The appointment already stands;
   // record reconciliation and let replay re-resolve once the read recovers.
-  if (!refs.leadId && refs.readError) {
+  if (refs.readError) {
     console.error(
       `[approvals] quote booking lead resolution errored — action ${claimed.id} shop ${claimed.shop_id} quote ${refs.quoteId ?? proposal.quote_id ?? "(none)"}; appointment ${appointmentId} stands, lead linkage needs reconciliation (NOT creating a duplicate)`
     )
@@ -1476,6 +1498,7 @@ const BOOKING_WRITE_UNCERTAIN =
 
 type BookingLink = {
   id: string
+  customer_id: string | null
   aurinko_calendar_id: string | null
   aurinko_event_id: string | null
 }
@@ -1484,7 +1507,7 @@ async function readBookingLink(supabase: SupabaseClient, claimed: ClaimedAction)
   try {
     const { data, error } = await supabase
       .from("appointments")
-      .select("id, aurinko_calendar_id, aurinko_event_id")
+      .select("id, customer_id, aurinko_calendar_id, aurinko_event_id")
       .eq("shop_id", claimed.shop_id)
       .eq("pending_action_id", claimed.id)
       .maybeSingle()
@@ -1517,7 +1540,9 @@ async function finishReplayedBooking(
 ): Promise<ApprovalResult> {
   // Both the early read and the serialized write can find a committed job.
   // Repair the same lead, quote and confirmation draft on either path.
-  const { leadId } = await applyQuoteBookingBookkeeping(supabase, claimed, proposal, appointmentId)
+  const { leadId } = await applyQuoteBookingBookkeeping(supabase, claimed, proposal, appointmentId, {
+    customerId: link?.id === appointmentId ? link.customer_id : null,
+  })
   const settled = await settleReplayedBookingResult(supabase, claimed, leadId, appointmentId)
   if (!settled.ok) {
     await rollbackClaim(supabase, claimed)
@@ -1606,6 +1631,20 @@ async function executeBookAppointment(
     }
   }
 
+  // Shop ownership alone does not prove the lead, quote and contact belong
+  // together. Resolve the quote's actual lead before any customer writes.
+  const refs = await resolveQuoteLeadRefs(supabase, claimed.shop_id, proposal)
+  if (refs.readError || refs.customerIds.size > 1) {
+    await rollbackClaim(supabase, claimed)
+    return {
+      ok: false,
+      error: refs.readError
+        ? "We couldn’t verify the customer records. Retry this approval."
+        : "The customer records on this booking don’t match. Review the lead and quote before approving.",
+    }
+  }
+  const [expectedCustomerId] = refs.customerIds
+
   // Call Copilot proposals: re-verify immediately before the first domain write (customer resolution).
   const callCheck = { callProposal: false }
   {
@@ -1617,7 +1656,7 @@ async function executeBookAppointment(
     name: proposal.customer_name,
     phone: proposal.phone,
     email: proposal.email,
-  })
+  }, expectedCustomerId)
   if (!customerResult.ok) {
     await rollbackClaim(supabase, claimed)
     return {
@@ -1723,7 +1762,7 @@ async function executeBookAppointment(
     claimed,
     proposal,
     appointmentId,
-    { vehicleId, strictLead: callCheck.callProposal && namesLead(proposal as unknown as Record<string, unknown>) }
+    { customerId: customerResult.customer.id, vehicleId, strictLead: callCheck.callProposal && namesLead(proposal as unknown as Record<string, unknown>) }
   )
   let leadId = bookkeeping.leadId
   if (!leadId && bookkeeping.createFallback) {

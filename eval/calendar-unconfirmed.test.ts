@@ -154,6 +154,16 @@ describe("approving a calendar change", () => {
 })
 
 describe("afterwards", () => {
+  it("keeps the customer review visible alongside a missing calendar link", async () => {
+    database("book_appointment")
+    const decided = { id: "pa-1", action_type: "book_appointment" as const, status: "approved" as const, result_id: "job-1", decided_at: AT }
+    const reconciliation = { kind: "booking_customer_unverified", appointment_id: "private-id" }
+    const customer = STRINGS.pages.approvals.bookingCustomerUnverified
+    expect(await readDecisionOutcome({ ...decided, payload: { reconciliation } }))
+      .toMatchObject({ attention: true, note: customer })
+    expect(await readDecisionOutcome({ ...decided, payload: { reconciliation, calendar_sync: { status: "unconfirmed" } } }))
+      .toMatchObject({ attention: true, note: `${SAYS.book_appointment} ${customer}` })
+  })
   it("the decision keeps saying it when a sync failed or could not be verified", async () => {
     database("book_appointment")
     for (const [type, text] of Object.entries(SAYS)) {

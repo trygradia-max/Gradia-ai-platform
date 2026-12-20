@@ -111,9 +111,14 @@ export async function readDecisionOutcome(pending: Decided): Promise<DecisionOut
     pending.action_type === "cancel_appointment"
   ) {
     const sync = payload.calendar_sync as { status?: unknown } | null | undefined
-    const note = sync?.status === "failed" || sync?.status === "unconfirmed"
+    const calendarNote = sync?.status === "failed" || sync?.status === "unconfirmed"
       ? STRINGS.pages.approvals.calendarUnconfirmed[pending.action_type]
       : null
+    const reconciliation = payload.reconciliation as { kind?: unknown } | null | undefined
+    const customerNote = pending.action_type === "book_appointment" && reconciliation?.kind === "booking_customer_unverified"
+      ? STRINGS.pages.approvals.bookingCustomerUnverified
+      : null
+    const note = [calendarNote, customerNote].filter(Boolean).join(" ") || null
     return { ...result([], [{ label: D.openCalendar, href: "/calendar" }], note), ...(note ? { attention: true as const } : {}) }
   }
 
