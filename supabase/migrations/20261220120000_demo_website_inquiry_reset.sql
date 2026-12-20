@@ -28,9 +28,11 @@ BEGIN
    (w.customer_id IS NULL OR EXISTS(
      SELECT 1 FROM public.customers c WHERE c.shop_id=p_shop AND c.id=w.customer_id
       AND (c.source='demo' OR c.name LIKE 'SMOKE:%'))) AS customer_is_demo,
-   (w.lead_id IS NULL OR NOT EXISTS(
+   -- Only positive evidence makes a linked lead removable. A NULL source
+   -- must not be treated as a demo when the lead has no other demo marker.
+   (w.lead_id IS NULL OR EXISTS(
      SELECT 1 FROM public.leads l WHERE l.shop_id=p_shop AND l.id=w.lead_id
-      AND NOT (l.source='demo' OR l.customer_name LIKE 'SMOKE:%' OR EXISTS(
+      AND (l.source='demo' OR l.customer_name LIKE 'SMOKE:%' OR EXISTS(
        SELECT 1 FROM public.customers c WHERE c.shop_id=p_shop AND c.id=l.customer_id
         AND (c.source='demo' OR c.name LIKE 'SMOKE:%'))))) AS lead_is_demo
   FROM public.lead_workflows w

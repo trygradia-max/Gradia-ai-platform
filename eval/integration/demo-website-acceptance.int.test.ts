@@ -293,4 +293,37 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("investor demo: external website inqu
     expect(await stored(formId, real)).toHaveLength(1)
     expect(await stored(formId, linked)).toHaveLength(1)
   })
+
+  it("keeps an inquiry after its lead moves to a real customer with no lead source", async () => {
+    const formId = randomUUID()
+    expect((await configure(owner, shop.shopId, formId)).error).toBeNull()
+    const submission = randomUUID()
+    const contact = { display_name: "Demo Contact", phone: "+15550000189" }
+    expect((await send(formId, { submission_id: submission, ...contact })).status).toBe(202)
+    const [row] = await stored(formId, submission)
+    const demo = await db.from("customers").insert({
+      shop_id: shop.shopId, name: contact.display_name, phone: contact.phone, source: "demo",
+    }).select("id,name,phone,email,updated_at").single()
+    expect(demo.error).toBeNull()
+    const linked = await owner.rpc("link_intake_customer", {
+      p_shop: shop.shopId, p_workflow: row.workflow_id, p_revision: 1,
+      p_customer: demo.data!.id, p_snapshot: demo.data, p_command: randomUUID(),
+    })
+    expect(linked.error).toBeNull()
+    const filed = await owner.rpc("file_intake_lead", {
+      p_shop: shop.shopId, p_workflow: row.workflow_id, p_revision: 2, p_customer: demo.data!.id,
+      p_lead: null, p_open_leads: [], p_command: randomUUID(),
+    })
+    expect(filed.data?.status).toBe("created")
+    const real = await db.from("customers").insert({
+      shop_id: shop.shopId, name: "Walk In", phone: "+15035550189", source: "walk-in",
+    }).select("id").single()
+    expect(real.error).toBeNull()
+    const moved = await db.from("leads").update({ customer_id: real.data!.id, source: null })
+      .eq("shop_id", shop.shopId).eq("id", filed.data.lead_id).select("id").single()
+    expect(moved.error).toBeNull()
+    const check = await owner.rpc("clear_demo_website_inquiries", { p_shop: shop.shopId })
+    expect(check.error).toBeNull()
+    expect(await stored(formId, submission)).toHaveLength(1)
+  })
 })

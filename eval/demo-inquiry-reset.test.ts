@@ -141,6 +141,9 @@ describe("the database function's contract (source)", () => {
   it("keeps an inquiry that hangs off a real customer or a real lead, and creates nothing", () => {
     expect(sql).toContain("customer_is_demo")
     expect(sql).toContain("lead_is_demo")
+    // A nullable lead source makes a negated lookup unsafe under SQL's
+    // three-valued logic. Require affirmative evidence in this shop.
+    expect(sql).toMatch(/w\.lead_id IS NULL OR EXISTS\(\s*SELECT 1 FROM public\.leads l WHERE l\.shop_id=p_shop AND l\.id=w\.lead_id\s+AND \(l\.source='demo'/)
     expect(sql).toContain("m.customer_is_demo AND m.lead_is_demo")
     expect(sql).not.toMatch(/INSERT\s+INTO/i)
     expect(sql).not.toMatch(/UPDATE\s+public\./i)
