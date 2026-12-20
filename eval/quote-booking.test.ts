@@ -383,7 +383,9 @@ describe("executeBookAppointment — quote advances to booked only on DURABLE su
     })
     const res = await executeApproval(db, "pa-1", "shop-1", { userId: "owner-1" })
     expect(res.ok).toBe(true)
-    expect(res).toMatchObject({ status: "executed", resultId: "appt-original" })
+    // The same canonical result a first execution records: the lead it booked.
+    expect(res).toMatchObject({ status: "executed", resultId: "lead-1" })
+    expect(writes.filter((w) => w.table === "pending_actions" && "result_id" in w.values).map((w) => w.values)).toEqual([{ result_id: "lead-1" }])
     // No duplicate lead, but the (idempotent) stage move + quote advance re-run
     // so a crash between the appointment write and this bookkeeping repairs.
     expect(leadInserts(writes)).toHaveLength(0)
@@ -401,7 +403,9 @@ describe("executeBookAppointment — quote advances to booked only on DURABLE su
     })
     const res = await executeApproval(db, "pa-1", "shop-1", { userId: "owner-1" })
     expect(res.ok).toBe(true)
-    expect(res).toMatchObject({ status: "executed", resultId: "appt-prior" })
+    // The same canonical result a first execution records: the lead it booked.
+    expect(res).toMatchObject({ status: "executed", resultId: "lead-1" })
+    expect(writes.filter((w) => w.table === "pending_actions" && "result_id" in w.values).map((w) => w.values)).toEqual([{ result_id: "lead-1" }])
     expect(leadInserts(writes)).toHaveLength(0)
     expect(mockedMoveLeadToStage).toHaveBeenCalledWith(db, "shop-1", "lead-1", "booked", {
       by: "system",

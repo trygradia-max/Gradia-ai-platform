@@ -1218,12 +1218,13 @@ type QuoteLeadRefs = {
 /**
  * Resolve the payload's quote/lead references SERVER-SIDE, scoped to
  * claimed.shop_id. Payload ids are hints, never authorization: a forged or
- * foreign-shop id simply fails to resolve and the executor falls back to its
- * historical create-lead behavior — no cross-tenant row is ever read into the
- * result. When the quote resolves, ITS lead link is the trusted anchor and
- * wins over the payload's lead_id.
+ * foreign-shop id simply fails to resolve — no cross-tenant row is ever read
+ * into the result. When the quote resolves, ITS lead link is the trusted anchor
+ * and wins over the payload's lead_id.
  *
- * A clean not-found (deleted/foreign row) is a documented fallback-to-create.
+ * A clean not-found of a quote-only reference is a documented fallback-to-create.
+ * A named lead (lead_id or lead_action_id) that does not resolve is never
+ * replaced (`noFallback`): the caller records reconciliation instead.
  * A read ERROR is different: the reference may still be valid, so we surface
  * `readError` and let the caller fail closed instead of duplicating the lead.
  */
@@ -1241,7 +1242,11 @@ async function resolveQuoteLeadRefs(
   if (!rawQuoteId && !rawLeadId && !rawLeadActionId) {
     return { quoteId: null, leadId: null, hadRefs: false, fallbackReason: null, noFallback: false, readError: false }
   }
-  const noFallback = rawLeadActionId !== null
+  // A card that names its lead (the exact create_lead action, or the lead itself:
+  // the owner's "Book this job" and Call Copilot both name one exact lead) never
+  // gets a replacement lead when that one no longer resolves. Only a quote-only
+  // or reference-free payload keeps the historical create fallback.
+  const noFallback = rawLeadActionId !== null || rawLeadId !== null
   // A lead is named one way only; two at once is never resolved (and never replaced).
   if (rawLeadActionId && (rawLeadId || rawQuoteId)) {
     return { quoteId: null, leadId: null, hadRefs: true, fallbackReason: "lead_action_unresolved", noFallback, readError: false }
@@ -1438,6 +1443,34 @@ async function applyQuoteBookingBookkeeping(
   return { leadId: refs.leadId, createFallback: !refs.leadId }
 }
 
+/**
+ * A booking's one canonical result is the lead it booked, or the appointment when
+ * it kept no lead. A re-driven claim (the write committed but its response was
+ * lost, so the card went back to pending) must land on that same result: keep one
+ * already recorded, otherwise record it, or the card reads "unconfirmed" forever.
+ */
+async function settleReplayedBookingResult(
+  supabase: SupabaseClient,
+  claimed: ClaimedAction,
+  leadId: string | null,
+  appointmentId: string
+): Promise<{ ok: true; resultId: string } | { ok: false; error: string }> {
+  if (claimed.result_id) return { ok: true, resultId: claimed.result_id }
+  const resultId = leadId ?? appointmentId
+  const { error } = await supabase
+    .from("pending_actions")
+    .update({ result_id: resultId })
+    .eq("id", claimed.id)
+    .eq("shop_id", claimed.shop_id)
+  if (error) {
+    return {
+      ok: false,
+      error: `Booking result could not be recorded: ${error.message}`,
+    }
+  }
+  return { ok: true, resultId }
+}
+
 async function executeBookAppointment(
   supabase: SupabaseClient,
   claimed: ClaimedAction,
@@ -1471,13 +1504,18 @@ async function executeBookAppointment(
       // P0-009: idempotent repair — a crash between the appointment write
       // and the quote/lead bookkeeping must not leave them stale forever.
       // No-op for payloads without quote refs (voice bookings).
-      await applyQuoteBookingBookkeeping(supabase, claimed, proposal, priorId)
+      const { leadId } = await applyQuoteBookingBookkeeping(supabase, claimed, proposal, priorId)
+      const settled = await settleReplayedBookingResult(supabase, claimed, leadId, priorId)
+      if (!settled.ok) {
+        await rollbackClaim(supabase, claimed)
+        return { ok: false, error: settled.error }
+      }
       await ensureBookingConfirmation(supabase, claimed, proposal, priorId)
       return {
         ok: true,
         status: "executed",
         actionType: "book_appointment",
-        resultId: priorId,
+        resultId: settled.resultId,
         proposal,
         calendarEventId: null,
       }
@@ -1623,13 +1661,18 @@ async function executeBookAppointment(
       `[approvals] booking replay for action ${claimed.id} — appointment ${appointmentId} already exists; returning executed idempotently`
     )
     // P0-009: same idempotent quote/lead repair as the fast-path above.
-    await applyQuoteBookingBookkeeping(supabase, claimed, proposal, appointmentId)
+    const { leadId } = await applyQuoteBookingBookkeeping(supabase, claimed, proposal, appointmentId)
+    const settled = await settleReplayedBookingResult(supabase, claimed, leadId, appointmentId)
+    if (!settled.ok) {
+      await rollbackClaim(supabase, claimed)
+      return { ok: false, error: settled.error }
+    }
     await ensureBookingConfirmation(supabase, claimed, proposal, appointmentId)
     return {
       ok: true,
       status: "executed",
       actionType: "book_appointment",
-      resultId: appointmentId,
+      resultId: settled.resultId,
       proposal,
       calendarEventId: null,
     }
