@@ -11,6 +11,7 @@
  * `send_email` pending_actions, never send directly.
  */
 
+import { hasMailCredential } from "@/lib/google-access"
 import { randomUUID } from "node:crypto"
 
 import { servicePayload } from "@/lib/service-purpose"
@@ -401,7 +402,7 @@ async function executeAppointmentReminderEmail(
       reason: "recipe missing or wrong id",
     }
   }
-  if (!shop.aurinko_access_token_enc) {
+  if (!hasMailCredential(shop)) {
     return {
       agentId: agent.id,
       agentName: agent.name,
@@ -907,7 +908,7 @@ async function executeFreeformOutreach(
       reason: "Twilio number not connected",
     }
   }
-  if (plan.channel === "email" && !shop.aurinko_access_token_enc) {
+  if (plan.channel === "email" && !hasMailCredential(shop)) {
     return {
       agentId: agent.id,
       agentName: agent.name,
@@ -1429,7 +1430,7 @@ async function executeBookingApprovedPrepEmail(
       reason: "wrong event kind",
     }
   }
-  if (!shop.aurinko_access_token_enc) {
+  if (!hasMailCredential(shop)) {
     return {
       agentId: agent.id,
       agentName: agent.name,
@@ -1631,7 +1632,7 @@ async function executeReviewRequestEmail(
     reason,
   })
   if (event.kind !== "payment_received") return no("wrong event kind")
-  if (!shop.aurinko_access_token_enc) return no("Gmail not connected via Aurinko")
+  if (!hasMailCredential(shop)) return no("Gmail not connected via Aurinko")
   if (!event.customerEmail) return no("no email on file for the paying customer")
   const reviewLink = getReviewLink(shop)
   if (!reviewLink) return no("no review link set (Settings → Reviews)")

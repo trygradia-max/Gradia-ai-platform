@@ -68,13 +68,16 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe("wizard sequencing and legacy deep links", () => {
-  const shop = { twilio_phone_number: null, settings: { onboarding_step: 4 } }
+  const shop = { twilio_phone_number: null, settings: { onboarding_step: 4 } } // saved under the earlier order
   const at = (stepParam: string | undefined, over: Partial<{ shop: typeof shop | null; startFresh: boolean }> = {}) =>
     resolveInitialWizardStep({ stepParam, shop: "shop" in over ? (over.shop ?? null) : shop, startFresh: over.startFresh ?? false })
 
-  it("shows Starting point immediately after the shop profile and before number and help", () => {
-    expect(WIZARD_STEP_ORDER).toEqual([1, 4, 2, 3])
-    expect(WIZARD_STEP_ORDER.indexOf(4)).toBe(WIZARD_STEP_ORDER.indexOf(1) + 1)
+  it("puts the calendar, customers and leads after the shop profile", () => {
+    expect(WIZARD_STEP_ORDER).toEqual([1, 5, 6, 7])
+  })
+  it("opens the newer steps by name, so the older numbers keep their meaning", () => {
+    expect([at("calendar"), at("customers"), at("leads")]).toEqual([5, 6, 7])
+    expect(at("toString")).toBe(5) // not a step name
   })
   it("opens stable step ids directly", () => {
     expect([at("1"), at("2"), at("3"), at("4")]).toEqual([1, 2, 3, 4])
@@ -84,10 +87,10 @@ describe("wizard sequencing and legacy deep links", () => {
     expect(at("6")).toBe(3)
   })
   it("resumes the saved place for a missing, junk or out-of-range step", () => {
-    for (const p of [undefined, "", "abc", "0", "7", "-1", "4abc", "2.5"]) expect(at(p)).toBe(4)
+    for (const p of [undefined, "", "abc", "0", "7", "-1", "4abc", "2.5"]) expect(at(p)).toBe(5)
     // A repeated ?step= arrives as an array: resume the saved place rather than throw.
-    expect(resolveInitialWizardStep({ stepParam: ["2", "5"], shop, startFresh: false })).toBe(4)
-    expect(at("9", { shop: { twilio_phone_number: null, settings: {} } as never })).toBe(2) // no saved place, no number
+    expect(resolveInitialWizardStep({ stepParam: ["2", "5"], shop, startFresh: false })).toBe(5)
+    expect(at("9", { shop: { twilio_phone_number: null, settings: {} } as never })).toBe(5) // no saved place
   })
   it("never skips shop creation: no shop or a new-shop start opens the business profile", () => {
     expect(at("4", { shop: null })).toBe(1)

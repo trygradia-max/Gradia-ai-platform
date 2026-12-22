@@ -98,9 +98,15 @@ const DECISION_GROUPS: {
 export function RecoveryFlow({
   initialJobId,
   initialCandidates,
+  embedded = false,
+  onAdded,
 }: {
   initialJobId?: string
   initialCandidates?: ReviewCandidate[]
+  /** Inside setup: the step has its own heading, and a spreadsheet comes first. */
+  embedded?: boolean
+  /** Called once approved customers are saved. */
+  onAdded?: () => void
 }) {
   const router = useRouter()
   const [phase, setPhase] = React.useState<Phase>(
@@ -108,7 +114,7 @@ export function RecoveryFlow({
       ? "review"
       : "idle"
   )
-  const [source, setSource] = React.useState<ImportSourceType>("mbox")
+  const [source, setSource] = React.useState<ImportSourceType>(embedded ? "structured_csv" : "mbox")
   const [file, setFile] = React.useState<File | null>(null)
   const [jobId, setJobId] = React.useState<string | null>(initialJobId ?? null)
   const [estimate, setEstimate] = React.useState<ImportResponse["estimate"] | null>(null)
@@ -248,6 +254,7 @@ export function RecoveryFlow({
     )
     setCandidates((prev) => prev.filter((c) => !selected.has(c.key)))
     setSelected(new Set())
+    if (result.added + result.merged > 0) onAdded?.()
     router.refresh()
   }
 
@@ -281,6 +288,7 @@ export function RecoveryFlow({
           hint={activeSource.hint}
           uploading={phase === "uploading"}
           onScan={scan}
+          embedded={embedded}
         />
       ) : null}
 
@@ -417,6 +425,7 @@ function UploadStep({
   hint,
   uploading,
   onScan,
+  embedded,
 }: {
   sources: typeof SOURCES
   source: ImportSourceType
@@ -428,11 +437,12 @@ function UploadStep({
   hint: string
   uploading: boolean
   onScan: () => void
+  embedded: boolean
 }) {
   const [dragging, setDragging] = React.useState(false)
   return (
     <section className="space-y-5">
-      <SectionHeader
+      {embedded ? null : <SectionHeader
         eyebrow="Import your customers"
         title={
           <>
@@ -440,7 +450,7 @@ function UploadStep({
           </>
         }
         subhead="Upload a CSV from your CRM (or a contacts / email export) — we'll pull out names, phones, and vehicles into your Gradia CRM. You approve before anything's added, and we can draft win-backs for anyone who's gone quiet."
-      />
+      />}
 
       <div className="flex flex-wrap gap-2">
         {sources.map((s) => (

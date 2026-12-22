@@ -15,6 +15,8 @@ const SHOP_FIELDS = [
   "twilio_account_sid_enc", "twilio_auth_token_enc",
   "vapi_assistant_id", "vapi_phone_number_id", "voice_test_called_at", "voice_addon",
   "aurinko_access_token_enc", "aurinko_account_id", "aurinko_subscription_id",
+  // Whether the Google connection covers mail or only the calendar.
+  "settings",
 ].join(", ")
 
 /**

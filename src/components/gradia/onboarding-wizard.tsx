@@ -8,13 +8,19 @@ import {
   useReducedMotion,
 } from "framer-motion"
 import { ArrowRight, Check, Loader2, Sparkles } from "lucide-react"
+import { toast } from "sonner"
 
 import { saveOnboardingProgress } from "@/app/actions/onboarding"
 import { saveShop } from "@/app/actions/shop"
+import { applyDetailerTemplate } from "@/app/actions/services"
+import { saveWorkingHours } from "@/app/actions/working-hours"
 import type { ChannelReadinessResult } from "@/app/actions/channel-readiness"
 import type { A2pState } from "@/app/actions/a2p"
+import type { PublicFormEvidenceResult } from "@/app/actions/public-intake-tests"
+import { CalendarStep, CustomersStep, LeadsStep } from "@/components/gradia/onboarding-connect-steps"
 import {
   ChooseHelpStep,
+  HoursFields,
   NumberStep,
 } from "@/components/gradia/onboarding-launch-steps"
 import { FormField } from "@/components/gradia/form-field"
@@ -24,13 +30,36 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { EASE_OUT_EXPO } from "@/components/gradia/motion/page-stagger"
 import { StartingPointExperience } from "@/components/gradia/starting-point/starting-point-experience"
-import { readBusinessKind, WIZARD_STEP_ORDER } from "@/lib/onboarding"
+import type { WebsiteIntakeInitial } from "@/components/gradia/website-intake-card"
+import { readBusinessKind, WIZARD_STEP_ORDER, type WizardStep as Step } from "@/lib/onboarding"
 import { readShopTimeZone } from "@/lib/shop-time-zone"
 import { STRINGS } from "@/lib/strings"
 import { cn } from "@/lib/utils"
 import type { ShopRow } from "@/lib/types/database"
+import { formatWorkingHours, readWorkingHours } from "@/lib/working-hours"
 
-type Step = 1 | 2 | 3 | 4
+/** What the calendar, customer and lead steps need. Read on the server. */
+export type SetupConnections = {
+  calendarConnected: boolean
+  calendarAvailable: boolean
+  calendarProblem: string | null
+  canImport: boolean
+  hasServices: boolean
+  website: WebsiteIntakeInitial
+  websiteEvidence: PublicFormEvidenceResult
+  appOrigin: string
+}
+
+const NOTHING_CONNECTED: SetupConnections = {
+  calendarConnected: false,
+  calendarAvailable: false,
+  calendarProblem: null,
+  canImport: false,
+  hasServices: false,
+  website: { ok: false },
+  websiteEvidence: { ok: false },
+  appOrigin: "",
+}
 
 // Ids are persisted values (stable); the order owners see is WIZARD_STEP_ORDER.
 const STEP_LABELS: Record<Step, string> = {
@@ -38,6 +67,9 @@ const STEP_LABELS: Record<Step, string> = {
   2: STRINGS.pages.onboarding.steps.number,
   3: STRINGS.pages.onboarding.steps.help,
   4: STRINGS.pages.onboarding.steps.startingPoint,
+  5: STRINGS.pages.onboarding.steps.calendar,
+  6: STRINGS.pages.onboarding.steps.customers,
+  7: STRINGS.pages.onboarding.steps.leads,
 }
 
 export function OnboardingWizard({
@@ -48,6 +80,7 @@ export function OnboardingWizard({
   readiness,
   voiceOptions,
   vapiConfigured,
+  connections = NOTHING_CONNECTED,
 }: {
   initialShop: ShopRow | null
   initialStep: Step
@@ -58,6 +91,7 @@ export function OnboardingWizard({
   a2pState: A2pState
   voiceOptions: { id: string; label: string; description: string }[]
   vapiConfigured: boolean
+  connections?: SetupConnections
 }) {
   const router = useRouter()
   const [step, setStep] = React.useState<Step>(initialStep)
@@ -119,14 +153,43 @@ export function OnboardingWizard({
               <ShopStep
                 shop={shop}
                 forceCreate={forceCreate && !shop}
-                onSaved={(saved) => {
-                  // saveShop already persisted the place (the Starting point), so a refresh returns here.
-                  setShop(saved)
-                  setStep(4)
+                hasServices={connections.hasServices}
+                onCreated={setShop}
+                onSaved={() => {
+                  // saveShop already persisted the place (the calendar), so a refresh returns here.
+                  setStep(5)
                   router.refresh()
                 }}
               />
             ) : null}
+            {step === 5 && liveShop ? (
+              <CalendarStep
+                connected={connections.calendarConnected}
+                available={connections.calendarAvailable}
+                problem={connections.calendarProblem}
+                zone={readShopTimeZone(liveShop).zone}
+                onBack={() => void remember(1)}
+                onContinue={() => void remember(6)}
+              />
+            ) : null}
+            {step === 6 && liveShop ? (
+              <CustomersStep
+                canImport={connections.canImport}
+                onBack={() => void remember(5)}
+                onContinue={() => void remember(7)}
+              />
+            ) : null}
+            {step === 7 && liveShop ? (
+              <LeadsStep
+                shopId={liveShop.id}
+                shopName={liveShop.name}
+                website={connections.website}
+                evidence={connections.websiteEvidence}
+                appOrigin={connections.appOrigin}
+                onBack={() => void remember(6)}
+              />
+            ) : null}
+            {/* Direct links only: these wait on the Setup page. */}
             {step === 4 && liveShop ? (
               <StartingPointExperience
                 mode="wizard"
@@ -172,6 +235,14 @@ function StepIndicator({
 }) {
   const steps: readonly Step[] = WIZARD_STEP_ORDER
   const position = steps.indexOf(current) + 1
+  if (position === 0) {
+    return (
+      <div className="flex items-center justify-between gap-3">
+        <p className="label-eyebrow text-muted-foreground">{STRINGS.pages.onboarding.extraStep}</p>
+        <p className="text-xs font-medium tracking-tight text-foreground">{STEP_LABELS[current]}</p>
+      </div>
+    )
+  }
   return (
     <nav
       className="space-y-3.5"
@@ -316,11 +387,16 @@ function StepConnector({
 function ShopStep({
   shop,
   forceCreate,
+  hasServices,
+  onCreated,
   onSaved,
 }: {
   shop: ShopRow | null
   forceCreate: boolean
-  onSaved: (shop: ShopRow) => void
+  hasServices: boolean
+  /** The shop row exists. Later parts of this save can still fail and be retried. */
+  onCreated: (shop: ShopRow) => void
+  onSaved: () => void
 }) {
   const [pending, setPending] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
@@ -329,6 +405,9 @@ function ShopStep({
   // and saving this step is the owner's confirmation (validated on the server).
   const savedZone = shop ? readShopTimeZone(shop) : null
   const [timezone, setTimezone] = React.useState<string | null>(null)
+  const [hours, setHours] = React.useState(() => readWorkingHours(shop?.settings))
+  const [kind, setKind] = React.useState(() => readBusinessKind(shop?.settings))
+  const [starterMenu, setStarterMenu] = React.useState(false)
   const submitting = React.useRef(false)
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -344,29 +423,42 @@ function ShopStep({
     const name = String(fd.get("name") ?? "").trim()
     const location = String(fd.get("location") ?? "").trim() || null
     const phone = String(fd.get("phone") ?? "").trim() || null
-    const kind = fd.get("businessKind") === "general" ? "general" : "detailing"
 
     submitting.current = true
     setPending(true)
-    const result = await saveShop({
-      name,
-      location,
-      phone,
-      businessKind: kind,
-      timezone,
-      createNew: forceCreate,
-    }).finally(() => {
+    try {
+      const result = await saveShop({
+        name,
+        location,
+        phone,
+        businessKind: kind,
+        timezone,
+        createNew: forceCreate,
+      })
+      if (!result.ok) {
+        setError(result.error)
+        setFieldErrors(result.fieldErrors ?? {})
+        return
+      }
+      // From here a retry updates this shop instead of creating another.
+      onCreated(result.shop)
+
+      const savedHours = await saveWorkingHours(hours)
+      if (!savedHours.ok) {
+        setError(savedHours.error)
+        return
+      }
+      if (kind === "detailing" && starterMenu && !hasServices) {
+        const menu = await applyDetailerTemplate()
+        if (!menu.ok || menu.added === 0) toast.error(STRINGS.pages.onboarding.menuFailed)
+      }
+      onSaved()
+    } catch {
+      setError("Could not confirm that everything saved. Try again.")
+    } finally {
       submitting.current = false
       setPending(false)
-    })
-
-    if (!result.ok) {
-      setError(result.error)
-      setFieldErrors(result.fieldErrors ?? {})
-      return
     }
-
-    onSaved(result.shop)
   }
 
   return (
@@ -447,7 +539,8 @@ function ShopStep({
             type="radio"
             name="businessKind"
             value="detailing"
-            defaultChecked={readBusinessKind(shop?.settings) === "detailing"}
+            checked={kind === "detailing"}
+            onChange={() => setKind("detailing")}
             className="size-4 accent-primary"
           />
           Detailing
@@ -457,7 +550,8 @@ function ShopStep({
             type="radio"
             name="businessKind"
             value="general"
-            defaultChecked={readBusinessKind(shop?.settings) === "general"}
+            checked={kind === "general"}
+            onChange={() => setKind("general")}
             className="size-4 accent-primary"
           />
           Something else
@@ -465,7 +559,31 @@ function ShopStep({
         <p className="text-xs text-muted-foreground">
           Detailing service menus include optional vehicle-size and condition pricing.
         </p>
+        {kind === "detailing" && !hasServices ? (
+          <label className="flex min-h-11 items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={starterMenu}
+              onChange={(e) => setStarterMenu(e.target.checked)}
+              className="mt-0.5 size-4 accent-primary"
+            />
+            <span>
+              {STRINGS.pages.onboarding.menuLabel}
+              <span className="block text-xs text-muted-foreground">{STRINGS.pages.onboarding.menuHint}</span>
+            </span>
+          </label>
+        ) : null}
       </fieldset>
+      <div className="grid gap-1.5">
+        <p className="text-sm font-medium text-foreground">{STRINGS.pages.onboarding.hoursLabel}</p>
+        <p className="text-sm text-muted-foreground">{formatWorkingHours(hours)}</p>
+        <details>
+          <summary className="inline-flex min-h-11 cursor-pointer items-center text-sm text-accent-text underline-offset-4 hover:underline">
+            {STRINGS.pages.onboarding.hoursEdit}
+          </summary>
+          <HoursFields hours={hours} onChange={setHours} />
+        </details>
+      </div>
       {error ? (
         <p className="text-sm text-status-danger-fg" role="alert">
           {error}

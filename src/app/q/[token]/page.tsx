@@ -4,6 +4,7 @@ import { notFound } from "next/navigation"
 
 import { loadPublicQuote } from "@/app/actions/quote-response"
 import { QuoteResponsePanel } from "@/components/gradia/quote-response-panel"
+import { loadQuoteOpenTimes } from "@/lib/data/quote-times"
 import { isQuoteExpired } from "@/lib/quotes"
 import { formatPriceUsd } from "@/lib/service-pricing"
 import { STRINGS } from "@/lib/strings"
@@ -41,6 +42,12 @@ export default async function PublicQuotePage({
   // enforcement can't disagree ("Good through" means through that day).
   const settled = ["accepted", "declined", "booked"].includes(quote.status)
   const expired = quote.status === "expired" || (!settled && isQuoteExpired(quote.valid_until))
+
+  // Not awaited: the price shows right away while the calendar is read.
+  const openTimes =
+    !calendarLink && !expired && (quote.status === "sent" || quote.status === "viewed")
+      ? loadQuoteOpenTimes(token)
+      : undefined
 
   return (
     <main className="min-h-screen bg-background px-4 py-10 text-foreground sm:py-16">
@@ -107,6 +114,7 @@ export default async function PublicQuotePage({
           initialBookingStaged={quote.bookingStaged}
           expired={expired}
           calendarLink={calendarLink}
+          openTimes={openTimes}
           shopPhone={shop.phone}
         />
 

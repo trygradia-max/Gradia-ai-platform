@@ -1,9 +1,11 @@
 /**
- * First-run wizard — four steps, with an explicit saved place.
- * Your business → Starting point → Your number → What would you like help with first?
+ * First-run setup — four steps, with an explicit saved place.
+ * Your business → Your calendar → Your customers → Your leads.
  *
- * Step ids are stable persisted values, NOT positions: 1 business, 2 number, 3 help (unchanged, so every
- * saved place keeps its meaning) and 4 the Starting point. Display order is `WIZARD_STEP_ORDER`.
+ * Step ids are stable persisted values, NOT positions. 1 business, 5 calendar,
+ * 6 customers and 7 leads are the setup. 2 number, 3 help and 4 Starting point
+ * were part of an earlier order: they still open from a direct link and otherwise
+ * wait on the Setup page. Display order is `WIZARD_STEP_ORDER`.
  */
 
 import { describeA2pRegistration, type A2pNextAction, type A2pRegistrationState } from "@/lib/a2p-state"
@@ -11,13 +13,16 @@ import type { A2pRegistrationStatus } from "@/lib/types/database"
 import type { ShopRow } from "@/lib/types/database"
 import type { AutonomyMode } from "@/lib/autonomy"
 
-export type WizardStep = 1 | 2 | 3 | 4
+export type WizardStep = 1 | 2 | 3 | 4 | 5 | 6 | 7
 
-/** The order owners see. The Starting point follows the business profile, before number and connector setup. */
-export const WIZARD_STEP_ORDER: readonly WizardStep[] = [1, 4, 2, 3]
+/** The order owners see (founder decision 2026-12-22): real data first, everything else after. */
+export const WIZARD_STEP_ORDER: readonly WizardStep[] = [1, 5, 6, 7]
+
+/** Link names for the newer steps. The numbers 5 and 6 already mean something in older links. */
+const NAMED_STEPS: Record<string, WizardStep> = { calendar: 5, customers: 6, leads: 7 }
 export type BusinessKind = "detailing" | "general"
 
-type WizardShopFields = Partial<Pick<ShopRow, "settings" | "twilio_phone_number">>
+type WizardShopFields = Partial<Pick<ShopRow, "settings">>
 
 export function readBusinessKind(
   settings: Record<string, unknown> | null | undefined
@@ -37,25 +42,22 @@ export function readSavedWizardStep(
   settings: Record<string, unknown> | null | undefined
 ): WizardStep | null {
   const step = settings?.onboarding_step
-  return step === 1 || step === 2 || step === 3 || step === 4 ? step : null
+  return typeof step === "number" && Number.isInteger(step) && step >= 1 && step <= 7 ? (step as WizardStep) : null
 }
 
 /**
- * Resume at the saved step when one exists. Otherwise start at the
- * number when it is still missing, then the help step.
+ * Resume at the saved step when it is part of setup. A place saved under the
+ * earlier order means the business is already saved, so it resumes at the calendar.
  */
 export function deriveWizardStep(shop: WizardShopFields | null): WizardStep {
   if (!shop) return 1
   const saved = readSavedWizardStep(shop.settings)
-  if (saved) return saved
-  const skipped = shop.settings?.onboarding_number_skipped === true
-  if (!shop.twilio_phone_number && !skipped) return 2
-  return 3
+  return saved && WIZARD_STEP_ORDER.includes(saved) ? saved : 5
 }
 
 /**
- * Where `/onboarding` opens. Stable ids 1–4 open their step; the six-step wizard's legacy links keep working
- * (`?step=5` was the number, `?step=6` phone help). A link never jumps past shop creation: with no shop, or
+ * Where `/onboarding` opens. `calendar`, `customers` and `leads` open by name, and 1–4 by id. The six-step wizard's
+ * links keep working (`?step=5` was the number, `?step=6` phone help). A link never jumps past shop creation: with no shop, or
  * when adding another shop (`?new=1`), the wizard opens at the business profile. Anything else, including
  * junk, resumes the saved place. Legacy `?step=4` (once the inbox step) now opens the Starting point, which
  * follows the business profile; no in-app link uses it.
@@ -68,6 +70,7 @@ export function resolveInitialWizardStep(input: {
 }): WizardStep {
   if (input.startFresh || !input.shop) return 1
   const raw = typeof input.stepParam === "string" ? input.stepParam.trim() : ""
+  if (Object.hasOwn(NAMED_STEPS, raw)) return NAMED_STEPS[raw]
   const requested = /^\d+$/.test(raw) ? Number(raw) : NaN
   if (requested === 1 || requested === 2 || requested === 3 || requested === 4) return requested
   if (requested === 5) return 2

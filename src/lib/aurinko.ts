@@ -19,6 +19,7 @@
  */
 
 import { createHmac, timingSafeEqual } from "node:crypto"
+import { GOOGLE_SCOPES } from "@/lib/google-access"
 import type { SupabaseClient } from "@supabase/supabase-js"
 
 import { encryptSecret, tryDecryptSecret } from "@/lib/crypto"
@@ -64,7 +65,7 @@ function basicAuthHeader(): string {
  * support shipped will need to disconnect + reconnect to grant the
  * new scopes.
  */
-const DEFAULT_SCOPES = "Mail.Read Mail.ReadWrite Mail.Send Calendar.ReadWrite"
+const DEFAULT_SCOPES = GOOGLE_SCOPES.calendar_and_mail
 
 export function buildAuthorizeUrl(input: {
   returnUrl: string

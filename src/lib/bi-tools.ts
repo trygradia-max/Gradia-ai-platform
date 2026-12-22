@@ -553,8 +553,8 @@ async function checkSetupStatus(
       connected: connection.calendar.connected,
       detail: null,
       reason: connection.calendar.connected
-        ? "Google Calendar inherits from the Gmail connection."
-        : "Calendar lights up automatically when Gmail is connected.",
+        ? "Google Calendar is connected."
+        : "Google Calendar isn't connected yet — connect via Settings → Email.",
     },
   ]
   const connectedCount = channels.filter((c) => c.connected).length

@@ -17,6 +17,10 @@ compressing unlike numbers into false precision.
 
 ## Onboarding placement
 
+> **Founder addendum, 2026-12-22 (Pacific).** The Starting point no longer sits inside the
+> numbered setup. Setup is business, calendar, customers, leads. The assessment waits on the
+> Setup page and still opens from `/starting-point`. This replaces the placement below.
+
 Add **Starting point** after the required shop profile and before service/menu and
 connector setup. It is resumable and may be completed with `unknown` values. A shop
 can continue setup without guessing. Submission creates an immutable assessment

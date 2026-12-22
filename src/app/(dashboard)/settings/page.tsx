@@ -6,7 +6,6 @@ import { getChannelReadiness } from "@/app/actions/channel-readiness"
 import { getByoSmsAttestation } from "@/app/actions/byo-sms-attestation"
 import { ChannelReadinessPanel } from "@/components/gradia/channel-readiness-panel"
 import { ByoSmsAttestationCard } from "@/components/gradia/byo-sms-attestation-card"
-import { headers } from "next/headers"
 import Link from "next/link"
 import { Bot, Briefcase, Calendar, ChevronRight, Shield } from "lucide-react"
 
@@ -60,6 +59,7 @@ import { listServicesForCurrentShop } from "@/lib/data/services"
 import { listReviewedMemory } from "@/lib/knowledge"
 import { listMcpTokensForCurrentShop } from "@/app/actions/mcp"
 import { getUsageState } from "@/app/actions/billing"
+import { resolveAppOrigin } from "@/lib/app-origin"
 import { readAutonomy } from "@/lib/autonomy"
 import { integrationEnabled } from "@/lib/features"
 import { getReviewLink } from "@/lib/review-link"
@@ -71,24 +71,11 @@ import type { ShopRow } from "@/lib/types/database"
 
 export const dynamic = "force-dynamic"
 
-async function resolveWebhookBaseUrl(): Promise<string> {
-  const configured = process.env.GRADIA_DASHBOARD_URL?.trim()
-  if (configured) {
-    try {
-      return new URL(configured).origin
-    } catch {
-      // fall through to header-based detection
-    }
-  }
-  const h = await headers()
-  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000"
-  const proto =
-    h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https")
-  return `${proto}://${host}`
-}
-
 const KNOWN_EMAIL_STATUSES = new Set([
   "ok",
+  "calendar_ok",
+  "calendar_denied",
+  "calendar_unreadable",
   "denied",
   "missing_params",
   "state_mismatch",
@@ -141,7 +128,7 @@ export default async function SettingsPage({
   const autonomyDefault = readAutonomy(shop).default
   const knowledgeEntries = await listReviewedMemory(supabase, shopCtx.id)
   const mcpTokens = await listMcpTokensForCurrentShop()
-  const baseUrl = await resolveWebhookBaseUrl()
+  const baseUrl = await resolveAppOrigin()
   const smsWebhookUrl = `${baseUrl}/api/twilio/sms`
   // One connection truth + one availability source (UX-001): the tiles, the
   // cards below them, Home, and onboarding all read these same predicates.
@@ -158,6 +145,9 @@ export default async function SettingsPage({
     rawEmailStatus && KNOWN_EMAIL_STATUSES.has(rawEmailStatus)
       ? (rawEmailStatus as
           | "ok"
+          | "calendar_ok"
+          | "calendar_denied"
+          | "calendar_unreadable"
           | "denied"
           | "missing_params"
           | "state_mismatch"
@@ -284,7 +274,7 @@ export default async function SettingsPage({
               help={STRINGS.help.settings.calendar}
               connectedLabel={connection.calendar.identity}
               connectedDetail="On the books"
-              connectHref="/api/aurinko/auth/start"
+              connectHref="/api/aurinko/auth/start?access=calendar"
               popup
               manageHref="#email"
             />
@@ -365,8 +355,11 @@ export default async function SettingsPage({
         <section id="email">
           <ManagerNotificationSettings key={notificationSettings?.settings.revision ?? "unavailable"} initial={notificationSettings}/>
           <EmailSettingsCard
-            initialConnected={connection.email.connected}
-            initialAccountEmail={connection.email.identity}
+            key={JSON.stringify([shopCtx.id, connection.email.connected, connection.calendar.connected, shop?.aurinko_account_email])}
+            shopId={shopCtx.id}
+            initialConnected={connection.calendar.connected}
+            initialMailConnected={connection.email.connected}
+            initialAccountEmail={shop?.aurinko_account_email?.trim() || null}
             available={availability.email}
             callbackStatus={emailStatus}
           />

@@ -13,9 +13,15 @@ const jar = vi.hoisted(() => ({
 }))
 const mocks = vi.hoisted(() => ({
   exchange: vi.fn(),
+  jobberExchange: vi.fn(),
+  shopId: "shop-1",
+  ownerId: "owner-1",
   account: vi.fn(),
   subscribe: vi.fn(),
   update: vi.fn(),
+  probe: vi.fn(),
+  authorize: vi.fn(),
+  shopRow: {} as Record<string, unknown> | null,
 }))
 
 vi.mock("next/headers", () => ({
@@ -37,21 +43,50 @@ vi.mock("next/navigation", () => ({
     throw Object.assign(new Error("NEXT_REDIRECT"), { redirectUrl: url })
   },
 }))
-vi.mock("@/lib/shop", () => ({ requireShop: vi.fn(async () => ({ id: "shop-1" })) }))
+vi.mock("@/lib/shop", () => ({
+  requireShop: async () => ({ id: mocks.shopId }),
+  requireUser: async () => ({ id: mocks.ownerId }),
+}))
+vi.mock("@/lib/jobber", () => ({
+  buildAuthorizeUrl: ({ state }: { state: string }) => `https://jobber.invalid/authorize?state=${state}`,
+  exchangeAuthorizationCode: mocks.jobberExchange,
+  fetchAccountInfo: async () => ({ id: "acct", name: "Test" }),
+}))
+vi.mock("@/lib/crm-health", () => ({ markCrmJustConnected: vi.fn() }))
 vi.mock("@/lib/request-origin", () => ({ resolveInteractiveOrigin: () => "https://app.example" }))
 vi.mock("@/lib/crypto", () => ({ encryptSecret: (v: string) => `enc:${v}` }))
 vi.mock("@/lib/aurinko", () => ({
-  buildAuthorizeUrl: ({ state }: { state: string }) => `https://aurinko.invalid/authorize?state=${state}`,
+  buildAuthorizeUrl: (input: { state: string; scopes?: string }) => {
+    mocks.authorize(input)
+    return `https://aurinko.invalid/authorize?state=${input.state}`
+  },
   exchangeAuthCode: mocks.exchange,
   getAccount: mocks.account,
   createMessagesSubscription: mocks.subscribe,
 }))
+vi.mock("@/lib/calendar-read-check", () => ({ probePrimaryCalendarRead: mocks.probe }))
 vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn(async () => ({
-    from: () => ({ update: (row: unknown) => ({ eq: () => mocks.update(row) }) }),
+    from: () => ({
+      select: () => {
+        const query = { eq: () => query, maybeSingle: async () => ({ data: mocks.shopRow, error: null }) }
+        return query
+      },
+      update: (row: unknown) => {
+        const filters = new Map<string, string>()
+        const query = {
+          eq(key: string, value: string) { filters.set(key, value); return query },
+          select() { return query },
+          maybeSingle: () => mocks.update(row, Object.fromEntries(filters)),
+        }
+        return query
+      },
+    }),
   })),
 }))
 
+import { GET as jobberStart } from "@/app/api/jobber/auth/start/route"
+import { GET as jobberCallback } from "@/app/api/jobber/auth/callback/route"
 import { GET as callbackGET } from "@/app/api/aurinko/auth/callback/route"
 import { GET as startGET } from "@/app/api/aurinko/auth/start/route"
 import { finishOauth, jsonForInlineScript } from "@/lib/oauth-popup"
@@ -224,6 +259,10 @@ async function runStart(next?: string) {
 }
 
 beforeEach(() => {
+  mocks.ownerId = "owner-1"
+  mocks.shopId = "shop-1"
+  mocks.jobberExchange.mockReset().mockResolvedValue({ accessToken: "tok" })
+  vi.stubEnv("JOBBER_CLIENT_ID", "synthetic-client")
   jar.values.clear()
   jar.set.mockClear()
   jar.deleted.length = 0
@@ -232,14 +271,17 @@ beforeEach(() => {
   mocks.exchange.mockReset().mockResolvedValue({ accessToken: "tok", expiresAt: "2030-01-01T00:00:00Z" })
   mocks.account.mockReset().mockResolvedValue({ id: "acct", email: "owner@example.test" })
   mocks.subscribe.mockReset().mockResolvedValue({ id: "sub-1" })
-  mocks.update.mockReset().mockResolvedValue({ error: null })
+  mocks.shopRow = { settings: { custom_rule: "retain" } }
+  mocks.authorize.mockReset()
+  mocks.probe.mockReset().mockResolvedValue({ state: "readable", httpStatus: 200 })
+  mocks.update.mockReset().mockResolvedValue({ data: { id: "shop-1" }, error: null })
 })
 
 describe("Aurinko start route", () => {
   it.each(ALLOWED)("stores allowed next %s in the cookie", async path => {
     await runStart(path)
     expect(jar.values.get("aurinko_oauth_next")).toBe(path)
-    expect(jar.values.get("aurinko_oauth_state")).toMatch(/^[0-9a-f]{48}$/)
+    expect(jar.values.get("aurinko_oauth_state")).toMatch(/^[0-9a-f]{48}\.owner-1\.shop-1$/)
   })
   it.each(REJECTED.filter(([, v]) => typeof v === "string" && v !== ""))(
     "does not store rejected next (%s) and still starts the flow",
@@ -280,11 +322,11 @@ async function landing(res: Response) {
   return { html, to: replaced[0] }
 }
 
-const OK_PARAMS = { code: "synthetic-code", state: "nonce-1" }
+const OK_PARAMS = { code: "synthetic-code", state: "a".repeat(48) }
 
 describe("Aurinko callback route", () => {
   beforeEach(() => {
-    jar.values.set("aurinko_oauth_state", "nonce-1")
+    jar.values.set("aurinko_oauth_state", `${OK_PARAMS.state}.owner-1.shop-1`)
   })
 
   it("lands on an allowed next path after success", async () => {
@@ -348,5 +390,107 @@ describe("Aurinko callback route", () => {
     await callbackGET(callbackRequest(OK_PARAMS))
     expect(jar.values.size).toBe(0)
     expect(jar.deleted).toEqual(expect.arrayContaining(["aurinko_oauth_state", "aurinko_oauth_next"]))
+  })
+})
+
+describe.each([
+  ["aurinko", startGET, callbackGET, "email"],
+  ["jobber", jobberStart, jobberCallback, "jobber"],
+] as const)("%s connection stays with the initiating owner and shop", (provider, start, callback, param) => {
+  async function begin() {
+    const request = new Request(`https://app.example/api/${provider}/auth/start`)
+    const redirect = await start(request).catch((e: { redirectUrl: string }) => e.redirectUrl)
+    if (typeof redirect !== "string") throw new Error("No redirect")
+    const state = new URL(redirect).searchParams.get("state")!
+    expect(state).toMatch(/^[a-f0-9]{48}$/)
+    expect(redirect).not.toContain("shop-1")
+    expect(redirect).not.toContain("owner-1")
+    return new Request(`https://app.example/api/${provider}/auth/callback?code=code&state=${state}`)
+  }
+
+  it.each(["shopId", "ownerId"] as const)("refuses a changed %s before any provider work", async field => {
+    const req = await begin()
+    mocks[field] = "different"
+    expect((await landing(await callback(req))).to).toBe(`/settings?${param}=state_mismatch`)
+    expect(mocks.exchange).not.toHaveBeenCalled()
+    expect(mocks.jobberExchange).not.toHaveBeenCalled()
+    expect(mocks.update).not.toHaveBeenCalled()
+    expect(jar.values.size).toBe(0)
+  })
+
+  it("saves once for the original owner and rejects a repeated return", async () => {
+    const req = await begin()
+    expect((await landing(await callback(req))).to).toBe(`/settings?${param}=ok`)
+    expect(mocks.update).toHaveBeenCalledWith(expect.any(Object), expect.objectContaining({ id: "shop-1", owner_id: "owner-1" }))
+    expect((await landing(await callback(req))).to).toBe(`/settings?${param}=state_mismatch`)
+    expect(mocks.update).toHaveBeenCalledOnce()
+  })
+
+  it("does not report success when the owner has lost access at save time", async () => {
+    const req = await begin()
+    mocks.update.mockResolvedValueOnce({ error: null, data: null })
+    expect((await landing(await callback(req))).to).toBe(`/settings?${param}=save_failed`)
+  })
+})
+
+describe("calendar-only connection", () => {
+  const MAILBOX = { aurinko_access_token_enc: "enc", aurinko_account_id: 7 }
+  async function start(query: string) {
+    return startGET(new Request(`https://app.example/api/aurinko/auth/start${query}`)).catch(
+      (e: { redirectUrl: string }) => e.redirectUrl
+    )
+  }
+  async function finish(next?: string) {
+    jar.values.set("aurinko_oauth_state", `${OK_PARAMS.state}.owner-1.shop-1`)
+    jar.values.set("aurinko_oauth_access", "calendar")
+    if (next) jar.values.set("aurinko_oauth_next", next)
+    return (await landing(await callbackGET(callbackRequest(OK_PARAMS)))).to
+  }
+
+  it("asks Google for the calendar only, and for both without the parameter", async () => {
+    await start("?access=calendar")
+    expect(mocks.authorize).toHaveBeenLastCalledWith(expect.objectContaining({ scopes: "Calendar.ReadWrite" }))
+    expect(jar.values.get("aurinko_oauth_access")).toBe("calendar")
+    await start("?access=anything-else")
+    expect(mocks.authorize).toHaveBeenLastCalledWith(
+      expect.objectContaining({ scopes: "Mail.Read Mail.ReadWrite Mail.Send Calendar.ReadWrite" })
+    )
+    expect(jar.values.has("aurinko_oauth_access")).toBe(false)
+  })
+  it("never replaces a working mailbox with a calendar-only grant", async () => {
+    mocks.shopRow = { ...MAILBOX, settings: {} }
+    expect(await start("?access=calendar&next=/calendar")).toBe("/calendar")
+    expect(mocks.authorize).not.toHaveBeenCalled()
+    mocks.shopRow = { ...MAILBOX, settings: { google_access: "calendar" } }
+    expect(await start("?access=calendar")).toContain("aurinko.invalid")
+  })
+  it("saves the narrower access with the credential, keeps other settings and subscribes to no mail", async () => {
+    expect(await finish("/calendar?week=2026-12-21")).toBe("/calendar?week=2026-12-21")
+    expect(mocks.subscribe).not.toHaveBeenCalled()
+    const [row, filters] = mocks.update.mock.calls[0]
+    expect(row).toMatchObject({
+      aurinko_subscription_id: null,
+      settings: { custom_rule: "retain", google_access: "calendar" },
+    })
+    expect(filters.settings).toBe(JSON.stringify({ custom_rule: "retain" }))
+    expect(jar.values.size).toBe(0)
+  })
+  it("adding Gmail later records the full access again", async () => {
+    mocks.shopRow = { settings: { google_access: "calendar" } }
+    jar.values.set("aurinko_oauth_state", `${OK_PARAMS.state}.owner-1.shop-1`)
+    await callbackGET(callbackRequest(OK_PARAMS))
+    expect(mocks.update.mock.calls[0][0]).toMatchObject({
+      aurinko_subscription_id: "sub-1",
+      settings: { google_access: "calendar_and_mail" },
+    })
+  })
+  it.each([
+    ["permission_denied", "calendar_denied"],
+    ["timeout", "calendar_unreadable"],
+  ])("saves nothing when the calendar answers %s", async (state, status) => {
+    mocks.probe.mockResolvedValue({ state, httpStatus: null })
+    expect(await finish()).toBe(`/settings?email=${status}`)
+    expect(await finish("/onboarding?step=calendar")).toBe(`/onboarding?step=calendar&calendar=${status}`)
+    expect(mocks.update).not.toHaveBeenCalled()
   })
 })

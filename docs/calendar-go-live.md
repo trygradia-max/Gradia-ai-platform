@@ -1,5 +1,8 @@
 # Google Calendar Go-Live
 
+> **2026-12-22:** the calendar can now be connected on its own (`/api/aurinko/auth/start?access=calendar`,
+> scope `Calendar.ReadWrite`). Without that parameter the request is still Gmail and Calendar together.
+
 We reuse the **Aurinko** connection for Calendar — one OAuth, two
 channels. There's no separate Google OAuth flow to wire up.
 

@@ -1,10 +1,14 @@
 import { redirect } from "next/navigation"
+import { listPublicIntakeForms } from "@/app/actions/public-intake-forms"
+import { listPublicIntakeEvidence } from "@/app/actions/public-intake-tests"
 import { getChannelReadiness } from "@/app/actions/channel-readiness"
 import { getA2pState } from "@/app/actions/a2p"
 import { GrainOverlay } from "@/components/gradia/grain-overlay"
 import { MeshBackground } from "@/components/gradia/mesh-background"
-import { OnboardingWizard } from "@/components/gradia/onboarding-wizard"
-import { integrationAvailability } from "@/lib/data/connections"
+import { OnboardingWizard, type SetupConnections } from "@/components/gradia/onboarding-wizard"
+import { connectionStatus, integrationAvailability } from "@/lib/data/connections"
+import { isPaid } from "@/lib/entitlements"
+import { resolveAppOrigin } from "@/lib/app-origin"
 import { resolveInitialWizardStep } from "@/lib/onboarding"
 import { STRINGS } from "@/lib/strings"
 import { getOptionalShop, requireUser } from "@/lib/shop"
@@ -17,11 +21,11 @@ export const dynamic = "force-dynamic"
 export default async function OnboardingPage({
   searchParams,
 }: {
-  searchParams: Promise<{ new?: string | string[]; step?: string | string[] }>
+  searchParams: Promise<{ new?: string | string[]; step?: string | string[]; calendar?: string | string[] }>
 }) {
   await requireUser()
   const supabase = await createClient()
-  const { new: isNew, step: stepParam } = await searchParams
+  const { new: isNew, step: stepParam, calendar: calendarProblem } = await searchParams
   const startFresh = isNew === "1"
 
   // For "add another shop" we deliberately ignore any existing shop
@@ -51,6 +55,7 @@ export default async function OnboardingPage({
   const isResuming = Boolean(shop) && !startFresh
   const a2pState = shop ? await getA2pState() : { status: "none" as const, failureReason: null, business: null }
   const readiness = shop ? await getChannelReadiness() : undefined
+  const connections = shop ? await loadConnections(supabase, shop, calendarProblem) : undefined
   const voiceOptions = listVoiceOptions()
   const vapiConfigured = integrationAvailability().voice
 
@@ -85,7 +90,32 @@ export default async function OnboardingPage({
         readiness={readiness}
         voiceOptions={voiceOptions}
         vapiConfigured={vapiConfigured}
+        connections={connections}
       />
     </div>
   )
+}
+
+async function loadConnections(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  shop: ShopRow,
+  problem: string | string[] | undefined
+): Promise<SetupConnections> {
+  const [website, websiteEvidence, services, appOrigin] = await Promise.all([
+    listPublicIntakeForms(shop.id),
+    listPublicIntakeEvidence(shop.id),
+    supabase.from("services").select("id", { count: "exact", head: true }).eq("shop_id", shop.id),
+    resolveAppOrigin(),
+  ])
+  return {
+    calendarConnected: connectionStatus(shop).calendar.connected,
+    calendarAvailable: integrationAvailability().calendar,
+    calendarProblem: typeof problem === "string" ? problem : null,
+    canImport: isPaid(shop),
+    // An unread count never offers a starter menu on top of an existing one.
+    hasServices: Boolean(services.error) || (services.count ?? 0) > 0,
+    website,
+    websiteEvidence,
+    appOrigin,
+  }
 }
