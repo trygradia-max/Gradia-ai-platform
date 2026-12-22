@@ -16,7 +16,7 @@ import { toast } from "sonner"
 import { blockTime, rescheduleJob } from "@/app/actions/jobs"
 import { STRINGS } from "@/lib/strings"
 import { JobCardSheet } from "@/components/gradia/job-card-sheet"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import {
   Dialog,
   DialogContent,
@@ -44,6 +44,7 @@ import {
 import { deviceTimeZone, timeZoneLabel } from "@/lib/shop-time-zone"
 import { setJobStatus } from "@/app/actions/jobs"
 import type { CalendarDay, CalendarJob, CalendarWeek } from "@/lib/data/calendar"
+import { googleEventsOnDay, type GoogleEventOnDay, type GoogleWeek } from "@/lib/google-week"
 import type { JobStatus } from "@/lib/types/database"
 import { cn } from "@/lib/utils"
 
@@ -82,12 +83,35 @@ function warnIfCalendarUnconfirmed(unconfirmed: boolean | undefined) {
   if (notice) toast.warning(notice, { duration: CALENDAR_NOTICE_MS })
 }
 
-export function CalendarWeekView({ initial }: { initial: CalendarWeek }) {
-  // Week-specific dialogs and pending drag operations cannot follow navigation.
-  return <Week key={initial.weekKey} initial={initial} />
+type GoogleProps = {
+  /** The shop's own Google events. Streams in after Gradia's jobs. */
+  google?: Promise<GoogleWeek>
+  googleAvailable?: boolean
 }
 
-function Week({ initial }: { initial: CalendarWeek }) {
+export function CalendarWeekView({ initial, ...google }: { initial: CalendarWeek } & GoogleProps) {
+  // Week-specific dialogs and pending drag operations cannot follow navigation.
+  return <Week key={initial.weekKey} initial={initial} {...google} />
+}
+
+/** null until the first answer. A refresh keeps the last answer on screen until the next one lands. */
+function useGoogleWeek(promise: Promise<GoogleWeek> | undefined): GoogleWeek | null {
+  const [week, setWeek] = React.useState<GoogleWeek | null>(null)
+  React.useEffect(() => {
+    if (!promise) return
+    let current = true
+    promise.then(
+      (value) => { if (current) setWeek(value) },
+      () => { if (current) setWeek({ state: "unavailable" }) }
+    )
+    return () => { current = false }
+  }, [promise])
+  return week
+}
+
+function Week({ initial, google, googleAvailable = false }: { initial: CalendarWeek } & GoogleProps) {
+  const googleWeek = useGoogleWeek(google)
+  const googleEvents = googleWeek?.state === "ok" ? googleWeek.events : []
   const router = useRouter()
   const [jobs, setJobs] = React.useState(initial.jobs)
   const [serverJobs, setServerJobs] = React.useState(initial.jobs)
@@ -227,6 +251,7 @@ function Week({ initial }: { initial: CalendarWeek }) {
       </div>
 
       <ZoneLine week={initial} device={device} />
+      {google ? <GoogleLine week={googleWeek} available={googleAvailable} weekKey={initial.weekKey} /> : null}
 
       {needsCalendarCheck.length > 0 ? (
         <section aria-label="Check Google Calendar" className="flex items-start gap-3 rounded-lg border border-status-warning-fg/30 bg-card px-4 py-3">
@@ -260,6 +285,7 @@ function Week({ initial }: { initial: CalendarWeek }) {
           const capacity = capacityMinutesOnWeekday(initial.workingHours, weekdayOfKey(day.key))
           const overCapacity = booked > capacity
           const isToday = day.key === initial.todayKey
+          const fromGoogle = googleEventsOnDay(googleEvents, day)
           return (
             <div key={day.key} className="min-w-0">
               <div className="flex items-center justify-between px-1 pb-1.5">
@@ -281,6 +307,12 @@ function Week({ initial }: { initial: CalendarWeek }) {
                   </span>
                 ) : null}
               </div>
+              {fromGoogle.filter((g) => g.allDay).map((g) => (
+                <p key={g.event.id} className="mb-1 truncate rounded-sm border border-dashed border-border px-2 py-0.5 text-[11px] text-muted-foreground" title={googleTitle(g)}>
+                  <span className="sr-only">{STRINGS.googleCalendar.fromGoogle}: </span>
+                  {googleTitle(g)} · {STRINGS.googleCalendar.allDay}
+                </p>
+              ))}
               <div
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => {
@@ -293,6 +325,9 @@ function Week({ initial }: { initial: CalendarWeek }) {
                 )}
                 style={{ height: (GRID_END_HOUR - GRID_START_HOUR) * 60 * PX_PER_MIN }}
               >
+                {fromGoogle.filter((g) => !g.allDay).map((g) => (
+                  <GoogleBlock key={g.event.id} item={g} zone={zone} />
+                ))}
                 {list.map((job) => {
                   const minutes = minutesIntoDay(job.scheduledAt, zone)
                   const top = Math.max(0, (minutes - GRID_START_HOUR * 60) * PX_PER_MIN)
@@ -342,7 +377,8 @@ function Week({ initial }: { initial: CalendarWeek }) {
       <div className="space-y-6 lg:hidden">
         {days.map((day) => {
           const list = jobsOn(day)
-          if (list.length === 0) return null
+          const fromGoogle = googleEventsOnDay(googleEvents, day)
+          if (list.length === 0 && fromGoogle.length === 0) return null
           const isToday = day.key === initial.todayKey
           return (
             <section key={day.key} className="space-y-2">
@@ -360,10 +396,21 @@ function Week({ initial }: { initial: CalendarWeek }) {
                   }
                 />
               ))}
+              {fromGoogle.map((g) => (
+                <div key={g.event.id} className="rounded-md border border-dashed border-border px-4 py-3">
+                  <p className="text-sm text-foreground">{googleTitle(g)}</p>
+                  <p className="text-xs text-muted-foreground">
+                    <span className="font-data">
+                      {g.allDay ? STRINGS.googleCalendar.allDay : `${formatTime(g.event.startIso, zone)}–${formatTime(g.event.endIso, zone)}`}
+                    </span>{" "}
+                    · {STRINGS.googleCalendar.fromGoogle}
+                  </p>
+                </div>
+              ))}
             </section>
           )
         })}
-        {jobs.length === 0 ? (
+        {jobs.length === 0 && googleEvents.length === 0 ? (
           <p className="rounded-md border border-border/60 bg-card px-6 py-12 text-center text-sm text-muted-foreground">
             Nothing on the books this week — approved bookings land here on
             their own.
@@ -398,6 +445,69 @@ function Week({ initial }: { initial: CalendarWeek }) {
         onConfirm={confirmConflictMove}
       />
     </div>
+  )
+}
+
+const googleTitle = (g: GoogleEventOnDay) => g.event.title ?? STRINGS.googleCalendar.untitled
+
+/** A Google event on the grid: visible time, not a job. It can't be dragged or opened here. */
+function GoogleBlock({ item, zone }: { item: GoogleEventOnDay; zone: string }) {
+  const from = Math.max(item.startMinutes, GRID_START_HOUR * 60)
+  const to = Math.min(item.endMinutes, GRID_END_HOUR * 60)
+  // Outside the drawn hours: pin a slim marker to the nearest edge, so it is never hidden.
+  const outside = to <= from
+  const top = outside
+    ? item.startMinutes < GRID_START_HOUR * 60 ? 0 : (GRID_END_HOUR - GRID_START_HOUR) * 60 * PX_PER_MIN - 18
+    : (from - GRID_START_HOUR * 60) * PX_PER_MIN
+  const height = outside ? 18 : Math.max(18, (to - from) * PX_PER_MIN)
+  const label = `${formatTime(item.event.startIso, zone)} ${googleTitle(item)}`
+  return (
+    <div
+      data-google-event
+      title={`${label} (${STRINGS.googleCalendar.fromGoogle})`}
+      style={{ top, height }}
+      className="absolute inset-x-0.5 overflow-hidden rounded-md border border-dashed border-border bg-muted/30 px-2 py-0.5"
+    >
+      <p className="truncate text-[11px] text-muted-foreground">
+        <span className="sr-only">{STRINGS.googleCalendar.fromGoogle}: </span>
+        {label}
+      </p>
+    </div>
+  )
+}
+
+/** One line on what the page knows about Google right now. A failed read never looks like a free week. */
+function GoogleLine({ week, available, weekKey }: { week: GoogleWeek | null; available: boolean; weekKey: DateKey }) {
+  const T = STRINGS.googleCalendar
+  if (week?.state === "not_connected") {
+    if (!available) return null
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border/60 bg-card px-4 py-3">
+        <p className="text-sm text-muted-foreground">{T.connectPrompt}</p>
+        <a
+          href={`/api/aurinko/auth/start?access=calendar&next=${encodeURIComponent(`/calendar?week=${weekKey}`)}`}
+          className={buttonVariants({ variant: "outline", size: "sm" })}
+        >
+          {T.connect}
+        </a>
+      </div>
+    )
+  }
+  return (
+    <p role="status" className={cn("text-xs", week?.state === "unavailable" ? "text-status-warning-fg" : "text-muted-foreground")}>
+      {week === null ? T.loading : week.state === "unavailable" ? (
+        <>
+          <AlertTriangle className="mr-1 inline size-3" aria-hidden />
+          {T.unavailable}{" "}
+          <Link href="/settings#email" className="underline underline-offset-4">{T.check}</Link>
+        </>
+      ) : (
+        <>
+          {T.shown(week.events.length)}
+          {week.unplaced > 0 ? ` ${T.unplaced(week.unplaced)}` : ""}
+        </>
+      )}
+    </p>
   )
 }
 

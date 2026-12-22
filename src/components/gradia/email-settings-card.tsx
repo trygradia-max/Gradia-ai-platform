@@ -25,6 +25,9 @@ import {
 
 type CallbackStatus =
   | "ok"
+  | "calendar_ok"
+  | "calendar_denied"
+  | "calendar_unreadable"
   | "denied"
   | "missing_params"
   | "state_mismatch"
@@ -35,10 +38,13 @@ type CallbackStatus =
 
 const CALLBACK_MESSAGES: Record<CallbackStatus, { kind: "success" | "error"; text: string }> = {
   ok: { kind: "success", text: "Email connected. New inquiries will land in approvals." },
+  calendar_ok: { kind: "success", text: "Google Calendar connected. Your events now show on the Calendar page." },
+  calendar_denied: { kind: "error", text: "Google didn't share the calendar. Connect again and leave the calendar box ticked." },
+  calendar_unreadable: { kind: "error", text: "Google Calendar didn't answer, so nothing was saved. Try again in a minute." },
   denied: { kind: "error", text: "We didn't get permission — try again when you're ready." },
   missing_params: { kind: "error", text: "OAuth response was incomplete — please try again." },
   state_mismatch: { kind: "error", text: "Security check failed — please try again." },
-  token_exchange_failed: { kind: "error", text: "Couldn't finish connecting Gmail — try again in a minute." },
+  token_exchange_failed: { kind: "error", text: "Couldn't finish connecting Google — try again in a minute." },
   account_fetch_failed: { kind: "error", text: "Connected but couldn't read your account. Try disconnecting and again." },
   subscription_failed: { kind: "error", text: "Connected but couldn't subscribe to new mail. Try disconnecting and again." },
   save_failed: { kind: "error", text: "Couldn't save the connection. Check the server logs." },
@@ -57,15 +63,15 @@ const CALENDAR_READ_MESSAGES: Record<CalendarReadState, { ok: boolean; text: str
   },
   not_connected: {
     ok: false,
-    text: "No usable calendar connection was found. Reconnect Gmail to link your calendar.",
+    text: "No usable calendar connection was found. Reconnect Google below.",
   },
   token_expired: {
     ok: false,
-    text: "The saved access has expired. This check doesn't renew it — try again after Gradia next syncs, or reconnect Gmail.",
+    text: "The saved access has expired. This check doesn't renew it — try again after Gradia next syncs, or reconnect Google.",
   },
   permission_denied: {
     ok: false,
-    text: "Calendar access was refused. Disconnect and reconnect Gmail, and allow calendar access when Google asks.",
+    text: "Calendar access was refused. Disconnect and reconnect, and allow calendar access when Google asks.",
   },
   calendar_not_found: {
     ok: false,
@@ -108,6 +114,7 @@ export function CalendarReadResult({ result }: { result: CalendarReadCheckResult
 export function EmailSettingsCard({
   shopId,
   initialConnected,
+  initialMailConnected = initialConnected,
   initialAccountEmail,
   available,
   callbackStatus,
@@ -116,6 +123,8 @@ export function EmailSettingsCard({
   /** Connection truth from `connectionStatus()` — never the display email
    *  (UX-001: a mailbox connected with no display email is still connected). */
   initialConnected: boolean
+  /** False when only the calendar was connected. */
+  initialMailConnected?: boolean
   /** Display identity; may be null while connected. */
   initialAccountEmail: string | null
   /** Server-side availability (`integrationAvailability().email`). */
@@ -180,7 +189,7 @@ export function EmailSettingsCard({
     checkSeqRef.current += 1
     setCheckingCalendar(false)
     setCalendarCheck(null)
-    toast.success("Email disconnected.")
+    toast.success("Google disconnected.")
   }
 
   return (
@@ -191,12 +200,12 @@ export function EmailSettingsCard({
         </div>
         <div className="flex-1">
           <CardTitle className="flex items-center gap-1.5 text-base font-medium">
-            Gmail and Google Calendar
+            Google Calendar and Gmail
             <HelpTip label="Email receptionist" text={STRINGS.help.settings.email} />
           </CardTitle>
           <p className="text-sm text-muted-foreground">
-            Connect Gmail for inquiries and Google Calendar for booking.
-            Review suggested replies in Approvals.
+            Connect the calendar for bookings. Add Gmail when you want
+            Gradia to draft email replies.
           </p>
         </div>
         {isConnected ? (
@@ -245,6 +254,20 @@ export function EmailSettingsCard({
                 {calendarCheck ? <CalendarReadResult result={calendarCheck} /> : null}
               </div>
             </div>
+            {initialMailConnected ? null : (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/60 px-3 py-2">
+                <div>
+                  <p className="text-sm font-medium text-foreground">Gmail isn&apos;t connected</p>
+                  <p className="text-xs text-muted-foreground">
+                    Email replies and email reminders stay off until you add it. Your calendar stays connected.
+                  </p>
+                </div>
+                <a href="/api/aurinko/auth/start" className={buttonVariants({ variant: "outline", size: "sm" })}>
+                  <Mail className="size-4" aria-hidden />
+                  Add Gmail
+                </a>
+              </div>
+            )}
             <div className="flex items-center justify-end">
               <Button
                 type="button"
@@ -266,18 +289,24 @@ export function EmailSettingsCard({
         ) : (
           <>
             <p className="text-sm text-muted-foreground">
-              We&apos;ll redirect you to authorize Gmail. We only
-              read inbound messages and never send without your approval.
+              Google asks you to confirm. Nothing is added to your calendar or
+              sent from your email without your approval.
             </p>
-            <div className="flex items-center justify-end">
+            <div className="flex flex-wrap items-center justify-end gap-2">
               {available ? (
-                <a
-                  href="/api/aurinko/auth/start"
-                  className={buttonVariants({ variant: "default" })}
-                >
-                  <Plug className="size-4" aria-hidden />
-                  Connect Gmail
-                </a>
+                <>
+                  <a href="/api/aurinko/auth/start" className={buttonVariants({ variant: "outline" })}>
+                    <Mail className="size-4" aria-hidden />
+                    Connect Gmail and Calendar
+                  </a>
+                  <a
+                    href="/api/aurinko/auth/start?access=calendar"
+                    className={buttonVariants({ variant: "default" })}
+                  >
+                    <Plug className="size-4" aria-hidden />
+                    Connect Google Calendar
+                  </a>
+                </>
               ) : (
                 <Button type="button" disabled>
                   {STRINGS.connections.notAvailable}

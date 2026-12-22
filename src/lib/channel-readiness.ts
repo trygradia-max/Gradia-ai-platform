@@ -1,3 +1,4 @@
+import { hasMailCredential } from "@/lib/google-access"
 import type { ShopRow } from "@/lib/types/database"
 import { a2pEvidenceFresh } from "@/lib/a2p-evidence"
 import { voiceLaunchGate } from "@/lib/voice-launch-gate"
@@ -52,7 +53,7 @@ export type ReadinessShop = Pick<
   | "twilio_account_sid_enc" | "twilio_auth_token_enc"
   | "vapi_assistant_id" | "vapi_phone_number_id" | "voice_test_called_at" | "voice_addon"
   | "aurinko_access_token_enc" | "aurinko_account_id" | "aurinko_subscription_id"
->
+> & Partial<Pick<ShopRow, "settings">>
 
 export type MetaPageEvidence = {
   /** Pages Meta itself listed as sending leads to this app. */
@@ -130,7 +131,7 @@ export function textingReadiness(shop: ReadinessShop, configured: boolean, now: 
 
 export function emailReadiness(shop: ReadinessShop, configured: boolean): ChannelReadiness {
   if (!configured) return result("email", "unavailable", ["server_not_configured"], "Email isn't available on this deployment yet.")
-  if (!present(shop.aurinko_access_token_enc) || !present(shop.aurinko_account_id)) {
+  if (!hasMailCredential(shop) || !present(shop.aurinko_account_id)) {
     return result("email", "not_set_up", ["no_mailbox"], "Connect your mailbox to send and receive email.")
   }
   if (!present(shop.aurinko_subscription_id)) {

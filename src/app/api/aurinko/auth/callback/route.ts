@@ -5,6 +5,9 @@
  *   3. Read account info, create the /email/messages webhook subscription,
  *      and persist everything to the shop row.
  *   4. Redirect to /settings with a success or error flag for the UI.
+ *
+ * A calendar-only connection skips the mail subscription. It is saved only after
+ * the calendar answers a read, because Google lets a person untick the calendar.
  */
 
 import { cookies, headers } from "next/headers"
@@ -14,7 +17,9 @@ import {
   exchangeAuthCode,
   getAccount,
 } from "@/lib/aurinko"
+import { probePrimaryCalendarRead } from "@/lib/calendar-read-check"
 import { encryptSecret } from "@/lib/crypto"
+import { parseGoogleAccess, withGoogleAccess } from "@/lib/google-access"
 import { finishOauth } from "@/lib/oauth-popup"
 import { safeInternalPath } from "@/lib/safe-internal-path"
 import { matchesConnectionState } from "@/lib/connection-state"
@@ -49,6 +54,7 @@ async function resolveOrigin(): Promise<string> {
 }
 
 const NEXT_COOKIE = "aurinko_oauth_next"
+const ACCESS_COOKIE = "aurinko_oauth_access"
 
 /** Lands on the wizard step (when the flow started there) or /settings. */
 function settingsRedirect(status: "ok" | string, next?: string | null): string {
@@ -68,8 +74,19 @@ export async function GET(request: Request) {
   const cookieStore = await cookies()
   const stateCookie = cookieStore.get(STATE_COOKIE)?.value
   const nextPath = safeInternalPath(cookieStore.get(NEXT_COOKIE)?.value)
+  const access = parseGoogleAccess(cookieStore.get(ACCESS_COOKIE)?.value)
   cookieStore.delete(STATE_COOKIE)
   cookieStore.delete(NEXT_COOKIE)
+  cookieStore.delete(ACCESS_COOKIE)
+
+  // Setup sends an unfinished shop away from Settings, so a calendar problem
+  // there returns to the calendar step, which explains it.
+  const failed = (status: string) =>
+    finishOauth(
+      access === "calendar" && nextPath?.startsWith("/onboarding")
+        ? `/onboarding?step=calendar&calendar=${status}`
+        : settingsRedirect(status)
+    )
 
   const url = new URL(request.url)
   const code = url.searchParams.get("code")
@@ -78,16 +95,16 @@ export async function GET(request: Request) {
 
   if (error) {
     console.warn("[aurinko callback] provider returned error")
-    return finishOauth(settingsRedirect("denied"))
+    return failed("denied")
   }
 
   if (!code || !state) {
-    return finishOauth(settingsRedirect("missing_params"))
+    return failed("missing_params")
   }
 
   if (!matchesConnectionState(stateCookie, state, owner.id, shop.id)) {
     console.warn("[aurinko callback] state nonce mismatch")
-    return finishOauth(settingsRedirect("state_mismatch"))
+    return failed("state_mismatch")
   }
 
   let token
@@ -95,7 +112,7 @@ export async function GET(request: Request) {
     token = await exchangeAuthCode(code)
   } catch {
     console.error("[aurinko callback] token exchange failed")
-    return finishOauth(settingsRedirect("token_exchange_failed"))
+    return failed("token_exchange_failed")
   }
 
   let account
@@ -103,21 +120,28 @@ export async function GET(request: Request) {
     account = await getAccount(token.accessToken)
   } catch {
     console.error("[aurinko callback] account fetch failed")
-    return finishOauth(settingsRedirect("account_fetch_failed"))
+    return failed("account_fetch_failed")
   }
 
-  const origin = await resolveOrigin()
-  const notificationUrl = `${origin}/api/aurinko/webhook`
-
-  let subscription
-  try {
-    subscription = await createMessagesSubscription(
-      token.accessToken,
-      notificationUrl
-    )
-  } catch {
-    console.error("[aurinko callback] subscription create failed")
-    return finishOauth(settingsRedirect("subscription_failed"))
+  let subscriptionId: string | null = null
+  if (access === "calendar") {
+    const { state: readState } = await probePrimaryCalendarRead(token.accessToken)
+    if (readState !== "readable") {
+      console.warn(`[aurinko callback] calendar read ${readState}`)
+      return failed(readState === "permission_denied" ? "calendar_denied" : "calendar_unreadable")
+    }
+  } else {
+    const origin = await resolveOrigin()
+    try {
+      const subscription = await createMessagesSubscription(
+        token.accessToken,
+        `${origin}/api/aurinko/webhook`
+      )
+      subscriptionId = subscription.id
+    } catch {
+      console.error("[aurinko callback] subscription create failed")
+      return failed("subscription_failed")
+    }
   }
 
   let encryptedToken: string | null
@@ -125,10 +149,22 @@ export async function GET(request: Request) {
     encryptedToken = encryptSecret(token.accessToken)
   } catch {
     console.error("[aurinko callback] token encryption failed")
-    return finishOauth(settingsRedirect("save_failed"))
+    return failed("save_failed")
   }
 
   const supabase = await createClient()
+  const { data: current, error: readErr } = await supabase
+    .from("shops")
+    .select("settings")
+    .eq("id", shop.id)
+    .eq("owner_id", owner.id)
+    .maybeSingle()
+  if (readErr || !current) {
+    console.error("[aurinko callback] shop settings read failed")
+    return failed("save_failed")
+  }
+  const settings = (current as { settings: Record<string, unknown> | null }).settings ?? {}
+
   const { data: saved, error: updateErr } = await supabase
     .from("shops")
     .update({
@@ -136,17 +172,20 @@ export async function GET(request: Request) {
       aurinko_account_email: account.email,
       aurinko_access_token_enc: encryptedToken,
       aurinko_token_expires_at: token.expiresAt,
-      aurinko_subscription_id: subscription.id,
+      aurinko_subscription_id: subscriptionId,
+      settings: withGoogleAccess(settings, access),
     })
     .eq("id", shop.id)
     .eq("owner_id", owner.id)
+    // Never overwrite a setting that changed while Google was open.
+    .eq("settings", JSON.stringify(settings))
     .select("id")
     .maybeSingle()
 
   if (updateErr || saved?.id !== shop.id) {
     console.error("[aurinko callback] shop update failed")
-    return finishOauth(settingsRedirect("save_failed"))
+    return failed("save_failed")
   }
 
-  return finishOauth(settingsRedirect("ok", nextPath))
+  return finishOauth(settingsRedirect(access === "calendar" ? "calendar_ok" : "ok", nextPath))
 }

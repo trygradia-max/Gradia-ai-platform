@@ -1191,19 +1191,63 @@ export const STRINGS = {
       eyebrowStart: "A short setup",
       eyebrowResume: "Pick up where you left off",
       eyebrowFresh: "Add another business",
-      headlineStart: "Your business, then what you'd like help with first.",
+      headlineStart: "Connect your real calendar, customers and leads.",
       headlineFresh: "Another business, same setup.",
-      body: "Four short steps. You can leave and come back — your place is saved. Services and hours stay in Settings.",
+      body: "Four short steps. Skip any of them and come back — your place is saved.",
       stepStatus: (current: number, total: number) => `Step ${current} of ${total}`,
       steps: {
         business: "Your business",
         startingPoint: "Starting point",
         number: "Your number",
         help: "Your help",
+        calendar: "Your calendar",
+        customers: "Your customers",
+        leads: "Your leads",
+      },
+      back: "Back",
+      continue: "Continue",
+      later: "Do this later",
+      extraStep: "After setup",
+      hoursLabel: "Working hours",
+      hoursEdit: "Change hours",
+      menuLabel: "Add a starter detailing menu",
+      menuHint:
+        "Common services with example prices and times. Change them in Settings before you send a quote.",
+      menuFailed: "Your business is saved, but the starter menu wasn't added. Add it in Settings under Services.",
+      calendar: {
+        blurb: "See your booked week in Gradia, and put approved bookings on the same calendar.",
+        scope: "This asks Google for your calendar only, not your email. Nothing is added without your approval.",
+        denied: "Google didn't share the calendar. Try again and leave the calendar box ticked.",
+        failed: "The calendar didn't connect and nothing was saved. Try again.",
+        connected: "Google Calendar is connected",
+        loading: "Reading your next seven days…",
+        unreadable: "Connected, but your events couldn't be read just now. You can continue.",
+        empty: "Nothing is on it for the next seven days.",
+        upcoming: (n: number) => `${n} ${n === 1 ? "event" : "events"} in the next seven days:`,
+      },
+      customers: {
+        blurb: "Upload a spreadsheet or contacts file. You check the list before anyone is added.",
+        needsPlan: "Importing a file starts once your plan is active. Until then you can add customers one at a time on the Customers page.",
+        seePlan: "See your plan",
+      },
+      leads: {
+        blurb: "Put a Gradia form on your website, so every inquiry lands in one place.",
+        addressLabel: "Your website address",
+        addressHint: "Open your site and copy the address from the browser bar. “www” matters: the form only works on the exact address.",
+        turnOn: "Turn on website leads",
+        badAddress: "Enter your website address, like https://www.yourshop.com.",
+        on: (origin: string) => `Website leads are on for ${origin}`,
+        next: "Next, put the form on your site. Paste the code yourself, or send it to the person who runs your website.",
+        copyMessage: "Copy message for your web person",
+        messageCopied: "Copied. Paste it into an email or text.",
+        unconfirmed: "Couldn't confirm that saved. Try again: it won't create a second form.",
+        unreadable: "Website forms couldn't be loaded. Refresh, or finish now and add the form in Settings.",
+        finishUnconfirmed: "Couldn't confirm setup is finished. Try again.",
+        after: "Your phone number, texting approval and starting point are waiting on the Setup page. No website yet? Finish now.",
       },
       helpTitle: "What would you like help with first?",
       businessBlurb:
-        "Name, place, and what you do. You can change this later in Settings.",
+        "Name, place, hours and what you do. You can change this later in Settings.",
       saveAndContinue: "Save and continue",
       numberBlurb:
         "This is the number customers call and text. Carriers must approve texting. Calls can work before that approval.",
@@ -1830,6 +1874,23 @@ export const STRINGS = {
     },
   },
 
+  /** The shop's own Google events inside Gradia (read-only). */
+  googleCalendar: {
+    fromGoogle: "From Google Calendar",
+    allDay: "All day",
+    untitled: "Busy",
+    connect: "Connect Google Calendar",
+    connectPrompt: "Connect Google Calendar to see the rest of your week here.",
+    loading: "Loading your Google Calendar…",
+    unavailable: "Google Calendar couldn't be read, so only Gradia jobs are shown.",
+    check: "Check the connection",
+    shown: (n: number) =>
+      n === 0
+        ? "Google Calendar is connected. Nothing else is on it this week."
+        : `${n} from Google Calendar, shown with a dashed outline. Change ${n === 1 ? "it" : "them"} in Google.`,
+    unplaced: (n: number) => `${n} more couldn't be placed because Google sent no usable time.`,
+  },
+
   /** Inline help (UX-001; reference board ADOPT §3). One or two narrator
    *  sentences per card, approval type, and builder field: what it does and
    *  what happens when you act. Numbers over adjectives, no vendor names. */
@@ -1842,7 +1903,7 @@ export const STRINGS = {
       sms:
         "Catches texts to your business number and drafts a reply. You approve before anything goes out.",
       calendar:
-        "Approved bookings land on this calendar. Connecting email connects the calendar with it.",
+        "Approved bookings land on this calendar, and your Google events show in Gradia. Connecting Gmail connects the calendar too.",
       crm:
         "Pushes approved leads and bookings into Jobber so it stays your system of record.",
       services:

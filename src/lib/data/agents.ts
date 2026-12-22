@@ -47,6 +47,7 @@ function buildAgents(shop: ShopRow): Agent[] {
   const connection = connectionStatus(shop)
   const vapiConnected = connection.voice.connected
   const aurinkoConnected = connection.email.connected
+  const calendarConnected = connection.calendar.connected
   const twilioConnected = connection.sms.connected
   const stripeReady = Boolean(
     shop.stripe_account_id && shop.stripe_charges_enabled
@@ -111,10 +112,10 @@ function buildAgents(shop: ShopRow): Agent[] {
   // ---- Booking agent ----
   const bookingPrereqs: AgentPrerequisite[] = [
     {
-      label: "Google Calendar connected (comes with Gmail)",
-      done: aurinkoConnected,
+      label: "Google Calendar connected",
+      done: calendarConnected,
       ctaHref: SETTINGS,
-      ctaLabel: aurinkoConnected ? undefined : "Connect Gmail + Calendar",
+      ctaLabel: calendarConnected ? undefined : "Connect Google Calendar",
     },
     {
       label: "Business number for confirmation + reminder texts",

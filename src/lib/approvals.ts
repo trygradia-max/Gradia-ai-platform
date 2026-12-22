@@ -15,6 +15,7 @@ import { isRecordAction, type RecordCommand } from "@/lib/control-center/record-
 import { servicePayload, claimServiceExecution, completeServiceExecution, auditServiceActionRetry, serviceActionIsUnspent } from "@/lib/service-purpose"
 import { validTenantReferences } from "@/lib/tenant-references"
 import { recheckBeforeEffect } from "@/lib/approval-pre-effect"
+import { readGoogleAccess } from "@/lib/google-access"
 import { linkRefusalMessage, namesLead, readLinkedDraftOutcome, resolveNamedQuoteLead, type QuoteLeadLink } from "@/lib/quote-lead-link"
 import type { SupabaseClient } from "@supabase/supabase-js"
 
@@ -2653,6 +2654,10 @@ async function executeSendEmail(
   if (!shop) {
     await rollbackClaim(supabase, claimed)
     return { ok: false, error: "Shop not found." }
+  }
+  if (readGoogleAccess(shop.settings) === "calendar") {
+    await rollbackClaim(supabase, claimed)
+    return { ok: false, error: "Only the calendar is connected. Connect Gmail in Settings before approving emails." }
   }
   const policy = await evaluateCustomerSendPolicy(supabase, shop, {
     channel: "email", destination: proposal.to_email,

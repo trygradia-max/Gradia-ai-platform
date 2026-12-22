@@ -133,14 +133,13 @@ function smsSummary(connected: boolean): ChannelSummary {
 }
 
 function calendarSummary(connected: boolean): ChannelSummary {
-  // Calendar shares the Gmail grant — same scope, one connection — so the
-  // deep-link points at the email card.
+  // One Google card holds both connections, so the deep-link points there.
   return {
     id: "calendar",
     label: "Calendar",
     description: "Google Calendar — approved bookings land here automatically.",
     status: connected ? "connected" : "off",
-    hint: connected ? null : "Connects automatically when you connect Gmail.",
+    hint: connected ? null : "Connect Google Calendar in Settings.",
     href: "/settings#email",
   }
 }

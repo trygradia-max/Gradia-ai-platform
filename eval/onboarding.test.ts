@@ -9,46 +9,19 @@ import {
 } from "@/lib/onboarding"
 
 /**
- * Three-step wizard: Your business → Your number → What would you like help with first?
- * A saved onboarding_step wins over inferred completeness so a refresh
- * returns to the same place.
+ * Four-step setup: business → calendar → customers → leads. A saved step in that
+ * order wins, so a refresh returns to the same place.
  */
-
-const shop = {
-  twilio_phone_number: "+16175550100",
-  settings: { onboarding_step: 2 as const },
-}
 
 describe("deriveWizardStep — saved progress", () => {
   it("no shop → step 1", () => {
     expect(deriveWizardStep(null)).toBe(1)
   })
-
-  it("a saved step is where the owner left off", () => {
-    expect(deriveWizardStep(shop)).toBe(2)
-    expect(deriveWizardStep({ ...shop, settings: { onboarding_step: 3 } })).toBe(3)
-    expect(deriveWizardStep({ ...shop, settings: { onboarding_step: 1 } })).toBe(1)
+  it("a saved setup step is where the owner left off", () => {
+    for (const step of [1, 5, 6, 7]) expect(deriveWizardStep({ settings: { onboarding_step: step } })).toBe(step)
   })
-
-  it("without a saved step, a missing number resumes at the number", () => {
-    expect(
-      deriveWizardStep({ twilio_phone_number: null, settings: {} })
-    ).toBe(2)
-  })
-
-  it("a skipped number moves on to help", () => {
-    expect(
-      deriveWizardStep({
-        twilio_phone_number: null,
-        settings: { onboarding_number_skipped: true },
-      })
-    ).toBe(3)
-  })
-
-  it("a saved number without an explicit step opens help", () => {
-    expect(
-      deriveWizardStep({ twilio_phone_number: "+16175550100", settings: {} })
-    ).toBe(3)
+  it("a place saved under the earlier order, or none, resumes at the calendar", () => {
+    for (const step of [2, 3, 4, 8, "5", undefined]) expect(deriveWizardStep({ settings: { onboarding_step: step } })).toBe(5)
   })
 })
 

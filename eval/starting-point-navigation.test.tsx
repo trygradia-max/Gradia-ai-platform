@@ -21,7 +21,7 @@ import AgentsPage from "@/app/(dashboard)/agents/page"
 import { OnboardingWizard } from "@/components/gradia/onboarding-wizard"
 import { StartingPointReport } from "@/components/gradia/starting-point/starting-point-report"
 import { StartingPointAgentsNotice, StartingPointStatusCard } from "@/components/gradia/starting-point/starting-point-status-card"
-import { WIZARD_STEP_ORDER, deriveWizardStep, readSavedWizardStep } from "@/lib/onboarding"
+import { WIZARD_STEP_ORDER, readSavedWizardStep, type WizardStep } from "@/lib/onboarding"
 
 const src = (rel: string) => readFileSync(rel, "utf8")
 const html = async (el: ReactElement | Promise<ReactElement>) => renderToStaticMarkup(await el)
@@ -193,48 +193,38 @@ describe("navigation: one canonical route, reachable from the real flows", () =>
   })
 })
 
-describe("onboarding wizard: Starting point follows the business profile", () => {
+describe("onboarding wizard: Starting point waits until after the four-step setup", () => {
   const shop = {
     id: "shop", name: "North Shore", location: "Boston", phone: null,
     settings: { business_kind: "general" as const, onboarding_step: 4 as const },
     twilio_phone_number: null, gradia_number_e164: null, voice_addon: false, voice_live: false,
   }
-  const wizard = (initialStep: 1 | 2 | 3 | 4) =>
+  const wizard = (initialStep: WizardStep) =>
     renderToStaticMarkup(createElement(OnboardingWizard, { initialShop: shop as never, initialStep, a2pState: { status: "none", failureReason: null, business: null }, voiceOptions: [], vapiConfigured: false }))
 
-  it("orders the steps business, starting point, number, help while ids stay stable", () => {
-    expect(WIZARD_STEP_ORDER).toEqual([1, 4, 2, 3])
-    expect(wizard(1)).toContain("Step 1 of 4")
-    expect(wizard(4)).toContain("Step 2 of 4")
-    expect(wizard(2)).toContain("Step 3 of 4")
-    expect(wizard(3)).toContain("Step 4 of 4")
-    const out = wizard(4)
-    const labels = ["Your business", "Starting point", "Your number", "Your help"].map((l) => out.indexOf(`aria-label="${l}`))
+  it("orders the steps business, calendar, customers, leads while ids stay stable", () => {
+    expect(WIZARD_STEP_ORDER).toEqual([1, 5, 6, 7])
+    WIZARD_STEP_ORDER.forEach((id, i) => expect(wizard(id)).toContain(`Step ${i + 1} of 4`))
+    const out = wizard(5)
+    const labels = ["Your business", "Your calendar", "Your customers", "Your leads"].map((l) => out.indexOf(`aria-label="${l}`))
     expect(labels.every((i) => i > -1)).toBe(true)
     expect([...labels].sort((a, b) => a - b)).toEqual(labels)
     expect(out).toContain('aria-current="step"')
   })
-  it("renders the shared experience in the Starting point step (loading until the server answers)", () => {
+  it("still opens from a direct link, outside the numbered steps", () => {
     const out = wizard(4)
     expect(out).toContain("Loading your starting point")
     expect(out).toContain('aria-busy="true"')
+    expect(out).toContain("After setup")
+    expect(out).not.toContain("Step 0")
   })
-  it("keeps every previously saved place meaningful and accepts the new one", () => {
-    expect(readSavedWizardStep({ onboarding_step: 1 })).toBe(1)
-    expect(readSavedWizardStep({ onboarding_step: 2 })).toBe(2)
-    expect(readSavedWizardStep({ onboarding_step: 3 })).toBe(3)
-    expect(readSavedWizardStep({ onboarding_step: 4 })).toBe(4)
-    expect(readSavedWizardStep({ onboarding_step: 5 })).toBeNull()
-    expect(deriveWizardStep({ twilio_phone_number: null, settings: { onboarding_step: 4 } })).toBe(4)
-    expect(deriveWizardStep({ twilio_phone_number: null, settings: { onboarding_step: 2 } })).toBe(2)
-    expect(deriveWizardStep({ twilio_phone_number: null, settings: {} })).toBe(2) // unchanged for shops with no saved place
+  it("reads every saved id, and nothing else", () => {
+    for (const step of [1, 2, 3, 4, 5, 6, 7]) expect(readSavedWizardStep({ onboarding_step: step })).toBe(step)
+    for (const step of [0, 8, 2.5, "4", null]) expect(readSavedWizardStep({ onboarding_step: step })).toBeNull()
   })
-  it("persists the Starting point as the place after the business is saved", () => {
+  it("persists the calendar as the place after the business is saved", () => {
     const s = src("src/app/actions/shop.ts")
-    expect((s.match(/onboarding_step: 4/g) ?? []).length).toBe(2)
-    expect(s).not.toContain("onboarding_step: 2")
-    expect(src("src/app/actions/onboarding.ts")).toContain("z.literal(4)")
-    // The page delegates link resolution to the tested pure resolver (eval/starting-point-customer-readiness.test.tsx).
+    expect((s.match(/onboarding_step: 5/g) ?? []).length).toBe(2)
     expect(src("src/app/onboarding/page.tsx")).toContain("resolveInitialWizardStep({ stepParam, shop, startFresh })")
   })
 })

@@ -118,7 +118,7 @@ export async function saveShop(
     const settings = {
       ...(((current as { settings?: Record<string, unknown> } | null)?.settings) ??
         {}),
-      ...(parsed.data.businessKind ? { business_kind: parsed.data.businessKind, onboarding_step: 4 } : {}),
+      ...(parsed.data.businessKind ? { business_kind: parsed.data.businessKind, onboarding_step: 5 } : {}),
       ...confirmed,
     }
     const { data, error } = await supabase
@@ -148,7 +148,7 @@ export async function saveShop(
       owner_id: user.id,
       settings: {
         onboarding_done: false,
-        onboarding_step: 4,
+        onboarding_step: 5,
         business_kind: businessKind,
         ...confirmed,
       },

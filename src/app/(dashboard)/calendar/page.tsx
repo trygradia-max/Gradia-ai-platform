@@ -1,5 +1,7 @@
 import { CalendarWeekView } from "@/components/gradia/calendar-week"
 import { loadCalendarWeek } from "@/lib/data/calendar"
+import { integrationAvailability } from "@/lib/data/connections"
+import { loadGoogleWeek } from "@/lib/data/google-week"
 
 export const dynamic = "force-dynamic"
 
@@ -15,6 +17,8 @@ export default async function CalendarPage({
 }) {
   const params = await searchParams
   const week = await loadCalendarWeek(params.week)
+  // Not awaited: Gradia's own jobs never wait for Google to answer.
+  const google = loadGoogleWeek({ startIso: week.days[0].startIso, endIso: week.days[6].endIso })
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-8">
@@ -29,7 +33,11 @@ export default async function CalendarPage({
         </p>
       </header>
 
-      <CalendarWeekView initial={week} />
+      <CalendarWeekView
+        initial={week}
+        google={google}
+        googleAvailable={integrationAvailability().calendar}
+      />
     </div>
   )
 }

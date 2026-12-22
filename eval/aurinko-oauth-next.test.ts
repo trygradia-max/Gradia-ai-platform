@@ -19,6 +19,9 @@ const mocks = vi.hoisted(() => ({
   account: vi.fn(),
   subscribe: vi.fn(),
   update: vi.fn(),
+  probe: vi.fn(),
+  authorize: vi.fn(),
+  shopRow: {} as Record<string, unknown> | null,
 }))
 
 vi.mock("next/headers", () => ({
@@ -53,14 +56,22 @@ vi.mock("@/lib/crm-health", () => ({ markCrmJustConnected: vi.fn() }))
 vi.mock("@/lib/request-origin", () => ({ resolveInteractiveOrigin: () => "https://app.example" }))
 vi.mock("@/lib/crypto", () => ({ encryptSecret: (v: string) => `enc:${v}` }))
 vi.mock("@/lib/aurinko", () => ({
-  buildAuthorizeUrl: ({ state }: { state: string }) => `https://aurinko.invalid/authorize?state=${state}`,
+  buildAuthorizeUrl: (input: { state: string; scopes?: string }) => {
+    mocks.authorize(input)
+    return `https://aurinko.invalid/authorize?state=${input.state}`
+  },
   exchangeAuthCode: mocks.exchange,
   getAccount: mocks.account,
   createMessagesSubscription: mocks.subscribe,
 }))
+vi.mock("@/lib/calendar-read-check", () => ({ probePrimaryCalendarRead: mocks.probe }))
 vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn(async () => ({
     from: () => ({
+      select: () => {
+        const query = { eq: () => query, maybeSingle: async () => ({ data: mocks.shopRow, error: null }) }
+        return query
+      },
       update: (row: unknown) => {
         const filters = new Map<string, string>()
         const query = {
@@ -260,6 +271,9 @@ beforeEach(() => {
   mocks.exchange.mockReset().mockResolvedValue({ accessToken: "tok", expiresAt: "2030-01-01T00:00:00Z" })
   mocks.account.mockReset().mockResolvedValue({ id: "acct", email: "owner@example.test" })
   mocks.subscribe.mockReset().mockResolvedValue({ id: "sub-1" })
+  mocks.shopRow = { settings: { custom_rule: "retain" } }
+  mocks.authorize.mockReset()
+  mocks.probe.mockReset().mockResolvedValue({ state: "readable", httpStatus: 200 })
   mocks.update.mockReset().mockResolvedValue({ data: { id: "shop-1" }, error: null })
 })
 
@@ -407,7 +421,7 @@ describe.each([
   it("saves once for the original owner and rejects a repeated return", async () => {
     const req = await begin()
     expect((await landing(await callback(req))).to).toBe(`/settings?${param}=ok`)
-    expect(mocks.update).toHaveBeenCalledWith(expect.any(Object), { id: "shop-1", owner_id: "owner-1" })
+    expect(mocks.update).toHaveBeenCalledWith(expect.any(Object), expect.objectContaining({ id: "shop-1", owner_id: "owner-1" }))
     expect((await landing(await callback(req))).to).toBe(`/settings?${param}=state_mismatch`)
     expect(mocks.update).toHaveBeenCalledOnce()
   })
@@ -416,5 +430,67 @@ describe.each([
     const req = await begin()
     mocks.update.mockResolvedValueOnce({ error: null, data: null })
     expect((await landing(await callback(req))).to).toBe(`/settings?${param}=save_failed`)
+  })
+})
+
+describe("calendar-only connection", () => {
+  const MAILBOX = { aurinko_access_token_enc: "enc", aurinko_account_id: 7 }
+  async function start(query: string) {
+    return startGET(new Request(`https://app.example/api/aurinko/auth/start${query}`)).catch(
+      (e: { redirectUrl: string }) => e.redirectUrl
+    )
+  }
+  async function finish(next?: string) {
+    jar.values.set("aurinko_oauth_state", `${OK_PARAMS.state}.owner-1.shop-1`)
+    jar.values.set("aurinko_oauth_access", "calendar")
+    if (next) jar.values.set("aurinko_oauth_next", next)
+    return (await landing(await callbackGET(callbackRequest(OK_PARAMS)))).to
+  }
+
+  it("asks Google for the calendar only, and for both without the parameter", async () => {
+    await start("?access=calendar")
+    expect(mocks.authorize).toHaveBeenLastCalledWith(expect.objectContaining({ scopes: "Calendar.ReadWrite" }))
+    expect(jar.values.get("aurinko_oauth_access")).toBe("calendar")
+    await start("?access=anything-else")
+    expect(mocks.authorize).toHaveBeenLastCalledWith(
+      expect.objectContaining({ scopes: "Mail.Read Mail.ReadWrite Mail.Send Calendar.ReadWrite" })
+    )
+    expect(jar.values.has("aurinko_oauth_access")).toBe(false)
+  })
+  it("never replaces a working mailbox with a calendar-only grant", async () => {
+    mocks.shopRow = { ...MAILBOX, settings: {} }
+    expect(await start("?access=calendar&next=/calendar")).toBe("/calendar")
+    expect(mocks.authorize).not.toHaveBeenCalled()
+    mocks.shopRow = { ...MAILBOX, settings: { google_access: "calendar" } }
+    expect(await start("?access=calendar")).toContain("aurinko.invalid")
+  })
+  it("saves the narrower access with the credential, keeps other settings and subscribes to no mail", async () => {
+    expect(await finish("/calendar?week=2026-12-21")).toBe("/calendar?week=2026-12-21")
+    expect(mocks.subscribe).not.toHaveBeenCalled()
+    const [row, filters] = mocks.update.mock.calls[0]
+    expect(row).toMatchObject({
+      aurinko_subscription_id: null,
+      settings: { custom_rule: "retain", google_access: "calendar" },
+    })
+    expect(filters.settings).toBe(JSON.stringify({ custom_rule: "retain" }))
+    expect(jar.values.size).toBe(0)
+  })
+  it("adding Gmail later records the full access again", async () => {
+    mocks.shopRow = { settings: { google_access: "calendar" } }
+    jar.values.set("aurinko_oauth_state", `${OK_PARAMS.state}.owner-1.shop-1`)
+    await callbackGET(callbackRequest(OK_PARAMS))
+    expect(mocks.update.mock.calls[0][0]).toMatchObject({
+      aurinko_subscription_id: "sub-1",
+      settings: { google_access: "calendar_and_mail" },
+    })
+  })
+  it.each([
+    ["permission_denied", "calendar_denied"],
+    ["timeout", "calendar_unreadable"],
+  ])("saves nothing when the calendar answers %s", async (state, status) => {
+    mocks.probe.mockResolvedValue({ state, httpStatus: null })
+    expect(await finish()).toBe(`/settings?email=${status}`)
+    expect(await finish("/onboarding?step=calendar")).toBe(`/onboarding?step=calendar&calendar=${status}`)
+    expect(mocks.update).not.toHaveBeenCalled()
   })
 })

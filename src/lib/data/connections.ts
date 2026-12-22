@@ -1,3 +1,4 @@
+import { readGoogleAccess } from "@/lib/google-access"
 import type { ShopRow } from "@/lib/types/database"
 
 /**
@@ -44,6 +45,7 @@ export type ConnectionShopFields = Partial<
     | "jobber_access_token_enc"
     | "jobber_account_id"
     | "jobber_account_name"
+    | "settings"
   >
 >
 
@@ -60,19 +62,20 @@ function textOrNull(value: string | null | undefined): string | null {
 export function connectionStatus(
   shop: ConnectionShopFields | null | undefined
 ): ConnectionStatus {
-  // Email + calendar share one OAuth grant (same token, same account), so they
-  // share one predicate — the calendar can never be "on" while email is "off".
-  const mailbox = Boolean(
+  // Email + calendar share one stored credential. The calendar follows it; email
+  // also needs mail access, which a calendar-only connection never asked for.
+  const google = Boolean(
     shop && present(shop.aurinko_access_token_enc) && present(shop.aurinko_account_id)
   )
+  const mailbox = google && readGoogleAccess(shop?.settings) !== "calendar"
   const sms = Boolean(shop && present(shop.twilio_phone_number))
   const voice = Boolean(shop && present(shop.vapi_assistant_id))
   // CRM truth is the stored token; the account name is what the owner sees.
   const crm = Boolean(shop && present(shop.jobber_access_token_enc))
 
   return {
-    email: { connected: mailbox, identity: textOrNull(shop?.aurinko_account_email) },
-    calendar: { connected: mailbox, identity: mailbox ? "Google Calendar" : null },
+    email: { connected: mailbox, identity: google && !mailbox ? null : textOrNull(shop?.aurinko_account_email) },
+    calendar: { connected: google, identity: google ? "Google Calendar" : null },
     sms: { connected: sms, identity: textOrNull(shop?.twilio_phone_number) },
     // The assistant id is an internal handle, not something to print.
     voice: { connected: voice, identity: null },
