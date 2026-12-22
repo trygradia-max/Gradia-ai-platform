@@ -10,6 +10,7 @@ import { setActiveShop } from "@/app/actions/shop"
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -70,27 +71,29 @@ export function ShopSwitcher({
         <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-60">
-        <DropdownMenuLabel className="text-[11px] uppercase tracking-widest text-muted-foreground">
-          Switch shop
-        </DropdownMenuLabel>
-        {shops.map((shop) => {
-          const isActive = shop.id === active.id
-          return (
-            <DropdownMenuItem
-              key={shop.id}
-              onClick={() => handleSwitch(shop.id)}
-              disabled={pending}
-              className="flex items-center gap-2"
-            >
-              <div className="flex size-5 items-center justify-center">
-                {isActive ? (
-                  <Check className="size-3.5 text-primary" aria-hidden />
-                ) : null}
-              </div>
-              <span className="flex-1 truncate text-sm">{shop.name}</span>
-            </DropdownMenuItem>
-          )
-        })}
+        <DropdownMenuGroup>
+          <DropdownMenuLabel className="text-[11px] uppercase tracking-widest text-muted-foreground">
+            Switch shop
+          </DropdownMenuLabel>
+          {shops.map((shop) => {
+            const isActive = shop.id === active.id
+            return (
+              <DropdownMenuItem
+                key={shop.id}
+                onClick={() => handleSwitch(shop.id)}
+                disabled={pending}
+                className="flex items-center gap-2"
+              >
+                <div className="flex size-5 items-center justify-center">
+                  {isActive ? (
+                    <Check className="size-3.5 text-primary" aria-hidden />
+                  ) : null}
+                </div>
+                <span className="flex-1 truncate text-sm">{shop.name}</span>
+              </DropdownMenuItem>
+            )
+          })}
+        </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem render={<Link href="/onboarding?new=1" />}>
           <Plus className="size-3.5 text-muted-foreground" aria-hidden />
