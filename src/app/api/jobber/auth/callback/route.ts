@@ -18,7 +18,8 @@ import {
 import { markCrmJustConnected } from "@/lib/crm-health"
 import { finishOauth } from "@/lib/oauth-popup"
 import { resolveInteractiveOrigin } from "@/lib/request-origin"
-import { requireShop } from "@/lib/shop"
+import { matchesConnectionState } from "@/lib/connection-state"
+import { requireShop, requireUser } from "@/lib/shop"
 import { createClient } from "@/lib/supabase/server"
 
 export const runtime = "nodejs"
@@ -41,25 +42,26 @@ function buildRedirectUri(request: Request): string {
 
 export async function GET(request: Request) {
   const shop = await requireShop()
+  const owner = await requireUser()
 
   const url = new URL(request.url)
   const code = url.searchParams.get("code")
   const state = url.searchParams.get("state")
   const oauthError = url.searchParams.get("error")
 
+  const cookieStore = await cookies()
+  const stateCookie = cookieStore.get(STATE_COOKIE)?.value
+  cookieStore.delete(STATE_COOKIE)
+
   if (oauthError) {
-    console.warn("[jobber callback] provider returned error:", oauthError)
+    console.warn("[jobber callback] provider returned error")
     return finishOauth(settingsRedirect("denied"))
   }
   if (!code || !state) {
     return finishOauth(settingsRedirect("missing_params"))
   }
 
-  const cookieStore = await cookies()
-  const cookieNonce = cookieStore.get(STATE_COOKIE)?.value
-  cookieStore.delete(STATE_COOKIE)
-
-  if (!cookieNonce || cookieNonce !== state) {
+  if (!matchesConnectionState(stateCookie, state, owner.id, shop.id)) {
     console.warn("[jobber callback] state nonce mismatch")
     return finishOauth(settingsRedirect("state_mismatch"))
   }
@@ -69,16 +71,16 @@ export async function GET(request: Request) {
   let tokens
   try {
     tokens = await exchangeAuthorizationCode({ code, redirectUri })
-  } catch (err) {
-    console.error("[jobber callback] token exchange failed:", err)
+  } catch {
+    console.error("[jobber callback] token exchange failed")
     return finishOauth(settingsRedirect("token_exchange_failed"))
   }
 
   let account
   try {
     account = await fetchAccountInfo(tokens.accessToken)
-  } catch (err) {
-    console.error("[jobber callback] account fetch failed:", err)
+  } catch {
+    console.error("[jobber callback] account fetch failed")
     return finishOauth(settingsRedirect("account_fetch_failed"))
   }
 
@@ -89,13 +91,13 @@ export async function GET(request: Request) {
     refreshEnc = tokens.refreshToken
       ? encryptSecret(tokens.refreshToken)
       : null
-  } catch (err) {
-    console.error("[jobber callback] token encryption failed:", err)
+  } catch {
+    console.error("[jobber callback] token encryption failed")
     return finishOauth(settingsRedirect("save_failed"))
   }
 
   const supabase = await createClient()
-  const { error: updateErr } = await supabase
+  const { data: saved, error: updateErr } = await supabase
     .from("shops")
     .update({
       jobber_account_id: account.id,
@@ -105,8 +107,11 @@ export async function GET(request: Request) {
       jobber_token_expires_at: tokens.expiresAt,
     })
     .eq("id", shop.id)
-  if (updateErr) {
-    console.error("[jobber callback] shop update failed:", updateErr)
+    .eq("owner_id", owner.id)
+    .select("id")
+    .maybeSingle()
+  if (updateErr || saved?.id !== shop.id) {
+    console.error("[jobber callback] shop update failed")
     return finishOauth(settingsRedirect("save_failed"))
   }
 

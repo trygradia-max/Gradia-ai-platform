@@ -365,6 +365,8 @@ export default async function SettingsPage({
         <section id="email">
           <ManagerNotificationSettings key={notificationSettings?.settings.revision ?? "unavailable"} initial={notificationSettings}/>
           <EmailSettingsCard
+            key={JSON.stringify([shopCtx.id, connection.email.connected, connection.email.identity])}
+            shopId={shopCtx.id}
             initialConnected={connection.email.connected}
             initialAccountEmail={connection.email.identity}
             available={availability.email}

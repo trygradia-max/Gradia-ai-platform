@@ -17,7 +17,8 @@ import {
 import { encryptSecret } from "@/lib/crypto"
 import { finishOauth } from "@/lib/oauth-popup"
 import { safeInternalPath } from "@/lib/safe-internal-path"
-import { requireShop } from "@/lib/shop"
+import { matchesConnectionState } from "@/lib/connection-state"
+import { requireShop, requireUser } from "@/lib/shop"
 import { createClient } from "@/lib/supabase/server"
 
 export const runtime = "nodejs"
@@ -59,12 +60,13 @@ function settingsRedirect(status: "ok" | string, next?: string | null): string {
 
 export async function GET(request: Request) {
   const shop = await requireShop()
+  const owner = await requireUser()
 
   // Consume both one-shot cookies up front so every exit path (provider
   // error, missing params, state mismatch, failures, success) clears them.
   // The next value is untrusted input: revalidate it after reading it back.
   const cookieStore = await cookies()
-  const cookieNonce = cookieStore.get(STATE_COOKIE)?.value
+  const stateCookie = cookieStore.get(STATE_COOKIE)?.value
   const nextPath = safeInternalPath(cookieStore.get(NEXT_COOKIE)?.value)
   cookieStore.delete(STATE_COOKIE)
   cookieStore.delete(NEXT_COOKIE)
@@ -75,7 +77,7 @@ export async function GET(request: Request) {
   const error = url.searchParams.get("error")
 
   if (error) {
-    console.warn("[aurinko callback] provider returned error:", error)
+    console.warn("[aurinko callback] provider returned error")
     return finishOauth(settingsRedirect("denied"))
   }
 
@@ -83,7 +85,7 @@ export async function GET(request: Request) {
     return finishOauth(settingsRedirect("missing_params"))
   }
 
-  if (!cookieNonce || cookieNonce !== state) {
+  if (!matchesConnectionState(stateCookie, state, owner.id, shop.id)) {
     console.warn("[aurinko callback] state nonce mismatch")
     return finishOauth(settingsRedirect("state_mismatch"))
   }
@@ -91,16 +93,16 @@ export async function GET(request: Request) {
   let token
   try {
     token = await exchangeAuthCode(code)
-  } catch (err) {
-    console.error("[aurinko callback] token exchange failed:", err)
+  } catch {
+    console.error("[aurinko callback] token exchange failed")
     return finishOauth(settingsRedirect("token_exchange_failed"))
   }
 
   let account
   try {
     account = await getAccount(token.accessToken)
-  } catch (err) {
-    console.error("[aurinko callback] account fetch failed:", err)
+  } catch {
+    console.error("[aurinko callback] account fetch failed")
     return finishOauth(settingsRedirect("account_fetch_failed"))
   }
 
@@ -113,21 +115,21 @@ export async function GET(request: Request) {
       token.accessToken,
       notificationUrl
     )
-  } catch (err) {
-    console.error("[aurinko callback] subscription create failed:", err)
+  } catch {
+    console.error("[aurinko callback] subscription create failed")
     return finishOauth(settingsRedirect("subscription_failed"))
   }
 
   let encryptedToken: string | null
   try {
     encryptedToken = encryptSecret(token.accessToken)
-  } catch (err) {
-    console.error("[aurinko callback] token encryption failed:", err)
+  } catch {
+    console.error("[aurinko callback] token encryption failed")
     return finishOauth(settingsRedirect("save_failed"))
   }
 
   const supabase = await createClient()
-  const { error: updateErr } = await supabase
+  const { data: saved, error: updateErr } = await supabase
     .from("shops")
     .update({
       aurinko_account_id: account.id,
@@ -137,9 +139,12 @@ export async function GET(request: Request) {
       aurinko_subscription_id: subscription.id,
     })
     .eq("id", shop.id)
+    .eq("owner_id", owner.id)
+    .select("id")
+    .maybeSingle()
 
-  if (updateErr) {
-    console.error("[aurinko callback] shop update failed:", updateErr)
+  if (updateErr || saved?.id !== shop.id) {
+    console.error("[aurinko callback] shop update failed")
     return finishOauth(settingsRedirect("save_failed"))
   }
 
