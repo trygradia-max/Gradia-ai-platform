@@ -6,6 +6,8 @@ import { INTEGRATION_WITH_SESSION, anonClient, cleanup, ownerSessionClient, seed
 import { executeApproval } from "@/lib/approvals"
 import { qualificationSchema, unknownQualificationFields } from "@/lib/lead-qualification"
 import { toZonedInputValue } from "@/lib/shop-day"
+import { createCalendarEvent } from "@/lib/aurinko"
+import { STRINGS } from "@/lib/strings"
 import { sendOutboundSms } from "@/lib/twilio"
 
 /**
@@ -15,11 +17,9 @@ import { sendOutboundSms } from "@/lib/twilio"
  *   → reviewed customer and lead → qualification → approval-gated booking
  *   → booked pipeline → explicit completion outcome → demo reset.
  *
- * Everything after the first step is the PR #182 machinery unchanged
- * (`live-lead-loop-acceptance.int.test.ts`): same RPCs, same booking card, same
- * executor, same audited progress step. This file adds the entry point and the reset,
- * and proves the boundary: a form key is a routing label, never a credential, and
- * nothing a visitor sends can choose a tenant.
+ * Exercise both a direct booking and the owner-shared quote path. The same
+ * lead, customer and appointment must survive every handoff. The visitor has
+ * no tenant selection, and an accepted quote alone cannot create a job.
  *
  * Synthetic shops, people and numbers only. Calendar, SMS, CRM push, drafting and memory
  * are faked at their provider seams; nothing leaves the machine.
@@ -57,6 +57,8 @@ let session: { client: SupabaseClient; seed: Seeded }
 vi.mock("@/lib/shop", () => ({ requireUser: async () => ({ id: session.seed.ownerId }), requireShop: async () => ({ id: session.seed.shopId }) }))
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => session.client }))
 import { prepareLeadBooking } from "@/app/actions/lead-booking"
+import { createOwnerQuote, markQuoteSharedByOwner } from "@/app/actions/quotes"
+import { loadPublicQuote, respondToQuote } from "@/app/actions/quote-response"
 import { clearDemoData } from "@/app/actions/demo-data"
 import { OPTIONS, POST } from "@/app/api/intake/public-form/[formId]/route"
 
@@ -107,7 +109,10 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("investor demo: external website inqu
     return { lines, restore: () => spies.forEach((s) => s.mockRestore()) }
   }
 
-  it("takes one real inquiry from the public form through approval, booking and completion, then resets cleanly", async () => {
+  it.each(["direct booking", "accepted quote"])("takes a website inquiry through %s, owner approval, completion and reset", async (path) => {
+    const retained = await db.from("lead_intake_envelopes").select("id").eq("shop_id", shop.shopId)
+    expect(retained.error).toBeNull()
+    expect((await db.from("services").update({ name: DEMO.service_text }).eq("shop_id", shop.shopId).eq("id", shop.serviceId)).error).toBeNull()
     const logs = captureLogs()
     const formId = randomUUID(), submissionId = randomUUID()
     // The owner generates and switches on the install code. It starts disabled in the UI; the
@@ -161,15 +166,68 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("investor demo: external website inqu
     const qualification = qualificationSchema.parse((await owner.rpc("read_lead_qualification", { p_shop: shop.shopId, p_workflow: workflowId })).data)
     expect(qualification).toMatchObject({ revision: 1, review_state: "in_progress", identity: { customer_id: customer.id } })
 
-    // Approval-gated booking: preparing it books nothing; the one executor books once.
-    const cardId = randomUUID()
-    expect(await prepareLeadBooking({ source: { leadId }, commandId: cardId, service: "Full Detail", startsAt: startsAt(), minutes: 180, note: "" })).toEqual({ ok: true, approvalId: cardId })
+    const request = { source: { leadId }, commandId: randomUUID(), service: DEMO.service_text, startsAt: startsAt(), minutes: 180, note: "" }
+    let cardId: string = request.commandId
+    let quoteId: string | null = null
+    let quoteToken: string | null = null
+    const cards = () => db.from("pending_actions").select("id, status, payload").eq("shop_id", shop.shopId).eq("action_type", "book_appointment")
+    if (path === "accepted quote") {
+      const draft = await createOwnerQuote({ customerId: customer.id, leadId, selections: [{ serviceId: shop.serviceId, multiplierKeys: [] }] })
+      expect(draft).toMatchObject({ ok: true, totalCents: 25000 })
+      if (!draft.ok || !draft.publicToken) throw new Error("No public quote link")
+      const token = draft.publicToken
+      quoteId = draft.quoteId
+      quoteToken = token
+      const lead = () => db.from("leads").select("quote_id, stage").eq("shop_id", shop.shopId).eq("id", leadId).single()
+      expect((await lead()).data).toEqual({ quote_id: quoteId, stage: "new" })
+      const slot = new Date(request.startsAt + "Z").toISOString()
+      expect(await respondToQuote(token, "accept", slot)).toEqual({ ok: false, error: STRINGS.quotePublic.notReady })
+      expect((await cards()).data).toEqual([])
+      // The owner shares the link outside Gradia. No provider send is simulated here.
+      expect(await markQuoteSharedByOwner(quoteId)).toEqual({ ok: true })
+      expect((await lead()).data?.stage).toBe("quote_sent")
+      const views = await Promise.all([loadPublicQuote(token), loadPublicQuote(token)])
+      for (const page of views) {
+        expect(page).toMatchObject({ customers: { name: DEMO.display_name }, status: "viewed", total_cents: 25000 })
+        expect(page?.line_items).toEqual([{ name: DEMO.service_text, price_cents: 25000 }])
+        expect(JSON.stringify(page)).not.toContain(DEMO.phone)
+        expect(JSON.stringify(page)).not.toContain(DEMO.email)
+        expect(page).not.toHaveProperty("internal_note")
+      }
+      expect((await db.from("quotes").select("id, customer_id, lead_id, status").eq("shop_id", shop.shopId)).data)
+        .toEqual([{ id: quoteId, lead_id: leadId, customer_id: customer.id, status: "viewed" }])
+      const accept = () => respondToQuote(token, "accept", slot)
+      for (const answer of [await accept(), await accept()]) {
+        expect(answer).toEqual({ ok: true, status: "accepted", bookingStaged: true })
+      }
+      expect(await loadPublicQuote(token)).toMatchObject({ status: "accepted", bookingStaged: true })
+      const pending = (await cards()).data!
+      expect(pending).toEqual([expect.objectContaining({
+        status: "pending", payload: expect.objectContaining({ lead_id: leadId, quote_id: quoteId, iso_start_time: slot }),
+      })])
+      cardId = pending[0].id
+      expect(await prepareLeadBooking(request)).toMatchObject({ ok: false, approvalId: cardId })
+    } else {
+      expect(await prepareLeadBooking(request)).toEqual({ ok: true, approvalId: cardId })
+    }
     expect((await db.from("appointments").select("id").eq("shop_id", shop.shopId)).data).toEqual([])
-    expect((await executeApproval(owner, cardId, shop.shopId, { userId: shop.ownerId })).ok).toBe(true)
-    const [job] = (await db.from("appointments").select("id, lead_id, customer_id, status").eq("shop_id", shop.shopId)).data!
-    expect(job).toMatchObject({ lead_id: leadId, customer_id: customer.id, status: "booked" })
-    expect((await db.from("leads").select("stage, status").eq("id", leadId).single()).data).toEqual({ stage: "booked", status: "booked" })
-    expect(sendOutboundSms).not.toHaveBeenCalled() // booked is not messaged
+    expect(createCalendarEvent).not.toHaveBeenCalled()
+    const approve = () => executeApproval(owner, cardId, shop.shopId, { userId: shop.ownerId })
+    const decisions = await Promise.all([approve(), approve()])
+    expect(decisions).toEqual(expect.arrayContaining([
+      expect.objectContaining({ ok: true, status: "executed", resultId: leadId }),
+      expect.objectContaining({ ok: true, status: "already_decided" }),
+    ]))
+    const jobs = (await db.from("appointments").select("id, lead_id, customer_id, quote_id, status, pending_action_id, duration_minutes, aurinko_event_id").eq("shop_id", shop.shopId)).data!
+    expect(jobs).toHaveLength(1)
+    const [job] = jobs
+    expect(job).toMatchObject({ lead_id: leadId, customer_id: customer.id, quote_id: quoteId, status: "booked", pending_action_id: cardId, duration_minutes: 180, aurinko_event_id: expect.stringMatching(/^ev-int-/) })
+    expect((await db.from("customers").select("id").eq("shop_id", shop.shopId)).data).toEqual([{ id: customer.id }])
+    expect((await db.from("leads").select("id, stage, status").eq("shop_id", shop.shopId)).data).toEqual([{ id: leadId, stage: "booked", status: "booked" }])
+    if (quoteId) expect((await db.from("quotes").select("id, status").eq("shop_id", shop.shopId)).data).toEqual([{ id: quoteId, status: "booked" }])
+    if (quoteToken) expect(await loadPublicQuote(quoteToken)).toMatchObject({ status: "booked", bookingStaged: false })
+    expect(createCalendarEvent).toHaveBeenCalledTimes(1)
+    expect(sendOutboundSms).not.toHaveBeenCalled()
 
     // Completion is explicit, ordered and audited; it is never inferred from the booking.
     const progress = (expected: string, status: string) => owner.rpc("team_job_progress", { p_shop: shop.shopId, p_appointment: job.id, p_expected: expected, p_status: status })
@@ -202,9 +260,11 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("investor demo: external website inqu
     }
     expect((await db.from("pending_actions").select("id").eq("shop_id", shop.shopId).or(`payload->>lead_id.eq.${leadId},payload->>customer_id.eq.${customer.id}`)).data).toEqual([])
     // A real person's inquiry is never swept, and neither is the other shop's.
-    const left = (await db.from("lead_intake_envelopes").select("payload").eq("shop_id", shop.shopId)).data!
-    expect(left).toHaveLength(1)
-    expect(left[0].payload).toMatchObject({ display_name: "Real Person" })
+    const left = (await db.from("lead_intake_envelopes").select("id, payload").eq("shop_id", shop.shopId)).data!
+    expect(left).toHaveLength(retained.data!.length + 1)
+    for (const row of retained.data!) expect(left).toContainEqual(expect.objectContaining({ id: row.id }))
+    for (const row of left) expect(row.payload).toMatchObject({ display_name: "Real Person" })
+    expect((await db.from("quotes").select("id").eq("shop_id", shop.shopId)).data).toEqual([])
     // Idempotent: a second reset finds nothing to do.
     const again = await clearDemoData()
     expect(again.ok && again.deleted.website_inquiries).toBeFalsy()

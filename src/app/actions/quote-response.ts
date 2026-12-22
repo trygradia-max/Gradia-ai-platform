@@ -31,44 +31,78 @@ type QuoteWithShop = QuoteRow & {
   vehicles: { year: number | null; make: string | null; model: string | null; color: string | null } | null
 }
 
-export async function loadPublicQuote(token: string): Promise<QuoteWithShop | null> {
+export async function loadPublicQuote(token: string) {
   if (!token || token.length < 16) return null
   const supabase = createServiceClient()
   const { data } = await supabase
     .from("quotes")
     .select(
-      "*, shops(id, name, phone, location, owner_id, voice_config, timezone), customers(id, name, phone, email), vehicles(year, make, model, color)"
+      // The composite FK also checks the shop and customer. An unqualified
+      // embed is ambiguous because quotes also has a vehicle_id-only FK.
+      "id, shop_id, customer_id, lead_id, vehicle_id, status, viewed_at, line_items, total_cents, discount_cents, customer_note, valid_until, shops(name, phone, location, voice_config), customers(name), vehicles!quotes_vehicle_customer_consistency(year, make, model, color)"
     )
     .eq("public_token", token)
     .maybeSingle()
-  const quote = data as QuoteWithShop | null
-  if (!quote || !await validQuoteReferences(supabase, quote.shop_id, quote)) return null
+  const quote = data as unknown as (Pick<QuoteRow, "id" | "shop_id" | "customer_id" | "lead_id" | "vehicle_id" | "status" | "viewed_at" | "line_items" | "total_cents" | "discount_cents" | "customer_note" | "valid_until"> & {
+    shops: Pick<ShopRow, "name" | "phone" | "location" | "voice_config"> | null
+    customers: { name: string | null } | null
+    vehicles: QuoteWithShop["vehicles"]
+  }) | null
+  if (!quote?.shops || !await validQuoteReferences(supabase, quote.shop_id, quote)) return null
 
-  // First view stamps viewed_at (+ status) and the timeline — quote
-  // follow-up discipline runs off this.
+  // Opening two tabs must not emit two first views. A late page load must
+  // never move an accepted, declined or booked quote back to viewed.
   if (!quote.viewed_at && (quote.status === "sent" || quote.status === "viewed")) {
     const viewedAt = new Date().toISOString()
-    await supabase
+    const { data: viewed } = await supabase
       .from("quotes")
-      .update({
-        viewed_at: viewedAt,
-        status: quote.status === "sent" ? "viewed" : quote.status,
-        updated_at: viewedAt,
-      })
+      .update({ viewed_at: viewedAt, status: "viewed", updated_at: viewedAt })
       .eq("id", quote.id)
       .eq("shop_id", quote.shop_id)
-    await recordInteraction(supabase, {
-      shopId: quote.shop_id,
-      customerId: quote.customer_id,
-      channel: "note",
-      role: "system",
-      content: "Quote opened by the customer.",
-      metadata: { kind: "quote", quote_id: quote.id, event: "viewed" },
-    })
-    quote.viewed_at = viewedAt
-    if (quote.status === "sent") quote.status = "viewed"
+      .eq("public_token", token)
+      .is("viewed_at", null)
+      .in("status", ["sent", "viewed"])
+      .select("id")
+      .maybeSingle()
+    if (viewed) {
+      await recordInteraction(supabase, {
+        shopId: quote.shop_id,
+        customerId: quote.customer_id,
+        channel: "note",
+        role: "system",
+        content: "Quote opened by the customer.",
+        metadata: { kind: "quote", quote_id: quote.id, event: "viewed" },
+      })
+      quote.status = "viewed"
+    } else {
+      const { data: latest } = await supabase.from("quotes").select("status")
+        .eq("id", quote.id).eq("shop_id", quote.shop_id).eq("public_token", token).maybeSingle()
+      if (!latest) return null
+      quote.status = latest.status
+    }
   }
-  return quote
+
+  // The server action returns just the public page fields. Keep contact
+  // details, internal notes, wholesale prices and shop settings server-side.
+  const config = quote.shops.voice_config
+  return {
+    shops: {
+      name: quote.shops.name, phone: quote.shops.phone, location: quote.shops.location,
+      voice_config: {
+        booking_mode: config?.booking_mode,
+        calendar_link: config?.booking_mode === "calendar_link" ? config.calendar_link : null,
+      },
+    },
+    customers: quote.customers ? { name: quote.customers.name } : null,
+    vehicles: quote.vehicles,
+    status: quote.status,
+    line_items: (quote.line_items ?? []).map(({ name, price_cents }) => ({ name, price_cents })),
+    discount_cents: quote.discount_cents,
+    total_cents: quote.total_cents,
+    customer_note: quote.customer_note,
+    valid_until: quote.valid_until,
+    bookingStaged: quote.status === "accepted" && await hasStagedQuoteBooking(supabase, quote.shop_id, quote.id),
+  }
 }
 
 export type QuoteResponseResult =
@@ -88,6 +122,7 @@ async function hasStagedQuoteBooking(
     .eq("shop_id", shopId)
     .eq("action_type", "book_appointment")
     .eq("payload->>quote_id", quoteId)
+    .in("status", ["pending", "edit_requested"])
     .limit(1)
   return ((data as { id: string }[] | null)?.length ?? 0) > 0
 }

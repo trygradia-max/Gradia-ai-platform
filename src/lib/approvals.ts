@@ -1735,9 +1735,20 @@ async function executeBookAppointment(
 
   const appointmentId = write.id
   if (write.status === "exists") {
-    // The lock confirmed the appointment. A failed link read now affects only
-    // the calendar warning, never the durable booking.
-    const saved = await readBookingLink(supabase, claimed)
+    // The lock proves a job exists, but it doesn't return its customer. A
+    // transient read failure must not permanently settle a named lead as a
+    // bare appointment or advance the wrong customer's records.
+    let saved = await readBookingLink(supabase, claimed)
+    if (refs.hadRefs && (!saved.ok || saved.row?.id !== appointmentId)) {
+      saved = await readBookingLink(supabase, claimed)
+      if (!saved.ok || saved.row?.id !== appointmentId) {
+        await rollbackClaim(supabase, claimed)
+        return {
+          ok: false,
+          error: "This appointment was saved in Gradia. We couldn’t verify its customer. Retry this same approval instead of creating a new booking.",
+        }
+      }
+    }
     return finishReplayedBooking(supabase, claimed, proposal, appointmentId, saved.ok ? saved.row : null)
   }
 

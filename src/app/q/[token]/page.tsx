@@ -39,7 +39,8 @@ export default async function PublicQuotePage({
       : null
   // P0-009: the SAME rule respondToQuote enforces server-side — display and
   // enforcement can't disagree ("Good through" means through that day).
-  const expired = isQuoteExpired(quote.valid_until)
+  const settled = ["accepted", "declined", "booked"].includes(quote.status)
+  const expired = quote.status === "expired" || (!settled && isQuoteExpired(quote.valid_until))
 
   return (
     <main className="min-h-screen bg-background px-4 py-10 text-foreground sm:py-16">
@@ -91,7 +92,7 @@ export default async function PublicQuotePage({
             </p>
           ) : null}
 
-          {quote.valid_until ? (
+          {quote.valid_until && !settled ? (
             <p className="mt-3 text-xs text-muted-foreground">
               {expired
                 ? STRINGS.quotePublic.expiredNotice(quote.valid_until)
@@ -103,6 +104,7 @@ export default async function PublicQuotePage({
         <QuoteResponsePanel
           token={token}
           status={quote.status}
+          initialBookingStaged={quote.bookingStaged}
           expired={expired}
           calendarLink={calendarLink}
           shopPhone={shop.phone}

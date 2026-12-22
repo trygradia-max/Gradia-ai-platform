@@ -18,37 +18,57 @@ import type { QuoteStatus } from "@/lib/types/database"
 export function QuoteResponsePanel({
   token,
   status,
+  initialBookingStaged = false,
   expired,
   calendarLink,
   shopPhone,
 }: {
   token: string
   status: QuoteStatus
+  initialBookingStaged?: boolean
   expired: boolean
   calendarLink: string | null
   shopPhone: string | null
 }) {
   const [state, setState] = React.useState<QuoteStatus>(status)
   const [busy, setBusy] = React.useState(false)
-  const [bookingStaged, setBookingStaged] = React.useState(false)
+  const [bookingStaged, setBookingStaged] = React.useState(initialBookingStaged)
   const [when, setWhen] = React.useState("")
   const [error, setError] = React.useState<string | null>(null)
 
   async function respond(response: "accept" | "decline") {
     setBusy(true)
     setError(null)
-    const iso = when ? new Date(when).toISOString() : null
-    const result = await respondToQuote(token, response, iso)
-    setBusy(false)
-    if (!result.ok) {
-      setError(result.error)
-      return
+    try {
+      const iso = response === "accept" && when ? new Date(when).toISOString() : null
+      const result = await respondToQuote(token, response, iso)
+      if (!result.ok) {
+        setError(result.error)
+        return
+      }
+      setState(result.status)
+      setBookingStaged(result.bookingStaged)
+    } catch {
+      // A lost response does not tell us whether the shop received it.
+      setError("We couldn’t confirm your response. Refresh this page to check its status.")
+    } finally {
+      setBusy(false)
     }
-    setState(result.status)
-    setBookingStaged(result.bookingStaged)
   }
 
-  if (expired) return null
+  if (state === "booked") {
+    return (
+      <section className="rounded-2xl border border-border/60 bg-card p-6 text-center">
+        <CheckCircle2 className="mx-auto size-6 text-status-success-fg" aria-hidden />
+        <p className="mt-2 font-display text-lg text-foreground">Your appointment was booked.</p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {shopPhone ? `For changes, call or text ${shopPhone}.` : "Contact the shop if you need to make a change."}
+        </p>
+      </section>
+    )
+  }
+
+  if (expired || state === "expired") return null
 
   // A draft cannot be answered yet, so it offers no button that would refuse.
   if (state === "draft") {
@@ -68,12 +88,12 @@ export function QuoteResponsePanel({
         </p>
         <p className="mt-1 text-sm text-muted-foreground">
           {bookingStaged
-            ? "We got your preferred time and will text to confirm the exact slot."
+            ? "The shop received your preferred time. Your appointment is waiting for confirmation."
             : calendarLink
               ? "Grab a time that works below."
               : `We'll reach out shortly to schedule.${shopPhone ? ` Or call us at ${shopPhone}.` : ""}`}
         </p>
-        {calendarLink ? (
+        {calendarLink && !bookingStaged ? (
           <a
             href={calendarLink}
             target="_blank"
@@ -111,7 +131,7 @@ export function QuoteResponsePanel({
             onChange={(e) => setWhen(e.target.value)}
           />
           <p className="text-xs text-muted-foreground">
-            We&apos;ll text to confirm the exact slot — nothing&apos;s locked in yet.
+            The shop will review your preferred time before confirming the appointment.
           </p>
         </div>
       )}
@@ -125,7 +145,7 @@ export function QuoteResponsePanel({
           onClick={() => respond("accept")}
         >
           {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
-          Book it
+          {when ? "Accept quote and request time" : "Accept quote"}
         </Button>
         <Button
           type="button"
@@ -138,7 +158,7 @@ export function QuoteResponsePanel({
           Not this time
         </Button>
       </div>
-      {error ? <p className="text-sm text-status-danger-fg">{error}</p> : null}
+      {error ? <p role="alert" className="text-sm text-status-danger-fg">{error}</p> : null}
     </section>
   )
 }

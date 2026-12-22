@@ -255,6 +255,50 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("live lead loop: intake → qualifica
     expect(sendOutboundSms).not.toHaveBeenCalled()
   })
 
+  it.each([1, 2])("keeps the named lead when the lock finds a job and %i subsequent reads fail", async (failures) => {
+    const { leadId } = await qualifiedLead()
+    const commandId = await bookingCard(leadId)
+    let remaining = 0
+    // Competing request lands after the preflight lookup. Exercise the real
+    // in-lock replay result, dropping only the following appointment reads.
+    const racing = new Proxy(owner, {
+      get(target, key) {
+        if (key === "rpc") return async (fn: string, args: Record<string, unknown>) => {
+          if (fn !== "write_appointment_serialized") return target.rpc(fn, args)
+          const first = await target.rpc(fn, args)
+          expect(first.data?.status).toBe("inserted")
+          const replay = await target.rpc(fn, args)
+          expect(replay.data?.status).toBe("exists")
+          remaining = failures
+          return replay
+        }
+        if (key === "from") return (table: string) => {
+          if (table === "appointments" && remaining > 0) {
+            remaining--
+            throw new Error("Synthetic unavailable read")
+          }
+          return target.from(table)
+        }
+        const value = Reflect.get(target, key, target)
+        return typeof value === "function" ? value.bind(target) : value
+      },
+    })
+    let result = await execute(commandId, racing)
+    expect(remaining).toBe(0)
+    if (failures === 2) {
+      expect(result).toMatchObject({ ok: false, error: expect.stringMatching(/saved.*same approval/i) })
+      expect(await cardResult(commandId)).toEqual({ status: "pending", result_id: null })
+      expect(await appointmentsFor(commandId)).toHaveLength(1)
+      result = await execute(commandId)
+    }
+    expect(result).toMatchObject({ ok: true, status: "executed", resultId: leadId, calendarUnconfirmed: true })
+    expect(await appointmentsFor(commandId)).toEqual([expect.objectContaining({ lead_id: leadId })])
+    expect(await cardResult(commandId)).toEqual({ status: "approved", result_id: leadId })
+    expect(await leadRow(leadId)).toMatchObject({ stage: "booked" })
+    expect(createCalendarEvent).not.toHaveBeenCalled()
+    expect(sendOutboundSms).not.toHaveBeenCalled()
+  })
+
   it("a booking whose write response was lost replays to the same job and records the same canonical result", async () => {
     const { leadId } = await qualifiedLead()
     const commandId = await bookingCard(leadId)
