@@ -59,6 +59,7 @@ import { cn } from "@/lib/utils"
 const GRID_START_HOUR = 7
 const GRID_END_HOUR = 19
 const PX_PER_MIN = 1.1
+const ALL_DAY_ROW_PX = 26
 
 const STATUS_TONE: Record<JobStatus, { dot: string; block: string }> = {
   booked: { dot: "bg-status-info-fg", block: "border-status-info-fg/40" },
@@ -128,6 +129,7 @@ function Week({ initial, google, googleAvailable = false }: { initial: CalendarW
   // Every day, time and drop below is in the SHOP's zone, never the device's.
   const zone = initial.zone
   const days = initial.days
+  const allDayRows = Math.max(0, ...days.map((day) => googleEventsOnDay(googleEvents, day).filter((g) => g.allDay).length))
   const openJob = jobs.find((j) => j.id === openJobId) ?? null
   const device = React.useSyncExternalStore(noop, deviceTimeZone, () => null)
 
@@ -307,12 +309,15 @@ function Week({ initial, google, googleAvailable = false }: { initial: CalendarW
                   </span>
                 ) : null}
               </div>
+              {/* Every day reserves the same room, so the hours line up across the week. */}
+              <div style={{ minHeight: allDayRows * ALL_DAY_ROW_PX }}>
               {fromGoogle.filter((g) => g.allDay).map((g) => (
-                <p key={g.event.id} className="mb-1 truncate rounded-sm border border-dashed border-border px-2 py-0.5 text-[11px] text-muted-foreground" title={googleTitle(g)}>
+                <p key={g.event.id} style={{ height: ALL_DAY_ROW_PX - 4 }} className="mb-1 truncate rounded-sm border border-dashed border-border px-2 py-0.5 text-[11px] text-muted-foreground" title={googleTitle(g)}>
                   <span className="sr-only">{STRINGS.googleCalendar.fromGoogle}: </span>
                   {googleTitle(g)} · {STRINGS.googleCalendar.allDay}
                 </p>
               ))}
+              </div>
               <div
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => {

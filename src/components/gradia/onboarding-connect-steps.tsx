@@ -292,7 +292,7 @@ export function LeadsStep({ shopId, shopName, website, evidence, appOrigin, onBa
         </form>
       )}
       {error ? <p role="alert" className="text-sm text-status-danger-fg">{error}</p> : null}
-      <p className="text-xs text-muted-foreground">{L.after}</p>
+      <p className="text-xs text-muted-foreground">{L.after}{form ? "" : ` ${L.noWebsite}`}</p>
     </Shell>
   )
 }

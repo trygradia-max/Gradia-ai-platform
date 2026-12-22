@@ -175,6 +175,9 @@ describe("service-role importer inventory (sweep visibility)", () => {
     // P0-012: cron wrapper — writes cron_heartbeats by cron name only.
     "src/lib/cron-run.ts",
     "src/lib/credits.ts",
+    // Public quote page: the unguessable token selects one quote, and every other read is
+    // by that quote's shop_id. Returns start times and a zone, never what fills the calendar.
+    "src/lib/data/quote-times.ts",
     "src/lib/mcp/auth.ts",
     "src/lib/rate-limit.ts",
     "src/lib/supabase/service.ts",

@@ -1,6 +1,11 @@
 /**
  * 24-hour appointment reminder cron.
  *
+ * Text first. When the shop can't text yet (no number, or carriers haven't
+ * approved it) or the customer has no phone, the reminder is an email from the
+ * shop's connected Gmail instead. An email reminder always waits for approval:
+ * the autopilot switch was offered for texts.
+ *
  * Runs hourly (see vercel.json). Each invocation:
  *   1. Finds appointments scheduled 23-25h from now where no reminder
  *      has been staged yet (reminder_pending_action_id IS NULL).
@@ -22,9 +27,12 @@ import {
   renderTemplate,
   type AutomationConfig,
 } from "@/lib/automations"
-import { bookingZone } from "@/lib/shop-day"
+import { hasMailCredential } from "@/lib/google-access"
+import { servicePayload } from "@/lib/service-purpose"
+import { bookingZone, formatDateTime } from "@/lib/shop-day"
 import { draftAppointmentReminderSms } from "@/lib/sms-drafter"
 import { createServiceClient } from "@/lib/supabase/service"
+import { smsGateForShop } from "@/lib/telephony-provider"
 import type { AppointmentRow, CustomerRow, ShopRow } from "@/lib/types/database"
 
 export const runtime = "nodejs"
@@ -37,9 +45,10 @@ const WINDOW_UPPER_HOURS = 25
 type JoinedAppointment = AppointmentRow & {
   shop: Pick<
     ShopRow,
-    "id" | "name" | "owner_id" | "twilio_phone_number" | "plan" | "voice_addon" | "credit_period_start" | "timezone"
+    | "id" | "name" | "owner_id" | "twilio_phone_number" | "plan" | "voice_addon" | "credit_period_start" | "timezone"
+    | "gradia_number_e164" | "a2p_status" | "a2p_verified_at" | "byo_sms_verified" | "aurinko_access_token_enc" | "settings"
   > | null
-  customer: Pick<CustomerRow, "id" | "name" | "phone"> | null
+  customer: Pick<CustomerRow, "id" | "name" | "phone" | "email"> | null
 }
 
 function unauthorized() {
@@ -68,8 +77,9 @@ async function handle(request: Request) {
     .select(
       `
         *,
-        shop:shops!inner(id, name, owner_id, twilio_phone_number, plan, voice_addon, credit_period_start, timezone),
-        customer:customers(id, name, phone)
+        shop:shops!inner(id, name, owner_id, twilio_phone_number, plan, voice_addon, credit_period_start, timezone,
+          gradia_number_e164, a2p_status, a2p_verified_at, byo_sms_verified, aurinko_access_token_enc, settings),
+        customer:customers(id, name, phone, email)
       `
     )
     .gte("scheduled_at", lower)
@@ -91,11 +101,8 @@ async function handle(request: Request) {
   // enabled + approval, i.e. EXACTLY the pre-catalog behavior of this cron.
   const gates = new Map<string, AutomationConfig>()
   for (const appt of appointments) {
-    if (!appt.shop?.twilio_phone_number) {
-      skipped += 1
-      continue
-    }
-    if (!appt.customer?.phone) {
+    const channel = reminderChannel(appt)
+    if (!channel || !appt.shop) {
       skipped += 1
       continue
     }
@@ -109,7 +116,9 @@ async function handle(request: Request) {
       continue
     }
     try {
-      const ok = await stageReminder(supabase, appt, gate)
+      const ok = channel === "email"
+        ? await stageEmailReminder(supabase, appt, gate)
+        : await stageReminder(supabase, appt, gate)
       if (ok) staged += 1
       else skipped += 1
     } catch (err) {
@@ -125,6 +134,82 @@ async function handle(request: Request) {
     skipped,
     failed,
   })
+}
+
+/** Which channel can carry this reminder, or null when neither can. */
+function reminderChannel({ shop, customer }: JoinedAppointment): "sms" | "email" | null {
+  if (!shop || !customer) return null
+  const number = shop.twilio_phone_number
+  const canText = Boolean(number && customer.phone)
+  if (number && customer.phone && smsGateForShop(shop, number).allowed) return "sms"
+  if (hasMailCredential(shop) && customer.email?.trim()) return "email"
+  return canText ? "sms" : null // Staged and held, as before: Approvals says why.
+}
+
+async function stageEmailReminder(
+  supabase: ReturnType<typeof createServiceClient>,
+  appt: JoinedAppointment,
+  gate: AutomationConfig
+): Promise<boolean> {
+  const { shop, customer } = appt
+  const email = customer?.email?.trim()
+  if (!shop || !customer || !email) return false
+
+  // An email reminder agent may already have staged one for this appointment.
+  const { data: existing, error: existingErr } = await supabase
+    .from("pending_actions")
+    .select("id")
+    .eq("shop_id", shop.id)
+    .eq("action_type", "send_email")
+    .eq("payload->>appointment_id", appt.id)
+    .limit(1)
+  if (existingErr) throw new Error("existing reminder check failed")
+  if (existing && existing.length > 0) return false
+
+  const when = formatDateTime(appt.scheduled_at, bookingZone(appt.timezone, shop.timezone), { withZone: true })
+  const service = appt.service_name?.trim() || "appointment"
+  const firstName = (customer.name ?? "").trim().split(/\s+/)[0] || "there"
+  // Fixed wording: the time comes from the booking, never from a model.
+  const body = gate.template.trim()
+    ? renderTemplate(gate.template, { customer_name: firstName, shop_name: shop.name, services: service })
+    : `Hi ${firstName},\n\nA quick reminder from ${shop.name}: your ${service} is ${when}.\n\nNeed to change it? Reply to this email.\n\n${shop.name}`
+
+  const { data: pending, error } = await supabase
+    .from("pending_actions")
+    .insert({
+      shop_id: shop.id,
+      action_type: "send_email",
+      payload: await servicePayload(supabase, shop.id, {
+        category: "transactional",
+        to_email: email,
+        subject: `Reminder: ${service} ${when}`,
+        body,
+        customer_name: customer.name,
+        customer_id: customer.id,
+        reason: `Reminder · ${service} tomorrow`,
+        source: "appointment_reminder",
+        appointment_id: appt.id,
+        iso_start_time: appt.scheduled_at,
+      }),
+      requested_by: shop.owner_id,
+    })
+    .select("id")
+    .single()
+  if (error || !pending) {
+    console.error("[cron/reminders] email reminder insert failed:", error?.message)
+    return false
+  }
+
+  await supabase
+    .from("appointments")
+    .update({ reminder_pending_action_id: pending.id })
+    .eq("id", appt.id)
+    .eq("shop_id", shop.id)
+  await afterCatalogStage(supabase, shop, { ...gate, mode: "approval" }, pending.id, {
+    customerId: customer.id,
+    triggerRef: `reminder:${appt.id}`,
+  })
+  return true
 }
 
 async function stageReminder(

@@ -1243,7 +1243,8 @@ export const STRINGS = {
         unconfirmed: "Couldn't confirm that saved. Try again: it won't create a second form.",
         unreadable: "Website forms couldn't be loaded. Refresh, or finish now and add the form in Settings.",
         finishUnconfirmed: "Couldn't confirm setup is finished. Try again.",
-        after: "Your phone number, texting approval and starting point are waiting on the Setup page. No website yet? Finish now.",
+        after: "Your phone number, texting approval and starting point are waiting on the Setup page.",
+        noWebsite: "No website yet? Finish now.",
       },
       helpTitle: "What would you like help with first?",
       businessBlurb:
@@ -2022,6 +2023,10 @@ export const STRINGS = {
     notReady: "This quote isn't open for answers yet. Reply to our message and we'll open it for you.",
     rateLimited: "Too many tries — wait a minute and try again.",
     saveFailed: "We couldn't save your response. Try again.",
+    checkingTimes: "Checking open times…",
+    pickTime: "Pick a time that works (optional)",
+    timesNote: (zone: string) => `Times are in ${zone}. The shop confirms your time before it's booked.`,
+    otherTime: "Suggest another time",
   },
 } as const
 

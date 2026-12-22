@@ -7,8 +7,11 @@ import { respondToQuote } from "@/app/actions/quote-response"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import type { QuoteOpenTimes } from "@/lib/data/quote-times"
+import { formatDateKey, formatTime } from "@/lib/shop-day"
 import { STRINGS } from "@/lib/strings"
 import type { QuoteStatus } from "@/lib/types/database"
+import { cn } from "@/lib/utils"
 
 /**
  * Accept / decline panel on the public quote page. Accepting with a time
@@ -21,6 +24,7 @@ export function QuoteResponsePanel({
   initialBookingStaged = false,
   expired,
   calendarLink,
+  openTimes,
   shopPhone,
 }: {
   token: string
@@ -28,6 +32,8 @@ export function QuoteResponsePanel({
   initialBookingStaged?: boolean
   expired: boolean
   calendarLink: string | null
+  /** Times the shop could do. Null means ask for a preferred time instead. */
+  openTimes?: Promise<QuoteOpenTimes | null>
   shopPhone: string | null
 }) {
   const [state, setState] = React.useState<QuoteStatus>(status)
@@ -35,6 +41,19 @@ export function QuoteResponsePanel({
   const [bookingStaged, setBookingStaged] = React.useState(initialBookingStaged)
   const [when, setWhen] = React.useState("")
   const [error, setError] = React.useState<string | null>(null)
+  // undefined while the calendar is being read.
+  const [offered, setOffered] = React.useState<QuoteOpenTimes | null | undefined>(openTimes ? undefined : null)
+  React.useEffect(() => {
+    if (!openTimes) return
+    let current = true
+    openTimes.then(
+      (value) => { if (current) setOffered(value) },
+      () => { if (current) setOffered(null) }
+    )
+    return () => { current = false }
+  }, [openTimes])
+  const [ownTime, setOwnTime] = React.useState(false)
+  const T = STRINGS.quotePublic
 
   async function respond(response: "accept" | "decline") {
     setBusy(true)
@@ -121,7 +140,46 @@ export function QuoteResponsePanel({
 
   return (
     <section className="space-y-4 rounded-2xl border border-border/60 bg-card p-6">
-      {calendarLink ? null : (
+      {calendarLink ? null : offered === undefined ? (
+        <p role="status" className="text-sm text-muted-foreground">{T.checkingTimes}</p>
+      ) : offered && !ownTime ? (
+        <fieldset className="space-y-3" disabled={busy}>
+          <legend className="text-sm font-medium text-foreground">{T.pickTime}</legend>
+          {offered.days.map((day) => (
+            <div key={day.key} className="space-y-1.5">
+              <p className="text-xs text-muted-foreground">
+                {formatDateKey(day.key, { weekday: "long", month: "short", day: "numeric" })}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {day.times.map((iso) => (
+                  <button
+                    key={iso}
+                    type="button"
+                    aria-pressed={when === iso}
+                    onClick={() => setWhen(when === iso ? "" : iso)}
+                    className={cn(
+                      "font-data min-h-11 rounded-sm border px-3 text-sm outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
+                      when === iso
+                        ? "border-primary bg-primary/12 text-foreground"
+                        : "border-border text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    {formatTime(iso, offered.zone)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+          <p className="text-xs text-muted-foreground">{T.timesNote(offered.zoneName)}</p>
+          <button
+            type="button"
+            onClick={() => { setWhen(""); setOwnTime(true) }}
+            className="inline-flex min-h-11 items-center text-sm text-accent-text underline-offset-4 hover:underline"
+          >
+            {T.otherTime}
+          </button>
+        </fieldset>
+      ) : (
         <div className="space-y-1.5">
           <Label htmlFor="quote-when">When works best? (optional)</Label>
           <Input
@@ -140,7 +198,7 @@ export function QuoteResponsePanel({
         <Button
           type="button"
           size="lg"
-          className="h-11 flex-1 gap-2"
+          className="h-11 gap-2 sm:flex-1"
           disabled={busy}
           onClick={() => respond("accept")}
         >
