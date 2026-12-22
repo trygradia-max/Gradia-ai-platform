@@ -75,7 +75,8 @@ export async function findCustomerByChannel(
 export async function findOrCreateCustomer(
   supabase: SupabaseClient,
   shopId: string,
-  input: CustomerInput
+  input: CustomerInput,
+  expectedCustomerId?: string | null
 ): Promise<FindOrCreateResult> {
   const ids = normalizeIdentifiers(input)
   const orFilter = buildOrFilter(ids)
@@ -100,6 +101,11 @@ export async function findOrCreateCustomer(
   }
 
   if (matches && matches.length > 1) return {ok:false,error:"Conflicting customer identities require review."}
+  // A booking tied to an existing customer can neither create a replacement
+  // nor enrich a different record just because the phone or email changed.
+  if (expectedCustomerId && matches?.[0]?.id !== expectedCustomerId) {
+    return { ok: false, error: "The contact details don’t match the selected customer. Review the customer record before approving." }
+  }
   if (matches && matches.length === 1) {
     const target = matches[0] as CustomerRow
     if ((ids.phone && target.phone && normalizePhone(target.phone)!==ids.phone) || (ids.email && target.email && normalizeEmail(target.email)!==ids.email)) return {ok:false,error:"Destination conflicts with the identified customer; review required."}

@@ -1078,9 +1078,10 @@ export const STRINGS = {
           expired: "Expired",
         },
       },
-      /** The change stands in Gradia, but Google Calendar did not confirm it. Never sent again on its own. */
+      bookingCustomerUnverified: "Check the customer on this job before linking a lead or quote. Gradia couldn’t verify that the records belong together.",
+      /** The job stands in Gradia. A missing event link needs a manual check. */
       calendarUnconfirmed: {
-        book_appointment: "Booked here, but Google Calendar did not confirm it. Check your Google Calendar, and add the job by hand if it is missing.",
+        book_appointment: "Booked in Gradia. We couldn’t verify the Google Calendar link. Check Google Calendar and add the job only if it’s missing.",
         reschedule_appointment: "Moved here, but Google Calendar did not confirm the new time. Check your Google Calendar, and move the job by hand if it shows the old time.",
         cancel_appointment: "Canceled here, but Google Calendar was not updated. Check your Google Calendar, and remove the job by hand if it is still there.",
       },
@@ -1661,6 +1662,36 @@ export const STRINGS = {
 
   /** Error pattern: what happened + what we did + what you can do.
    *  Compose per-surface; this is the canonical example shape. */
+  /** Settings, Developer: what in a demo workspace is real, simulated, blocked or not set up. */
+  demoWorkspace: {
+    title: "Demo workspace",
+    intro: "This workspace holds demo data. Each line says what is real, what is simulated, and what is not connected. Nothing here is ever shown as live unless it was.",
+    labels: { real: "Real", simulated: "Simulated", blocked: "Blocked", not_configured: "Not configured", waiting: "Waiting" },
+    rows: {
+      website: "Website form",
+      texts: "Texts",
+      calls: "Calls",
+      meta: "Facebook lead ads",
+      sample: "Sample conversation",
+    },
+    detail: {
+      websiteNone: "No form has been set up.",
+      websiteOff: "Your form is switched off, so it accepts nothing.",
+      websiteWaiting: "Switched on. No inquiry has arrived since it last changed.",
+      websiteReal: (date: string) => `A real request reached your public form on ${date}. The person and message in it may be demo content.`,
+      websiteUnknown: "This could not be checked. Nothing is assumed.",
+      textsReal: (date: string) => `A real text arrived on your business number on ${date}.`,
+      textsWaiting: "A number is on file. No text has arrived on it yet.",
+      textsHeld: "A real text arrived. Replies are held until carrier registration is complete.",
+      notSetUp: "Not connected for this workspace.",
+      unavailable: "This deployment has no provider account for it, so it cannot be connected here.",
+      needsAction: "Something specific is blocking it. Open its setup to see what.",
+      waiting: "Connected and waiting. Nothing has arrived on it yet.",
+      callsNever: "No call has been taken on a live line in this workspace.",
+      metaReal: "A real lead has arrived from a connected page.",
+      sample: (n: number) => `${n} sample message${n === 1 ? "" : "s"} were created by the demo kit. They did not arrive on any channel, and nothing was sent in reply.`,
+    },
+  },
   /** The shop's canonical time zone (shops.timezone): onboarding, Settings, labels. */
   timeZone: {
     fieldLabel: "Time zone",

@@ -30,6 +30,7 @@ import {
   closeSubaccount,
   createSubaccount,
   fetchSubaccount,
+  hasMasterTwilioCredentials,
   listIncomingPhoneNumbers,
   listSubaccountsByFriendlyName,
   setNumberSmsWebhook,
@@ -82,6 +83,9 @@ export type PurchaseResult =
       monthlyRetailCents: number
     }
   | { ok: false; error: string }
+
+/** Owner-facing: Gradia's own provider account is not configured here. */
+export const NUMBERS_NOT_READY = "We're finishing texting setup on our side — check back soon."
 
 export type SmsGate =
   | { allowed: true }
@@ -327,6 +331,13 @@ export async function purchaseNumber(input: {
 
   if (shop.gradia_number_e164) {
     return { ok: false, error: "This shop already has a business number." }
+  }
+
+  // Platform readiness first: without Gradia's own provider account nothing can be
+  // bought, and neither pricing, a credit check nor a purchase claim should run.
+  // The owner sees the same sentence as number search, never a credential name.
+  if (!hasMasterTwilioCredentials()) {
+    return { ok: false, error: NUMBERS_NOT_READY }
   }
 
   const pricing = await getPricing(supabase)

@@ -72,6 +72,55 @@ Do not imply that a blocked activation is a failure. The block is the product pr
 
 Show the revision history, reviewed memory, activity evidence, and billing/usage surfaces. Explain the loop: observe work, reason over approved context, propose or execute within policy, record the outcome, and improve the next workflow without losing human control.
 
+## Live-lead story: one real website inquiry (about eight minutes)
+
+This is the same synthetic shop and the same governed path, entered from outside. A real browser request reaches the shop's public form; everything after it is the existing review, approval and booking machinery. The content of the inquiry is the presenter's, so it is real transport carrying demo content, and the product says so.
+
+### Set up once (founder, outside this repo)
+
+1. Seed the shop as above. Sign in as its owner.
+2. Pick an HTTPS page you control for the form to live on, for example one static page on a throwaway domain. Its exact origin (scheme and host, no path) is the form's only allowed origin. Nothing in this repo is deployed for it.
+3. **Settings → Website → New form origin**: enter that origin and press **Add form (starts disabled)**. Press **Enable**. The form's install code is on the form's card: **Copy**, paste it into the page, publish the page.
+4. Press **Send a test inquiry** on the card. It proves Gradia's side only (a labelled synthetic inquiry through the same handler, removable). It does not prove the page: the next step does.
+5. A shop without a connected Google Calendar cannot approve a booking: approving shows "Connect Google Calendar in Settings, then approve this booking. Nothing was booked." Connect a calendar for the demo shop first, or show that refusal as the safe state. This repo cannot connect one.
+
+### The story
+
+1. On the external page, send one inquiry with the seeded person's details: name `Ada Rivera (Demo)`, phone `+1 555 000 0101`, any vehicle and message. The page says the inquiry was received. Home and **Setup → Where inquiries come from** now say the website form last received an inquiry; that is real evidence, not a setting.
+2. **Intake** lists it as unverified text waiting for you. Arriving created no customer, lead, consent, approval or message.
+3. Confirm it is Ada Rivera (Demo), then add it to the pipeline. One lead appears, sourced "website form". Pressing twice or from two tabs still makes one.
+4. Record what she asked for (service, timing). **Book this job** prepares one card in **Approvals**; nothing is booked yet. A second card for the same lead is refused while it waits.
+5. **Approve**. The one executor books the job and the lead moves to Booked. No text is sent: a confirmation, if any, waits for its own approval.
+6. In **Team**, check in, start, and complete the job. Completion is an explicit, audited step by a person. It is never inferred from the booking, and it is an outcome, not revenue.
+
+### What is real, simulated, blocked or not set up
+
+**Settings → Developer → Demo workspace** lists this for the workspace you are showing, from evidence only:
+
+| Line | Real when | Otherwise |
+| --- | --- | --- |
+| Website form | A real request reached the form since it last changed | Not configured, Blocked (switched off) or Waiting |
+| Texts | A real text arrived on the business number | Not configured, Blocked (no provider account, or carrier registration) or Waiting |
+| Calls | Never in a demo workspace | Not configured, Blocked or Waiting |
+| Facebook lead ads | A connected page delivered a lead | Not configured, Blocked or Waiting |
+| Sample conversation | Never: this is the one Simulated line | Ada's seeded text did not arrive on any channel |
+
+Do not call a Waiting, Blocked or Simulated line live. Ada's seeded text and the seeded proposals stand in for channels this environment does not have.
+
+### Revoke and rotate the install code
+
+- **Revoke**: **Disable** on the form's card. The page's next submit is refused and shows "That didn't go through". A retry of an inquiry the form had already accepted is refused too. Evidence already received is kept.
+- **Rotate**: add a second form with the same origin, **Enable** it, replace the code on the page, then **Disable** the old form. The form id is a routing label that sits in public page source, not a secret: what limits a visitor is the exact origin, the owner's switch, the shop-wide limits (30 a minute, 500 a day), and review before anything becomes a person. Gradia stores no key to hash.
+- A leaked or abused form: Disable it. Nothing else needs to change.
+
+### Reset for the next run
+
+**Settings → Developer → Clear demo data**, then re-run the seed. Clear removes the seed's rows, the lead, job and booking card the walk created for the demo customer, and the demo inquiry itself. It removes an inquiry only if every contact on it is reserved and fictional (a 555-0000-xxxx phone or an @example.com address) and nothing real hangs off it. A demo-looking inquiry linked to a real customer or lead is kept, and the confirmation says how many. `seed:smoke --clean-only` does not remove inquiries: that table is not reachable from a script, only from the owner's session.
+
+### Not proven by this story
+
+Any provider: no text, call, email, payment or Facebook lead was sent or received through a live provider. The Twilio and Stripe business credentials are the founder's and are not used here. The external page's own browser, network path and CORS are proven only by sending from it. Model quality is not exercised: the proposals are seeded.
+
 ## Demo claims that are safe to make
 
 - Gradia has tenant-scoped CRM, quoting, scheduling, approvals, reviewed memory, immutable agent revisions, evaluation gates, and usage-led commercial controls in the product architecture.

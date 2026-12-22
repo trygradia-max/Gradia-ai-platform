@@ -21,6 +21,10 @@ import { WebsiteIntakeCard } from "@/components/gradia/website-intake-card"
 import { McpTokensCard } from "@/components/gradia/mcp-tokens-card"
 import { AutomationsCard } from "@/components/gradia/automations-card"
 import { ClearDemoDataCard } from "@/components/gradia/clear-demo-data-card"
+import { DemoWorkspaceCard } from "@/components/gradia/demo-workspace-card"
+import { loadDemoFootprint } from "@/lib/data/demo-workspace"
+import { loadIntakeSourceEvidence } from "@/lib/data/intake-sources"
+import { demoWorkspaceRows } from "@/lib/demo-workspace"
 import { DataExportCard } from "@/components/gradia/data-export-card"
 import { WorkingHoursCard } from "@/components/gradia/working-hours-card"
 import { getAutomationSettings } from "@/app/actions/automations"
@@ -198,6 +202,12 @@ export default async function SettingsPage({
   const websiteForms = await listPublicIntakeForms(shopCtx.id)
   const websiteEvidence = await listPublicIntakeEvidence(shopCtx.id)
   const metaLeadAds = await getMetaLeadAdsState()
+  const demoRows = demoWorkspaceRows({
+    footprint: await loadDemoFootprint(shopCtx.id),
+    evidence: await loadIntakeSourceEvidence(shopCtx.id),
+    channels: readiness.ok ? readiness.channels : null,
+    zone: shop?.timezone?.trim() || "UTC",
+  })
   const startingPoint = await getBaselineStartingPoint().catch(() => ({ status: "unavailable" }) as const)
 
   const sections = [
@@ -448,6 +458,7 @@ export default async function SettingsPage({
             <div className="space-y-4 pb-4 pt-2">
               <McpTokensCard initialTokens={mcpTokens} />
               <DataExportCard />
+              {demoRows ? <DemoWorkspaceCard rows={demoRows} /> : null}
               <ClearDemoDataCard />
             </div>
           </details>

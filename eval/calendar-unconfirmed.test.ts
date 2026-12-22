@@ -56,7 +56,7 @@ function database(type: Change, job: Row = {}) {
     table === "pending_actions" ? claimed
       : table === "shops" ? { id: "shop-1", name: "Shine Co", owner_id: "owner-1", location: null, twilio_phone_number: null, timezone: "Pacific/Honolulu", aurinko_access_token_enc: "enc" }
         : table === "appointments" && type !== "book_appointment" ? { id: "job-1", shop_id: "shop-1", customer_id: "cust-1", customer: null, scheduled_at: OLD, duration_minutes: 90, service_name: "Full detail", timezone: null, aurinko_event_id: "ev-1", aurinko_calendar_id: "primary", ...job }
-          : null
+          : table === "appointments" && job.id ? job : null
   mocks.db = {
     rpc: async (fn: string) => fn === "claim_control_action" ? { data: claimed, error: null }
       : fn === "call_copilot_pre_effect_recheck" ? { data: { ok: true, call_proposal: false }, error: null }
@@ -67,7 +67,7 @@ function database(type: Change, job: Row = {}) {
         update: (values: Row) => (writes.push({ table, op: "update", values }), q),
         delete: () => (writes.push({ table, op: "delete", values: {} }), q),
         maybeSingle: async () => ({ data: rowFor(table), error: null }), single: async () => ({ data: rowFor(table), error: null }),
-        then: (done: (v: unknown) => unknown) => Promise.resolve({ data: null, error: null }).then(done),
+        then: (done: (v: unknown) => unknown) => Promise.resolve({ data: null, error: null, count: 1 }).then(done),
       }
       for (const m of ["select", "eq", "in", "is", "not", "gte", "lt", "order", "limit", "or"]) q[m] = () => q
       return q
@@ -90,6 +90,23 @@ beforeEach(() => {
 })
 
 describe("approving a calendar change", () => {
+  it.each([
+    { id: "job-1" },
+    { id: "job-1", aurinko_event_id: "ev-1", aurinko_calendar_id: null },
+    { id: "job-1", aurinko_event_id: " ", aurinko_calendar_id: "primary" },
+  ])("warns on replay without a complete calendar link, leaving the booking alone (%j)", async (job) => {
+    const { recorded, deleted } = database("book_appointment", job)
+    expect(await approveFromDashboard("pa-1")).toEqual({ ok: true, alreadyDecided: false, calendarUnconfirmed: true })
+    expect(recorded()).toEqual([expect.objectContaining({ status: "unconfirmed", reason: "event_link_unverified" })])
+    expect(mocks.create).not.toHaveBeenCalled()
+    expect(deleted()).toBe(false)
+  })
+  it("accepts a stored calendar link on replay without contacting Google again", async () => {
+    const { recorded } = database("book_appointment", { id: "job-1", aurinko_event_id: "ev-1", aurinko_calendar_id: "primary" })
+    expect(await approveFromDashboard("pa-1")).toEqual({ ok: true, alreadyDecided: false })
+    expect(recorded()).toEqual([])
+    expect(mocks.create).not.toHaveBeenCalled()
+  })
   it.each([
     ["book_appointment", "the calendar refused", () => mocks.create.mockRejectedValue(new Error("500"))],
     ["book_appointment", "the calendar gave no event back", () => mocks.create.mockResolvedValue({ id: "" })],
@@ -137,11 +154,22 @@ describe("approving a calendar change", () => {
 })
 
 describe("afterwards", () => {
-  it("the decision keeps saying it, and only for a recorded failure", async () => {
+  it("keeps the customer review visible alongside a missing calendar link", async () => {
+    database("book_appointment")
+    const decided = { id: "pa-1", action_type: "book_appointment" as const, status: "approved" as const, result_id: "job-1", decided_at: AT }
+    const reconciliation = { kind: "booking_customer_unverified", appointment_id: "private-id" }
+    const customer = STRINGS.pages.approvals.bookingCustomerUnverified
+    expect(await readDecisionOutcome({ ...decided, payload: { reconciliation } }))
+      .toMatchObject({ attention: true, note: customer })
+    expect(await readDecisionOutcome({ ...decided, payload: { reconciliation, calendar_sync: { status: "unconfirmed" } } }))
+      .toMatchObject({ attention: true, note: `${SAYS.book_appointment} ${customer}` })
+  })
+  it("the decision keeps saying it when a sync failed or could not be verified", async () => {
     database("book_appointment")
     for (const [type, text] of Object.entries(SAYS)) {
       const decided = { id: "pa-1", action_type: type as Change, status: "approved" as const, result_id: "job-1", decided_at: AT }
       expect(await readDecisionOutcome({ ...decided, payload: { calendar_sync: { status: "failed", error: "Event create failed: {secret detail}" } } })).toMatchObject({ kind: "result", note: text, attention: true })
+      expect(await readDecisionOutcome({ ...decided, payload: { calendar_sync: { status: "unconfirmed" } } })).toMatchObject({ kind: "result", note: text, attention: true })
       for (const payload of [{}, { calendar_sync: null }, { calendar_sync: { status: "ok" } }]) expect(await readDecisionOutcome({ ...decided, payload })).not.toHaveProperty("attention")
     }
   })

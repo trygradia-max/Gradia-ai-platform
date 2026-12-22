@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest"
 import type { SupabaseClient } from "@supabase/supabase-js"
 
 import { executeApproval } from "@/lib/approvals"
-import { respondToQuote } from "@/app/actions/quote-response"
+import { loadPublicQuote, respondToQuote } from "@/app/actions/quote-response"
 import {
   INTEGRATION,
   serviceClient,
@@ -226,6 +226,19 @@ describe.skipIf(!INTEGRATION)("P0-009 quote acceptance [integration]", () => {
     })
     afterAll(async () => {
       if (seed) await cleanup(sb, seed)
+    })
+
+    it("opens the quoted vehicle through its shop and customer, with one view even across two tabs", async () => {
+      const fx = await seedQuote(sb, seed, { vehicleSizeClass: "truck_suv" })
+      const views = await Promise.all([loadPublicQuote(fx.token), loadPublicQuote(fx.token)])
+      for (const page of views) {
+        expect(page).toMatchObject({ status: "viewed", vehicles: { make: "Fictional" }, customers: { name: "Quinn Quote" } })
+        expect(page?.customers).not.toHaveProperty("email")
+        expect(page?.shops).not.toHaveProperty("owner_id")
+      }
+      const events = await sb.from("interactions").select("id").eq("shop_id", seed.shopId)
+        .eq("metadata->>quote_id", fx.quoteId).eq("metadata->>event", "viewed")
+      expect(events.data).toHaveLength(1)
     })
 
     it("the full money path: existing lead reused, no duplicate card, quote reaches booked", async () => {

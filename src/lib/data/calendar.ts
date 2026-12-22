@@ -39,6 +39,8 @@ export type CalendarJob = {
   internalNote: string | null
   isBlock: boolean
   confirmed: boolean
+  /** Only approval-created jobs expect a Google event. Keep provider IDs server-side. */
+  calendarLinkMissing?: boolean
 }
 
 export type CalendarDay = { key: DateKey; startIso: string; endIso: string }
@@ -139,6 +141,8 @@ export async function loadCalendarWeek(weekParam?: string): Promise<CalendarWeek
     internalNote: r.internal_note ?? null,
     isBlock: r.internal_note === "[block-time]",
     confirmed: Boolean(r.confirmed_at),
+    calendarLinkMissing: Boolean(r.pending_action_id) && r.internal_note !== "[block-time]" &&
+      (!r.aurinko_calendar_id?.trim() || !r.aurinko_event_id?.trim()),
   }))
 
   return {

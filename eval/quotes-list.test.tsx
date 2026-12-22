@@ -9,6 +9,7 @@ vi.mock("sonner", () => ({ toast: mocks.toast }))
 
 import type { QuoteListEntry } from "@/app/actions/quotes"
 import { QuoteResponsePanel } from "@/components/gradia/quote-response-panel"
+import { respondToQuote } from "@/app/actions/quote-response"
 import { QuotesList } from "@/components/gradia/quotes-list"
 import { STRINGS } from "@/lib/strings"
 
@@ -108,7 +109,17 @@ describe("sending the link by hand", () => {
     expect(screen.queryByRole("button")).toBeNull()
     cleanup()
     panel("sent")
-    expect(screen.getByRole("button", { name: "Book it" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Accept quote" })).toBeTruthy()
+  })
+  it("describes a time request honestly and recovers when the server response is lost", async () => {
+    vi.mocked(respondToQuote).mockRejectedValueOnce(new Error("connection lost"))
+    render(<QuoteResponsePanel token="t" status="viewed" expired={false} calendarLink={null} shopPhone={null} />)
+    fireEvent.change(screen.getByLabelText(/When works best/), { target: { value: "2030-02-08T12:00" } })
+    const request = screen.getByRole("button", { name: "Accept quote and request time" })
+    fireEvent.click(request)
+    expect((await screen.findByRole("alert")).textContent).toContain("Refresh this page")
+    expect(request.hasAttribute("disabled")).toBe(false)
+    expect(screen.queryByText(/appointment was booked/i)).toBeNull()
   })
 })
 

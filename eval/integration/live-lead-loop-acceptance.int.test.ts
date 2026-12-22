@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 
 import { INTEGRATION_WITH_SESSION, anonClient, cleanup, ownerSessionClient, seedShop, serviceClient, type Seeded } from "./_db"
 import { executeApproval } from "@/lib/approvals"
-import { getAccessTokenForShop } from "@/lib/aurinko"
+import { createCalendarEvent, getAccessTokenForShop } from "@/lib/aurinko"
 import { recordLeadIntake, type LeadIntakeInput } from "@/lib/lead-intake"
 import { qualificationSchema, unknownQualificationFields } from "@/lib/lead-qualification"
 import { toZonedInputValue } from "@/lib/shop-day"
@@ -241,6 +241,64 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("live lead loop: intake → qualifica
     expect(await appointmentsFor(commandId)).toEqual([expect.objectContaining({ lead_id: leadId })])
   })
 
+  it("holds an approval if its lead now belongs to another customer in the same shop", async () => {
+    const { leadId } = await qualifiedLead()
+    const commandId = await bookingCard(leadId)
+    const other = await db.from("customers").insert({ shop_id: shop.shopId, name: "Other Inquirer", phone: phone() }).select("id").single()
+    expect(other.error).toBeNull()
+    expect((await db.from("leads").update({ customer_id: other.data!.id }).eq("shop_id", shop.shopId).eq("id", leadId)).error).toBeNull()
+    expect(await execute(commandId)).toMatchObject({ ok: false })
+    expect(await appointmentsFor(commandId)).toEqual([])
+    expect(await leadRow(leadId)).toMatchObject({ stage: "new", customer_id: other.data!.id })
+    expect(await cardResult(commandId)).toEqual({ status: "pending", result_id: null })
+    expect(createCalendarEvent).not.toHaveBeenCalled()
+    expect(sendOutboundSms).not.toHaveBeenCalled()
+  })
+
+  it.each([1, 2])("keeps the named lead when the lock finds a job and %i subsequent reads fail", async (failures) => {
+    const { leadId } = await qualifiedLead()
+    const commandId = await bookingCard(leadId)
+    let remaining = 0
+    // Competing request lands after the preflight lookup. Exercise the real
+    // in-lock replay result, dropping only the following appointment reads.
+    const racing = new Proxy(owner, {
+      get(target, key) {
+        if (key === "rpc") return async (fn: string, args: Record<string, unknown>) => {
+          if (fn !== "write_appointment_serialized") return target.rpc(fn, args)
+          const first = await target.rpc(fn, args)
+          expect(first.data?.status).toBe("inserted")
+          const replay = await target.rpc(fn, args)
+          expect(replay.data?.status).toBe("exists")
+          remaining = failures
+          return replay
+        }
+        if (key === "from") return (table: string) => {
+          if (table === "appointments" && remaining > 0) {
+            remaining--
+            throw new Error("Synthetic unavailable read")
+          }
+          return target.from(table)
+        }
+        const value = Reflect.get(target, key, target)
+        return typeof value === "function" ? value.bind(target) : value
+      },
+    })
+    let result = await execute(commandId, racing)
+    expect(remaining).toBe(0)
+    if (failures === 2) {
+      expect(result).toMatchObject({ ok: false, error: expect.stringMatching(/saved.*same approval/i) })
+      expect(await cardResult(commandId)).toEqual({ status: "pending", result_id: null })
+      expect(await appointmentsFor(commandId)).toHaveLength(1)
+      result = await execute(commandId)
+    }
+    expect(result).toMatchObject({ ok: true, status: "executed", resultId: leadId, calendarUnconfirmed: true })
+    expect(await appointmentsFor(commandId)).toEqual([expect.objectContaining({ lead_id: leadId })])
+    expect(await cardResult(commandId)).toEqual({ status: "approved", result_id: leadId })
+    expect(await leadRow(leadId)).toMatchObject({ stage: "booked" })
+    expect(createCalendarEvent).not.toHaveBeenCalled()
+    expect(sendOutboundSms).not.toHaveBeenCalled()
+  })
+
   it("a booking whose write response was lost replays to the same job and records the same canonical result", async () => {
     const { leadId } = await qualifiedLead()
     const commandId = await bookingCard(leadId)
@@ -249,7 +307,10 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("live lead loop: intake → qualifica
     expect(jobs).toHaveLength(1)
     expect(await cardResult(commandId)).toEqual({ status: "pending", result_id: null })
     // Approving again finds the job it already wrote, links the lead and settles the card.
-    expect(await execute(commandId)).toMatchObject({ ok: true, status: "executed", resultId: leadId })
+    expect(await execute(commandId)).toMatchObject({ ok: true, status: "executed", resultId: leadId, calendarUnconfirmed: true })
+    const { data: replayed } = await db.from("pending_actions").select("payload").eq("shop_id", shop.shopId).eq("id", commandId).single()
+    expect(replayed?.payload).toMatchObject({ calendar_sync: { status: "unconfirmed", reason: "event_link_unverified" } })
+    expect(createCalendarEvent).not.toHaveBeenCalled()
     expect(await appointmentsFor(commandId)).toEqual([expect.objectContaining({ id: jobs[0].id, lead_id: leadId })])
     expect(await leadRow(leadId)).toMatchObject({ stage: "booked" })
     expect(await cardResult(commandId)).toEqual({ status: "approved", result_id: leadId })

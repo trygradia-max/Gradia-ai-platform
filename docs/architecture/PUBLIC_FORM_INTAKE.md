@@ -158,3 +158,13 @@ registered id. Migration `20261211120000_public_intake_form_tests.sql`:
 The test proves Gradia's side only. The form on the shop's own site, its browser
 and its network path still need one inquiry sent from that site. Anti-bot
 protection is still not built.
+
+## Demo use, key model and reset — December 20
+
+Audit finding: `/api/intake/website-form` is session-only and is not the embed endpoint. The embed endpoint is `/api/intake/public-form/{formId}` above, and it already carries the tenant, origin, revocation, replay and rate-limit controls. No second intake system or token table was added.
+
+**Why no hashed installation key.** The only thing a browser form can hold is something in the page's source. A secret there is public, so storing its hash would add no protection and would add a second thing to rotate. The controls that do limit a visitor are the exact origin, the owner's enable switch (revision-checked, so a stale screen cannot undo a revocation), a form that cannot be rebound to another shop, the shop-wide limits, the closed field list (a body naming `shop_id`, `thread_key` or consent is refused), a 16 KiB bounded body, and review before anything becomes a person. A form id is therefore a routing label; one that leaks is revoked by disabling it. Rotation is: add a form for the same origin, enable it, install its code, disable the old form. The old id then refuses every request, including a retry of an inquiry it had accepted, and keeps its evidence.
+
+**Residuals, unchanged:** an automated client can forge `Origin`, so the origin check is not bot protection; there is still no bot challenge, and shop-wide limits also mean a determined sender can use a shop's allowance. Provider-level abuse controls remain an activation gate.
+
+**Demo reset.** Submitted inquiries live in tables no role can delete from, so `clear_demo_website_inquiries(p_shop)` (migration `20261220120000`) is the one removal path. Owner only, one shop, no table grants to anyone. It removes a public-form inquiry only when every contact on it is reserved and fictional (US 555-0000-xxxx, or @example.com), it is not Gradia's registered test, its customer is absent or a demo customer, and its lead is absent or a demo lead. Anything else is kept and counted. "Clear demo data" calls it last and also removes the approval cards that name a demo lead or customer. Acceptance: `eval/integration/demo-website-acceptance.int.test.ts`.

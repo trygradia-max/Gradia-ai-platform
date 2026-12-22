@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 const h = vi.hoisted(() => ({
   shopRow: { timezone: "America/Los_Angeles", settings: {} } as Record<string, unknown> | null,
   apptFilters: [] as [string, string, unknown][],
+  rows: [] as Record<string, unknown>[],
 }))
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }))
@@ -23,7 +24,7 @@ vi.mock("@/lib/supabase/server", () => ({
         return chain
       }
       chain.maybeSingle = async () => ({ data: h.shopRow, error: null })
-      chain.then = (resolve: (r: unknown) => unknown) => resolve({ data: [], error: null })
+      chain.then = (resolve: (r: unknown) => unknown) => resolve({ data: h.rows, error: null })
       return chain
     },
   }),
@@ -38,6 +39,7 @@ import { readShopTimeZone } from "@/lib/shop-time-zone"
 beforeEach(() => {
   h.shopRow = { timezone: "America/Los_Angeles", settings: {} }
   h.apptFilters = []
+  h.rows = []
 })
 
 const job = (id: string, scheduledAt: string, over: Partial<CalendarJob> = {}): CalendarJob => ({
@@ -74,6 +76,19 @@ function mobileSections(html: string): Record<string, string> {
 }
 
 describe("Calendar reads the week in the shop's zone", () => {
+  it("flags incomplete approval links without exposing calendar IDs or flagging manual jobs and blocks", async () => {
+    const linked = { pending_action_id: "action-private", aurinko_calendar_id: "cal-private", aurinko_event_id: "event-private" }
+    h.rows = [
+      { ...linked, id: "linked" },
+      { ...linked, id: "missing", aurinko_event_id: " " },
+      { ...linked, id: "partial", aurinko_calendar_id: null },
+      { id: "manual" },
+      { id: "block", pending_action_id: "action-private", internal_note: "[block-time]" },
+    ]
+    const { jobs } = await loadCalendarWeek("2026-12-21")
+    expect(jobs.filter((j) => j.calendarLinkMissing).map((j) => j.id)).toEqual(["missing", "partial"])
+    expect(JSON.stringify(jobs)).not.toContain("-private")
+  })
   it("queries exactly the shop-local Monday-to-Monday window, not the server's", async () => {
     const w = await loadCalendarWeek("2026-12-02")
     expect(w.weekKey).toBe("2026-11-30")
