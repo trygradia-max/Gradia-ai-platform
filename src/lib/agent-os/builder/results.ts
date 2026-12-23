@@ -15,11 +15,11 @@ export function interpretSave(result: CreateRevisionResult): SaveOutcome {
     case "parent_not_found":
       return { kind: "conflict" }
     case "forbidden":
-      return { kind: "error", message: "Only the workspace owner can save changes to an agent.", retryable: false }
+      return { kind: "error", message: "Only the shop owner can save changes to a custom job.", retryable: false }
     case "agent_not_found":
-      return { kind: "error", message: "This agent no longer exists.", retryable: false }
+      return { kind: "error", message: "This custom job no longer exists.", retryable: false }
     case "legacy_agent_enabled":
-      return { kind: "error", message: "This agent is a legacy agent and is currently turned on. Turn it off first, then save its first revision.", retryable: false }
+      return { kind: "error", message: "This is a legacy custom job and it is currently turned on. Turn it off first, then save its first revision.", retryable: false }
     case "memory_not_selectable":
       return { kind: "error", message: "A selected knowledge source is not a current, published source. Pick a current one and save again.", retryable: false }
     case "invalid_definition":
@@ -54,16 +54,16 @@ export function interpretLifecycle(result: LifecycleChangeResult): LifecycleOutc
     case "pointer_changed":
       return { kind: "stale" }
     case "forbidden":
-      return { kind: "error", message: "Only the workspace owner can pause or block an agent." }
+      return { kind: "error", message: "Only the shop owner can pause or block a custom job." }
     case "no_active_definition":
-      return { kind: "error", message: "This agent has no active definition to pause or block." }
+      return { kind: "error", message: "This custom job has no active definition to pause or block." }
     case "invalid_transition":
-      return { kind: "error", message: "That change is not allowed from the agent's current state." }
+      return { kind: "error", message: "That change is not allowed from the custom job's current state." }
     case "invalid":
       return { kind: "error", message: "Enter a reason of 1–200 characters." }
     case "agent_not_found":
-      return { kind: "error", message: "This agent no longer exists." }
+      return { kind: "error", message: "This custom job no longer exists." }
     default:
-      return { kind: "error", message: "Gradia could not change this agent right now. Nothing was changed. Try again." }
+      return { kind: "error", message: "Gradia could not change this custom job right now. Nothing was changed. Try again." }
   }
 }

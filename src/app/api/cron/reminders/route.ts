@@ -31,6 +31,8 @@ import {
 import { hasMailCredential } from "@/lib/google-access"
 import { servicePayload } from "@/lib/service-purpose"
 import { bookingZone, formatDateTime } from "@/lib/shop-day"
+import { creditStop, recordUsage } from "@/lib/credits"
+import { getPricing, priceUsage } from "@/lib/pricing"
 import { draftAppointmentReminderSms } from "@/lib/sms-drafter"
 import { createServiceClient } from "@/lib/supabase/service"
 import { smsGateForShop } from "@/lib/telephony-provider"
@@ -221,6 +223,7 @@ async function stageReminder(
   gate: AutomationConfig
 ): Promise<boolean> {
   if (!appt.shop || !appt.customer?.phone) return false
+  if (await creditStop(supabase, appt.shop.id)) return false
 
   // Owner template override wins; the empty default keeps the drafted copy
   // (pre-catalog behavior, unchanged).
@@ -239,6 +242,10 @@ async function stageReminder(
         vehicle: null,
       })
   if (!draft) return false
+  if (!gate.template.trim()) {
+    const priced = priceUsage(await getPricing(supabase), "outreach_draft", 1)
+    await recordUsage(supabase, appt.shop.id, "outreach_draft", { credits: priced.credits, wholesaleCost: priced.wholesale_cost, retailCost: priced.retail_cost, vendorRef: `reminder:${appt.id}:${appt.scheduled_at}` })
+  }
 
   const reason = appt.service_name?.trim()
     ? `Reminder · ${appt.service_name.trim()} tomorrow`

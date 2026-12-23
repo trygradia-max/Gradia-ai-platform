@@ -12,7 +12,7 @@ import { INTEGRATION_WITH_SESSION, serviceClient, ownerSessionClient, seedShop, 
 vi.mock("@/lib/twilio", async original => ({ ...await original<typeof import("@/lib/twilio")>(), sendOutboundSms: vi.fn(async () => ({ messageSid: "synthetic-message", status: "queued" })) }))
 vi.mock("@/lib/aurinko", async original => ({ ...await original<typeof import("@/lib/aurinko")>(), getAccessTokenForShop: vi.fn(async () => "synthetic-token"), sendEmailMessage: vi.fn(async () => ({ id: "synthetic-email" })) }))
 vi.mock("@/lib/memory", async original => ({ ...await original<typeof import("@/lib/memory")>(), recordInteraction: vi.fn(async () => ({ ok: true as const, id: randomUUID(), embedded: false })) }))
-vi.mock("@/lib/credits", () => ({ recordUsage: vi.fn() }))
+vi.mock("@/lib/credits", () => ({ creditStop: vi.fn(async () => null), recordUsage: vi.fn() }))
 vi.mock("@/lib/pricing", async original => ({ ...await original<typeof import("@/lib/pricing")>(), getPricing: vi.fn(), priceUsage: () => ({ credits: 0, wholesale_cost: 0, retail_cost: 0 }) }))
 import { sendQuote } from "@/app/actions/quotes"
 let owner: SupabaseClient, shop: Seeded

@@ -131,7 +131,7 @@ export default async function AgentsPage() {
               className={cn(buttonVariants({ size: "lg" }), "h-11 shrink-0 gap-2")}
             >
               <Wand2 className="size-4" aria-hidden />
-              Build a new agent
+              Build a new custom job
             </Link>
           ) : null
         }

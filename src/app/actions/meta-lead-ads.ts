@@ -81,7 +81,7 @@ export async function connectMetaLeadPage(input: unknown): Promise<Result> {
       if (insert.error) return { ok: false, message: "That page is already connected or could not be saved. Refresh and check." }
       claimed = page
     } else if (existing.data.shop_id !== shop.id) {
-      return { ok: false, message: "That page is already connected to another Gradia workspace." }
+      return { ok: false, message: "That page is already connected to another Gradia shop." }
     }
 
     if (!(await subscribeMetaLeads(page))) {

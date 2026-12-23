@@ -84,7 +84,19 @@ export const STRINGS = {
     notOpen: "Packages aren't open for checkout yet.",
     packNeedsPackage: "Extra minutes come with Front Desk, which starts at Growth.",
     failed: "Couldn't open the payment page, and nothing was charged. Try again shortly.",
-    outOfCredits: "You've used this month's credits. Move up a package or add more in Billing to keep going.",
+    outOfCredits: "You've used this month's credits, so Gradia has stopped. Move up a package or add more in Billing to keep going.",
+    inactive: "Gradia is paused because this shop has no active package. Choose one in Billing to turn it back on.",
+    limitUnreadable: "Your credits couldn't be checked, so this was stopped. Try again in a minute.",
+    stoppedTitle: "Gradia has stopped: this month's credits are used up.",
+    stoppedBody: "New messages and leads still come in. Reading, drafting and sending start again when you add credits, move up a package or your month resets.",
+    minutesTitle: "Front Desk is out of call minutes.",
+    minutesBody: "Calls ring your transfer number until you add minutes or the month resets.",
+    pausedTitle: "Gradia is paused: your last payment didn't go through.",
+    pausedBody: "New messages and leads still come in. Update your card to turn everything back on.",
+    lowTitle: (left: number) => `About ${left.toLocaleString("en-US")} texts left this month.`,
+    lowBody: "When they run out, Gradia stops drafting and sending until you add more.",
+    openBilling: "Open Billing",
+    seatsUsed: (used: number, max: number) => `${used} of ${max} people in your package`,
     platformStopped: "Gradia is paused for the rest of today. Your records are safe and nothing was sent.",
     upgradeTitle: (name: string, feature: string) => `${feature} comes with ${name}`,
     upgradeAction: (name: string) => `See ${name}`,
@@ -472,7 +484,7 @@ export const STRINGS = {
       unavailableTitle: "Setup status could not be read.",
       unavailableBody: "Nothing is assumed ready or missing. Refresh to check again.",
       unknownHold: "This could not be read just now. Nothing is assumed ready or missing.",
-      unavailableHold: "This is not available in this workspace yet. There is nothing for you to fix.",
+      unavailableHold: "This is not available in this shop yet. There is nothing for you to fix.",
       groups: { basics: "Shop basics", connections: "Connections", proof: "Front Desk" },
       steps: {
         profile: "Shop profile",
@@ -550,14 +562,14 @@ export const STRINGS = {
       phone: {
         done: "A number is saved for this shop",
         none: "No number saved for this shop",
-        unavailable: "Numbers are not available in this workspace yet",
+        unavailable: "Numbers are not available in this shop yet",
         hold: "Calls and texts both need a business number.",
         action: "Choose a number",
       },
       calendar: {
         done: "Account connected. Reading availability is not verified here",
         none: "No calendar account connected",
-        unavailable: "Calendar is not available in this workspace yet",
+        unavailable: "Calendar is not available in this shop yet",
         hold: "Gradia cannot check a time against a calendar it is not connected to.",
         action: "Connect calendar",
       },
@@ -568,7 +580,7 @@ export const STRINGS = {
         ownerWord: "Confirmed by you, not verified by Gradia",
         needed: "Registration is not complete",
         none: "Texting is not set up",
-        unavailable: "Texting is not available in this workspace yet",
+        unavailable: "Texting is not available in this shop yet",
         unknown: "Registration status could not be read",
         action: "View registration details",
       },
@@ -595,7 +607,7 @@ export const STRINGS = {
         notReadyDetail: "Available after the pieces it needs are in place",
         needs: (list: string) => `A test call still needs: ${list}.`,
         missing: {
-          deployment: "calls in this workspace",
+          deployment: "calls in this shop",
           number: "a Gradia number connected for calls",
           assistant: "a saved, up-to-date Front Desk",
           addon: "a package with Front Desk",
@@ -620,7 +632,7 @@ export const STRINGS = {
         messagesLabel: "Messages",
         messagesUnknown: "Could not be checked",
         messages: {
-          unavailable: "Not available in this workspace",
+          unavailable: "Not available in this shop",
           not_set_up: "Waiting on a number",
           in_progress: "Waiting on registration",
           action_needed: "Waiting on registration",
@@ -635,7 +647,7 @@ export const STRINGS = {
         onDetail: "The call switch is on and its setup checks pass",
         incompleteDetail: "The call switch is on, but a setup check fails",
         unknownDetail: "Call setup could not be checked",
-        unavailableDetail: "Calls are not available in this workspace yet",
+        unavailableDetail: "Calls are not available in this shop yet",
         readyDetail: "Every call check passes. Calls stay off until you turn them on",
         readyHold: "Review the greeting, hours and test call, then use the call switch in Settings.",
         lockedDetail: "Available after every required check passes",
@@ -690,14 +702,14 @@ export const STRINGS = {
         listLabel: "Steps to a first lead",
         stepLabel: (n: number) => `Step ${n}`,
         unknownBody: "This could not be read just now. Nothing is assumed done or missing.",
-        ownerOnly: "Only the workspace owner can configure, test or activate the Gradia Agent.",
-        openAgents: "Open Gradia Agents",
+        ownerOnly: "Only the shop owner can configure, test or activate a custom job.",
+        openAgents: "Open Gradia Crew",
         checkAgain: "Check again",
         doneAction: "Open Home",
         stages: {
           shop: "Set up your shop",
           follow_ups: "Turn on follow-ups",
-          configure: "Configure your Gradia Agent",
+          configure: "Set up your custom job",
           test: "Test it",
           activate: "Activate it",
           prove: "Prove your first lead",
@@ -716,12 +728,12 @@ export const STRINGS = {
           action: "Turn on follow-ups",
         },
         configure: {
-          none: "No Gradia Agent yet",
+          none: "No custom job yet",
           noRevision: (name: string) => `${name} has no saved definition yet`,
           done: (name: string, revision: number) => `${name}, revision ${revision} saved`,
-          unknown: "Your Gradia Agents could not be read",
+          unknown: "Your custom jobs could not be read",
           body: "Describe the job, choose what it may read and do, and set its limits. Saving runs nothing and charges nothing.",
-          create: "Create your Gradia Agent",
+          create: "Create your custom job",
           continue: "Continue building",
         },
         test: {
@@ -742,10 +754,10 @@ export const STRINGS = {
           done: (revision: number) => `Revision ${revision} is active`,
           paused: "Paused. Nothing runs until it is activated again",
           blocked: "Blocked. Nothing runs until the hold is cleared",
-          body: "Nothing runs until you activate it. Gradia re-checks the tested revision, your rules and your plan first, and customer-facing work still waits for your approval.",
-          heldBody: "Open the agent to see why it stopped and what clears it.",
+          body: "Nothing runs until you activate it. Gradia re-checks the tested revision, your rules and your package first, and customer-facing work still waits for your approval.",
+          heldBody: "Open the custom job to see why it stopped and what clears it.",
           action: "Review and activate",
-          openAgent: "Open the agent",
+          openAgent: "Open the custom job",
         },
         prove: {
           done: "An approved next step for a real lead has a recorded result",
@@ -874,7 +886,7 @@ export const STRINGS = {
           import: "Imported list",
           manual: "Added by hand",
           owner_agent: "Added by Gradia Manager",
-          whisper: "Added through Whisper",
+          whisper: "Added by voice note",
           mcp: "Connected app",
         },
         requestTitle: "Request and notes",
@@ -1695,8 +1707,8 @@ export const STRINGS = {
       },
       customers: {
         blurb: "Upload a spreadsheet or contacts file. You check the list before anyone is added.",
-        needsPlan: "Importing a file starts once your plan is active. Until then you can add customers one at a time on the Customers page.",
-        seePlan: "See your plan",
+        needsPlan: "Importing a file starts once your package is active. Until then you can add customers one at a time on the Customers page.",
+        seePlan: "See packages",
       },
       leads: {
         blurb: "Give customers one place to reach you. Every inquiry lands in Gradia.",
@@ -1735,14 +1747,14 @@ export const STRINGS = {
       eyebrow: "Starting point",
       title: "Where your shop starts today",
       intro:
-        "Gradia is the AI operations system for automotive service businesses. This short assessment establishes where your shop starts, so Gradia can measure operational change honestly over time.",
+        "Gradia runs the front office for automotive shops. This short assessment establishes where your shop starts, so Gradia can measure operational change honestly over time.",
       effort: "About five minutes. “I’m not sure” is always a fine answer. Gradia keeps it as unknown and never turns it into a number.",
       notAScore:
         "It is a record, not a grade or a promise. Gradia will only compare against it when a later measurement covers a comparable period and uses the same definition.",
       notAsked: "Gradia does not ask for revenue, payroll, customer lists or passwords.",
       periodNote:
         "Answer for a normal period over about the last three months. Estimates are fine. Gradia labels them as your estimates.",
-      saveNote: "Your answers are saved to your workspace each time you continue, so you can leave and come back.",
+      saveNote: "Your answers are saved to your shop each time you continue, so you can leave and come back.",
       start: "Start",
       resume: "Continue where you left off",
       introDraft: "Answers you saved earlier are waiting. Pick up where you left off.",
@@ -1769,7 +1781,7 @@ export const STRINGS = {
       required: "Needs an answer",
       errorSummary: (n: number) => (n === 1 ? "1 answer needs attention" : `${n} answers need attention`),
       saving: "Saving…",
-      savedAt: (time: string) => `Saved to your workspace at ${time}`,
+      savedAt: (time: string) => `Saved to your shop at ${time}`,
       unsaved: "Not saved yet. Changes are only on this screen.",
       nothingToSave: "Nothing has changed, so there is nothing to save.",
       saveFailed: "We couldn’t save your answers. Nothing was lost on this screen. Try again.",
@@ -1784,7 +1796,7 @@ export const STRINGS = {
       reviewMissing: (n: number) => (n === 1 ? "1 question still needs an answer or “I’m not sure”." : `${n} questions still need an answer or “I’m not sure”.`),
       submit: "Save starting point",
       submitting: "Saving…",
-      submitFirst: "This records your starting point as revision 1. Gradia uses it as the comparison point for your first pilot review.",
+      submitFirst: "This records your starting point as revision 1. Gradia compares later results against it.",
       submitRevision: (next: number, current: number) =>
         `This saves revision ${next}. Revision ${current} stays on file and nothing is overwritten. Revision ${next} becomes the one Gradia compares against.`,
       managerNote:
@@ -1983,7 +1995,7 @@ export const STRINGS = {
        active or as a zero amount. No vendor names or raw codes reach the owner. */
     billing: {
       eyebrow: "Billing",
-      title: "Plan and billing",
+      title: "Package and billing",
       subtitle:
         "Your package, what you've used this month, and what the next one adds.",
       backToDashboard: "Back to dashboard",
@@ -2034,7 +2046,7 @@ export const STRINGS = {
         checkout_conflict: {
           label: "In progress",
           title: "A checkout request is already running",
-          body: "Another checkout request for this workspace is being handled, so this one didn't start a new checkout.",
+          body: "Another checkout request for this shop is being handled, so this one didn't start a new checkout.",
           next: "Check again in a moment.",
         },
         provider_unavailable: {
@@ -2070,7 +2082,7 @@ export const STRINGS = {
         unconfigured: {
           label: "Not switched on",
           title: "Billing isn't switched on yet",
-          body: "Checkout hasn't been switched on for this workspace's Gradia deployment, so there is nothing to pay here.",
+          body: "Checkout hasn't been switched on for this shop's Gradia deployment, so there is nothing to pay here.",
           next: "Nothing to do now. Your Gradia contact will tell you when billing opens.",
         },
         misconfigured: {
@@ -2081,14 +2093,14 @@ export const STRINGS = {
         },
         owner_required: {
           label: "Owner only",
-          title: "Only the workspace owner manages billing",
-          body: "Your role can't view or change this workspace's subscription.",
-          next: "Ask the workspace owner.",
+          title: "Only the shop owner manages billing",
+          body: "Your role can't view or change this shop's subscription.",
+          next: "Ask the shop owner.",
         },
         unavailable: {
           label: "Unavailable",
           title: "Billing couldn't be read",
-          body: "Gradia couldn't read this workspace's billing record, so it isn't showing a status. That is not the same as having no subscription.",
+          body: "Gradia couldn't read this shop's billing record, so it isn't showing a status. That is not the same as having no subscription.",
           next: "Check again. If it keeps happening, contact your Gradia contact.",
         },
         reconciliation: {
@@ -2110,10 +2122,10 @@ export const STRINGS = {
           "The request didn't finish, so Gradia can't tell whether a checkout was created. Check again before trying again.",
       },
       portal: {
-        owner_required: "Only the workspace owner can open the billing portal.",
+        owner_required: "Only the shop owner can open the billing portal.",
         no_platform_customer: "There's no billing account to manage yet. Subscribe first.",
         portal_unavailable: "The billing portal didn't open. Nothing was changed. Try again in a minute.",
-        switched_off: "The billing portal is switched off for this workspace's Gradia deployment.",
+        switched_off: "The billing portal is switched off for this shop's Gradia deployment.",
         fallback: "The billing portal couldn't be opened. Nothing was changed.",
         invalidLink: "The billing portal link couldn't be verified, so it wasn't opened.",
         requestFailed: "The request didn't finish and nothing was opened. Check again before retrying.",
@@ -2127,7 +2139,7 @@ export const STRINGS = {
       },
       terms: {
         heading: "Founder Pilot terms",
-        subhead: "The approved plan this workspace subscribes to.",
+        subhead: "The approved plan this shop subscribes to.",
         catalog: (version: string) => `Catalog ${version}`,
         monthlyPrice: "Monthly price",
         perInterval: (amount: string, interval: string) => `${amount} per ${interval}`,
@@ -2167,8 +2179,8 @@ export const STRINGS = {
       usage: {
         heading: "Product usage this month",
         subhead:
-          "What Gradia has used against this workspace's in-product limits. It is a running count, not a bill, and nothing here is charged by itself.",
-        unavailable: "Product usage isn't available for this workspace right now.",
+          "What Gradia has used against this shop's in-product limits. It is a running count, not a bill, and nothing here is charged by itself.",
+        unavailable: "Product usage isn't available for this shop right now.",
       },
     },
   },
@@ -2177,8 +2189,8 @@ export const STRINGS = {
    *  Compose per-surface; this is the canonical example shape. */
   /** Settings, Developer: what in a demo workspace is real, simulated, blocked or not set up. */
   demoWorkspace: {
-    title: "Demo workspace",
-    intro: "This workspace holds demo data. Each line says what is real, what is simulated, and what is not connected. Nothing here is ever shown as live unless it was.",
+    title: "Demo shop",
+    intro: "This shop holds demo data. Each line says what is real, what is simulated, and what is not connected. Nothing here is ever shown as live unless it was.",
     labels: { real: "Real", simulated: "Simulated", blocked: "Blocked", not_configured: "Not configured", waiting: "Waiting" },
     rows: {
       website: "Website form",
@@ -2196,11 +2208,11 @@ export const STRINGS = {
       textsReal: (date: string) => `A real text arrived on your business number on ${date}.`,
       textsWaiting: "A number is on file. No text has arrived on it yet.",
       textsHeld: "A real text arrived. Replies are held until carrier registration is complete.",
-      notSetUp: "Not connected for this workspace.",
+      notSetUp: "Not connected for this shop.",
       unavailable: "This deployment has no provider account for it, so it cannot be connected here.",
       needsAction: "Something specific is blocking it. Open its setup to see what.",
       waiting: "Connected and waiting. Nothing has arrived on it yet.",
-      callsNever: "No call has been taken on a live line in this workspace.",
+      callsNever: "No call has been taken on a live line in this shop.",
       metaReal: "A real lead has arrived from a connected page.",
       sample: (n: number) => `${n} sample message${n === 1 ? "" : "s"} were created by the demo kit. They did not arrive on any channel, and nothing was sent in reply.`,
     },
@@ -2311,7 +2323,7 @@ export const STRINGS = {
       uncertain: "The result is uncertain. Refresh before trying again.",
       callback: {
         not_configured: "Facebook lead ads are not available on this deployment.",
-        state_mismatch: "That sign-in couldn't be matched to this workspace. Start again.",
+        state_mismatch: "That sign-in couldn't be matched to this shop. Start again.",
         denied: "Facebook access was declined. Nothing was connected.",
         missing_params: "Facebook didn't finish the sign-in. Start again.",
         exchange_failed: "Facebook sign-in couldn't be completed. Nothing was connected.",
@@ -2323,17 +2335,17 @@ export const STRINGS = {
     manage: "Manage",
     notAvailableReason: {
       email:
-        "Email isn't set up for this workspace yet — we're finishing the connection on our side.",
+        "Email isn't set up for this shop yet — we're finishing the connection on our side.",
       calendar:
-        "Calendar comes with email, which isn't set up for this workspace yet.",
+        "Calendar comes with email, which isn't set up for this shop yet.",
       sms:
-        "Texting isn't set up for this workspace yet — we're finishing the connection on our side.",
+        "Texting isn't set up for this shop yet — we're finishing the connection on our side.",
       voice:
-        "Voice isn't set up for this workspace yet — we're finishing the connection on our side.",
+        "Voice isn't set up for this shop yet — we're finishing the connection on our side.",
       crm:
-        "The Jobber connection isn't set up for this workspace yet — we're finishing it on our side.",
+        "The Jobber connection isn't set up for this shop yet — we're finishing it on our side.",
       payments:
-        "Payments aren't set up for this workspace yet — we're finishing the connection on our side.",
+        "Payments aren't set up for this shop yet — we're finishing the connection on our side.",
     },
     /** Shown in place of an identity when connected but the provider returned
      *  no display value (the founder repro shape) — truth stays "Connected". */
@@ -2393,9 +2405,9 @@ export const STRINGS = {
       websiteIntake:
         "Forms on your website send inquiries into intake review, from the exact origin you configure. Submissions are unverified text — not consent and not identity proof.",
       usage:
-        "What this month's plan covers and how much of it is used, counted in texts and calls.",
+        "What this month's package covers and how much of it is used, counted in texts and calls.",
       developer:
-        "Tokens that let outside tools read this workspace through Gradia. Only create one if you asked for it.",
+        "Tokens that let outside tools read this shop through Gradia. Only create one if you asked for it.",
       autonomy:
         "The default for how much Gradia acts on its own. Bookings and money always wait for you.",
       shadow:
@@ -2457,7 +2469,7 @@ export const STRINGS = {
     needsVoiceAddon: "Front Desk comes with Growth. Move up in Billing to place a test call.",
     notReady: "Save Front Desk and connect your business number first.",
     stale: "Front Desk has unsaved changes. Save it, then place the test call.",
-    budgetExhausted: "This month's voice minutes are used up. Add minutes, then try again.",
+    budgetExhausted: "This month's call minutes are used up. Add minutes, then try again.",
     inProgress: "A test call is already ringing. Give it a minute.",
     tooSoon: "You just placed a test call. Wait a minute and try again.",
     rateLimited: "That's the limit for test calls right now. Try again later.",

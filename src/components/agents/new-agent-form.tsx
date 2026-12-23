@@ -10,10 +10,10 @@ import { Input } from "@/components/ui/input"
 import { AGENT_NAME_BOUNDS, validateAgentName } from "@/lib/agent-os/identity-store"
 
 const FAILURE_COPY: Record<string, string> = {
-  forbidden: "Only the workspace owner can create an agent.",
+  forbidden: "Only the shop owner can create a custom job.",
   invalid_name: `Use ${AGENT_NAME_BOUNDS.min}–${AGENT_NAME_BOUNDS.max} characters, without special symbols.`,
-  limit_reached: "This workspace has reached the limit for Gradia agents. Remove an unused one first.",
-  unavailable: "Gradia could not create the agent right now. Nothing was created. Try again.",
+  limit_reached: "This shop has reached the limit for custom jobs. Remove an unused one first.",
+  unavailable: "Gradia could not create the custom job right now. Nothing was created. Try again.",
 }
 
 /** Step zero: a bounded display name creates a DISABLED identity, then the exact agent's builder opens. */
@@ -46,7 +46,7 @@ export function NewAgentForm() {
     <form onSubmit={submit} className="space-y-4" noValidate>
       <FormField
         id={inputId}
-        label="Agent name"
+        label="Custom job name"
         hint="Only your team sees this name. You can describe the job in the next step. Nothing runs and nothing is charged."
         error={error}
       >

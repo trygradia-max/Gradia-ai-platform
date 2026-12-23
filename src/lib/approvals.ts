@@ -52,7 +52,7 @@ import {
 import { recordActionDecision } from "@/lib/decision-log"
 import { FEATURES } from "@/lib/features"
 import { reportTenantScopeViolation } from "@/lib/monitoring"
-import { recordUsage } from "@/lib/credits"
+import { creditStop, recordUsage } from "@/lib/credits"
 import { getPricing, priceUsage, smsSegments } from "@/lib/pricing"
 import { findCustomerByChannel, findOrCreateCustomer } from "@/lib/customers"
 import { pushBookingToCrm, pushLeadToCrm } from "@/lib/crm-provider"
@@ -567,8 +567,8 @@ export async function executeApproval(
         execution_not_permitted: "The active Control Center policy does not permit this action.",
         explicit_activation_required: "An owner must activate a policy before autonomous actions can run.",
         human_approval_required: "This action requires owner approval.",
-        autonomy_entitlement_required: "Autonomous execution is not available for this workspace.",
-        location_unavailable: "The workspace location could not be verified.",
+        autonomy_entitlement_required: "Autonomous execution is not available for this shop.",
+        location_unavailable: "The shop location could not be verified.",
         owner_approval_required: "Only the shop owner can approve this kind of action.",
         review_changed: "This changed or is being edited. Refresh and review it again before approving.",
         // Call Copilot proposals: the call evidence or CRM changed since the proposal was made.
@@ -2154,6 +2154,9 @@ async function queueBookingConfirmationSms(
   if (!shop.twilio_phone_number) return null
   if (!proposal.phone?.trim()) return null
 
+  // Out of credits: the booking still stands, it just gets no drafted text.
+  if (await creditStop(supabase, shop.id)) return null
+
   const draft = await draftBookingConfirmationSms({
     shopName: shop.name,
     customerName: proposal.customer_name,
@@ -2605,6 +2608,13 @@ async function executeSendSms(
     return { ok: false, error: policy.reason }
   }
 
+  const price = priceUsage(await getPricing(supabase), "sms_segment", smsSegments(proposal.body)).credits
+  const stopped = await creditStop(supabase, claimed.shop_id, price)
+  if (stopped) {
+    await rollbackClaim(supabase, claimed)
+    return { ok: false, error: stopped }
+  }
+
   // Call Copilot proposals: re-verify immediately before the provider is asked (before any proof is consumed).
   {
     const denied = await denyBeforeEffect(supabase, claimed)
@@ -2738,6 +2748,11 @@ async function executeSendEmail(
   if (!policy.allowed) {
     await rollbackClaim(supabase, claimed)
     return { ok: false, error: policy.reason }
+  }
+  const stopped = await creditStop(supabase, claimed.shop_id, priceUsage(await getPricing(supabase), "email_send", 1).credits)
+  if (stopped) {
+    await rollbackClaim(supabase, claimed)
+    return { ok: false, error: stopped }
   }
   let replyToMessageId: string | undefined
   try {

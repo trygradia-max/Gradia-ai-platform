@@ -62,7 +62,7 @@ export function UsageMeters({ usage }: { usage: UsageState }) {
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-status-warning/25 bg-status-warning-bg px-3 py-2">
             <p className="text-xs text-foreground">
               {usage.credits.over
-                ? "Out of credits — sending is paused until you top up or the month resets."
+                ? "Out of credits. Gradia has stopped until you add more or the month resets."
                 : "Running low — keep the follow-ups going?"}
             </p>
             <NextStep tier={usage.tier} />
@@ -76,7 +76,7 @@ export function UsageMeters({ usage }: { usage: UsageState }) {
           <div className="flex items-baseline justify-between gap-3">
             <p className="flex items-center gap-2 text-sm font-medium">
               <PhoneCall className="size-4 text-muted-foreground" aria-hidden />
-              Voice minutes
+              Call minutes
             </p>
             <p className="text-sm text-foreground">
               ~{usage.human.calls ?? 0} answered calls left
@@ -94,7 +94,7 @@ export function UsageMeters({ usage }: { usage: UsageState }) {
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-status-warning/25 bg-status-warning-bg px-3 py-2">
               <p className="text-xs text-foreground">
                 {usage.minutes.over
-                  ? "Out of minutes — calls ring your phone until you top up or the month resets."
+                  ? "Out of call minutes. Calls ring your transfer number until you add more or the month resets."
                   : "Call volume's up — keep Front Desk answering."}
               </p>
               <NextStep tier={usage.tier} />

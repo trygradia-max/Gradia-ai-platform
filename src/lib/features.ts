@@ -9,8 +9,8 @@
  * Checkout + webhook lifecycle, the (dashboard) layout gate, metering,
  * fail-closed at credit_limit, and the 'free' default for new signups
  * (20260609 migration). Pre-existing shops are grandfathered plan='active',
- * so enabling it cannot lock out the pilot. Requires STRIPE_SECRET_KEY,
- * STRIPE_PRICE_ID, and STRIPE_WEBHOOK_SECRET in the deploy environment.
+ * so enabling it cannot lock out the pilot. Requires STRIPE_SECRET_KEY
+ * and STRIPE_WEBHOOK_SECRET in the deploy environment.
  * `freeformPlanner` was enabled in Phase 2 once its executor + guardrails
  * (HITL staging, audience cap, cooldown, opt-out, dry-run preview) landed.
  */

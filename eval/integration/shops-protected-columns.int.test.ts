@@ -98,6 +98,7 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("shops protected columns are server-w
     db = serviceClient()
     a = await seedShop(db, { password: PASSWORD })
     b = await seedShop(db, { password: PASSWORD })
+    await db.from("shops").update({ plan: "free" }).in("id", [a.shopId, b.shopId])
     ownerA = await ownerSessionClient(a.email, PASSWORD)
     ownerB = await ownerSessionClient(b.email, PASSWORD)
     h.shopId = a.shopId; h.ownerId = a.ownerId; h.client = ownerA

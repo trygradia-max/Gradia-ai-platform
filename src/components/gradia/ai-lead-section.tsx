@@ -98,7 +98,7 @@ export function AiLeadSection() {
   return (
     <section className="space-y-5">
       <SectionHeader
-        eyebrow="AI · Lead capture"
+        eyebrow="Lead Desk"
         title={
           <>
             A messy note, a <span className="italic">clean</span>{" "}lead.

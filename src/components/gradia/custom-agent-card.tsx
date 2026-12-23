@@ -91,7 +91,7 @@ export function CustomAgentCard({
     const ok = await confirm({
       title: `Delete ${agent.name}?`,
       description: "The plan and its run history go with it.",
-      confirmLabel: "Delete agent",
+      confirmLabel: "Delete custom job",
       tone: "destructive",
     })
     if (!ok) return
@@ -116,7 +116,7 @@ export function CustomAgentCard({
     }
     if (!result.outcome.fired) {
       toast.message(
-        result.outcome.reason ?? "Nothing to do — agent didn't fire."
+        result.outcome.reason ?? "Nothing to do — custom job didn't fire."
       )
       return
     }
@@ -232,7 +232,7 @@ export function CustomAgentCard({
           <LastRunPanel run={lastRun} />
         ) : !runnable ? (
           <p className="rounded-lg border border-dashed border-border/50 px-3.5 py-2.5 text-xs text-muted-foreground">
-            Recreate this agent to enable it — the runtime needs the latest
+            Recreate this custom job to enable it — the runtime needs the latest
             recipe wired in.
           </p>
         ) : null}

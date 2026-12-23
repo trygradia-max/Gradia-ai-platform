@@ -70,6 +70,7 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("voice identity and launch-gate colum
     db = serviceClient()
     a = await seedShop(db, { password: PASSWORD })
     b = await seedShop(db, { password: PASSWORD })
+    await db.from("shops").update({ plan: "free" }).in("id", [a.shopId, b.shopId])
     ownerA = await ownerSessionClient(a.email, PASSWORD)
   })
   afterAll(async () => {

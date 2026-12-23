@@ -58,7 +58,7 @@ export const MODE_LABELS: Record<Mode, string> = {
 export const MODE_HELP: Record<Mode, string> = {
   off: "Gradia will not do this.",
   read: "Gradia may look at the information but not change anything.",
-  suggest: "Gradia may draft or propose. Nothing leaves your workspace.",
+  suggest: "Gradia may draft or propose. Nothing leaves your shop.",
   approval: "Gradia prepares the action and waits for a person to approve it.",
   autonomous: "Gradia may act and log what it did.",
 }
@@ -70,7 +70,7 @@ export const CONNECTOR_LABELS: Record<Connector, string> = {
   voice: "Phone calls",
   calendar: "Calendar",
   memory: "Reviewed knowledge",
-  internal: "Gradia workspace",
+  internal: "Gradia shop",
   website: "Website",
   meta: "Facebook and Instagram leads",
 }
@@ -91,7 +91,7 @@ export function defaultMaximumMode(operation: Operation): Mode {
 const TOOL_REASONS: Record<string, string> = {
   policy_unavailable: "No Control Center policy is published yet.",
   channel_not_ready: "The connection this tool needs is not set up.",
-  workspace_disabled: "Control Center has agent actions turned off for your workspace.",
+  workspace_disabled: "Control Center has custom job actions turned off for your shop.",
   operation_disabled: "Control Center has this action turned off.",
   post_mvp_disabled: "This action is not available yet.",
   owner_required: "Only the owner can use this action.",
@@ -103,9 +103,9 @@ const TOOL_REASONS: Record<string, string> = {
   execution_not_permitted: "This tool can read or draft only.",
   intent_not_permitted: "Control Center does not permit this.",
   safety_not_verified: "A safety check could not be confirmed.",
-  scope_mismatch: "Workspace scope could not be confirmed.",
+  scope_mismatch: "Shop scope could not be confirmed.",
   explicit_action_grant: "Allowed by an explicit Control Center grant.",
-  workspace_default: "Allowed by your workspace default.",
+  workspace_default: "Allowed by your shop default.",
   approved_initial_default: "Allowed by Gradia's reviewed default.",
 }
 

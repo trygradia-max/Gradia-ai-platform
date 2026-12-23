@@ -46,7 +46,7 @@ vi.mock("@/lib/memory", async (importOriginal) => ({
   recentChannelActivity: vi.fn(async () => []),
 }))
 vi.mock("@/lib/call-records", () => ({ persistCallRecord: vi.fn(async () => {}) }))
-vi.mock("@/lib/credits", () => ({ recordUsage: vi.fn(async () => "written") }))
+vi.mock("@/lib/credits", () => ({ creditStop: vi.fn(async () => null), recordUsage: vi.fn(async () => "written") }))
 vi.mock("@/lib/pricing", () => ({
   getPricing: vi.fn(async () => ({})),
   priceUsage: vi.fn(() => ({ wholesale_cost: 0, retail_cost: 0 })),

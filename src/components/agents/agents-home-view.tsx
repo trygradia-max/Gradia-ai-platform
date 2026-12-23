@@ -104,12 +104,12 @@ export function AgentsHomeView({ home, notice, crew }: { home: AgentsHomeDto; /*
               Add a custom job
             </Link>
           ) : (
-            <p className="max-w-56 text-xs text-muted-foreground">Only the workspace owner can create or activate agents. You can review them.</p>
+            <p className="max-w-56 text-xs text-muted-foreground">Only the shop owner can create or activate custom jobs. You can review them.</p>
           )
         }
       />
 
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm" aria-label="Active agents">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm" aria-label="Active custom jobs">
         <p>
           <span className="font-data text-foreground">{home.activeAgentCount}</span>
           <span className="text-muted-foreground"> of </span>

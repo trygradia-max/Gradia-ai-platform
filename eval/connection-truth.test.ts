@@ -259,7 +259,7 @@ describe("ConnectionTile — three honest states", () => {
     })
     expect(html).toContain('data-connection-state="unavailable"')
     expect(html).toContain(STRINGS.connections.notAvailable)
-    expect(html).toContain("Texting isn&#x27;t set up for this workspace yet")
+    expect(html).toContain("Texting isn&#x27;t set up for this shop yet")
     expect(html).not.toMatch(/>Connect</)
     expect(html).not.toMatch(/coming soon/i)
     expect(html).not.toMatch(/TWILIO_|AURINKO_|VAPI_|JOBBER_/)

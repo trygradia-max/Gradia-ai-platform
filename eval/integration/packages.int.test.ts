@@ -1,5 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import type { SupabaseClient } from "@supabase/supabase-js"
+import { creditStop } from "@/lib/credits"
+import { PACKAGES } from "@/lib/packages"
+import { STRINGS } from "@/lib/strings"
 import { INTEGRATION_WITH_SESSION, cleanup, ownerSessionClient, seedShop, serviceClient, type Seeded } from "./_db"
 
 const PASSWORD = "Synthetic-password-123!"
@@ -24,6 +27,20 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("packages in the database", () => {
     await db.from("shops").update({ tier: "growth" }).eq("id", s[0].shopId)
     const late = both[0].error ? 2 : 3
     expect((await add(late)).error).toBeNull()
+  })
+
+  it("stops a shop at zero, for the owner and a manager alike, until there is more", async () => {
+    const id = s[1].shopId
+    await db.from("shops").update({ plan: "active", tier: "core", credit_period_start: new Date(Date.now() - 86_400_000).toISOString() }).eq("id", id)
+    const manager = await ownerSessionClient(s[2].email, PASSWORD)
+    expect(await creditStop(manager, id, 4)).toBeNull()
+    expect((await db.from("usage_events").insert({ shop_id: id, kind: "sms_segment", quantity: 1, credits: PACKAGES.core.credits - 3, vendor_ref: "limit-test" })).error).toBeNull()
+    expect(await creditStop(manager, id, 4)).toBe(STRINGS.packages.outOfCredits)
+    expect(await creditStop(manager, id, 3)).toBeNull()
+    await db.from("credit_grants").insert({ shop_id: id, kind: "credit_pack", credits: 1000, minutes: 0, stripe_ref: `cs_test_${id}` })
+    expect(await creditStop(manager, id, 4)).toBeNull()
+    await db.from("shops").update({ plan: "past_due" }).eq("id", id)
+    expect(await creditStop(manager, id, 1)).toBe(STRINGS.packages.inactive)
   })
 
   it("the spending totals and the stop are for the server only", async () => {

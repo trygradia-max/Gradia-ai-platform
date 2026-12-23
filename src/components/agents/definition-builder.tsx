@@ -200,15 +200,15 @@ export function DefinitionBuilder({ resume, initialStep, catalog, confirmedTools
           <Lock className="mt-0.5 size-4 shrink-0" aria-hidden />
           <p>
             {resume.editBlockedReason === "legacy_agent_enabled"
-              ? "This is a legacy agent and it is turned on. Turn it off from What Gradia runs before saving its first governed revision. You can look around, but nothing here can be changed."
-              : "Only the workspace owner can edit or activate agents. You can review every step."}
+              ? "This is a legacy custom job and it is turned on. Turn it off from What Gradia runs before saving its first governed revision. You can look around, but nothing here can be changed."
+              : "Only the shop owner can edit or activate custom jobs. You can review every step."}
           </p>
         </div>
       ) : null}
 
       {conflict ? (
         <div role="alert" className="space-y-2 rounded-md bg-status-warning-bg px-4 py-3 text-sm text-status-warning-fg">
-          <p className="font-medium">This agent changed somewhere else.</p>
+          <p className="font-medium">This custom job changed somewhere else.</p>
           <p>Another tab or person saved a newer revision, so your change was not saved and nothing was overwritten. Reload to see the latest. Reloading discards the edits on this page.</p>
           <Button type="button" variant="outline" className="min-h-11" onClick={() => {
               discarding.current = true
@@ -420,7 +420,7 @@ function ActivateStep({ resume, dirty, onStep }: { resume: BuilderResumeDto; dir
           Checking readiness…
         </p>
       ) : null}
-      {eligibility.status === "forbidden" ? <DtoStateNotice kind="forbidden" what="this agent's readiness" /> : null}
+      {eligibility.status === "forbidden" ? <DtoStateNotice kind="forbidden" what="this custom job's readiness" /> : null}
       {eligibility.status === "unavailable" ? (
         <div role="alert" className="space-y-2 rounded-md bg-status-warning-bg px-4 py-3 text-sm text-status-warning-fg">
           <p>Gradia couldn&apos;t check readiness right now. Nothing is eligible until it can.</p>
@@ -435,7 +435,7 @@ function ActivateStep({ resume, dirty, onStep }: { resume: BuilderResumeDto; dir
           <div className="flex flex-wrap items-center gap-2">
             {data.alreadyActive ? <StatusPill tone="good">This revision is active</StatusPill> : data.eligible ? <StatusPill tone="good">Every check passes</StatusPill> : <StatusPill tone="warn">Not ready to activate</StatusPill>}
             <span className="text-xs text-muted-foreground">
-              {data.sources ? `${data.sources.activeAgentCount} of ${data.sources.activeAgentLimit} agent slots in use` : null}
+              {data.sources ? `${data.sources.activeAgentCount} of ${data.sources.activeAgentLimit} custom job slots in use` : null}
             </span>
           </div>
           <BlockerList eligibility={data} builderHref={`/agents/build?agent=${resume.agentId}`} onStep={onStep} />
@@ -448,7 +448,7 @@ function ActivateStep({ resume, dirty, onStep }: { resume: BuilderResumeDto; dir
         </p>
       ) : null}
 
-      {resume.role !== "owner" ? <p className="text-sm text-muted-foreground">Only the workspace owner can activate this agent.</p> : null}
+      {resume.role !== "owner" ? <p className="text-sm text-muted-foreground">Only the shop owner can activate this custom job.</p> : null}
 
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="outline" className="min-h-11" disabled={refreshing} onClick={refresh}>
@@ -489,7 +489,7 @@ function ActivationResult({ outcome, agentId }: { outcome: ActivateOutcome | { k
             Prove your first lead
           </GuardedLink>
           <GuardedLink href={`/agents/${agentId}`} className={cn(buttonVariants({ variant: "outline" }), "min-h-11")}>
-            View agent
+            View custom job
           </GuardedLink>
         </div>
       </div>
@@ -498,7 +498,7 @@ function ActivationResult({ outcome, agentId }: { outcome: ActivateOutcome | { k
   if (outcome.kind === "forbidden") {
     return (
       <p role="alert" className="rounded-md bg-status-danger-bg px-4 py-3 text-sm text-status-danger-fg">
-        Only the workspace owner can activate this agent. Nothing was activated.
+        Only the shop owner can activate this custom job. Nothing was activated.
       </p>
     )
   }
@@ -522,7 +522,7 @@ function ActivationResult({ outcome, agentId }: { outcome: ActivateOutcome | { k
       </ul>
       {outcome.checkoutUrl ? (
         <div className="space-y-1">
-          <p>Founder Pilot checkout is the next step. Nothing is charged until you finish it, and the agent stays off until payment is confirmed.</p>
+          <p>Checkout is the next step. Nothing is charged until you finish it, and the custom job stays off until payment is confirmed.</p>
           <a href={outcome.checkoutUrl} className={cn(buttonVariants(), "min-h-11 gap-1.5")}>
             Continue to secure Founder Pilot checkout <ExternalLink className="size-4" aria-hidden />
           </a>

@@ -174,7 +174,7 @@ export function toDefinitionInput(form: FormState): { ok: true; definition: Defi
 function messageFor(path: string, code: string, fallback: string): string {
   const range = (min: number, max: number) => `Use ${min.toLocaleString("en-US")}–${max.toLocaleString("en-US")}.`
   const textRange = (min: number, max: number) => `Use ${min}–${max.toLocaleString("en-US")} characters.`
-  if (path === "key") return "This agent's internal name is invalid. Reload and try again."
+  if (path === "key") return "This custom job's internal name is invalid. Reload and try again."
   if (path === "job.roleLabel") return textRange(JOB_BOUNDS.roleLabel.min, JOB_BOUNDS.roleLabel.max)
   if (path === "job.goal") return textRange(JOB_BOUNDS.goal.min, JOB_BOUNDS.goal.max)
   if (path === "job.expectedOutcomes") return `Add ${JOB_BOUNDS.outcomes.minItems}–${JOB_BOUNDS.outcomes.maxItems} measurable outcomes.`

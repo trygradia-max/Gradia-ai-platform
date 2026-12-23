@@ -22,14 +22,14 @@ export default async function TeamCallReviewListPage({ searchParams }: { searchP
   const db = await createClient()
   const params = await searchParams
   const workspaces = await db.rpc("team_workspaces")
-  if (workspaces.error) throw new Error("Workspace access could not be verified.")
+  if (workspaces.error) throw new Error("Shop access could not be verified.")
   const workspace = pickReviewWorkspace((workspaces.data ?? []) as TeamWorkspace[], params.shop)
   const s = STRINGS.pages.callReview
   if (!workspace) {
     return (
       <TeamChrome className="space-y-4">
         <SectionHeader level={1} eyebrow={s.eyebrow} title={s.listTitle} subhead={s.forbiddenBody} />
-        <Link href="/team" className={link}>Back to your workspaces</Link>
+        <Link href="/team" className={link}>Back to your shops</Link>
       </TeamChrome>
     )
   }
@@ -38,7 +38,7 @@ export default async function TeamCallReviewListPage({ searchParams }: { searchP
   const base = `/team/calls?shop=${workspace.id}`
   return (
     <TeamChrome className="space-y-6">
-      <Link href={`/team?shop=${workspace.id}`} className={link}>Your workspaces</Link>
+      <Link href={`/team?shop=${workspace.id}`} className={link}>Your shops</Link>
       <SectionHeader level={1} eyebrow={s.eyebrow} title={`${workspace.name} · ${s.listTitle}`} subhead={`${s.listSubhead} ${s.readOnlyNotice}`} />
       {result.status === "ok" ? (
         <CallReviewList

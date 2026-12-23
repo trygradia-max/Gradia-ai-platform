@@ -12,7 +12,7 @@ import { STRINGS } from "@/lib/strings"
 import { loadInboxIndex } from "./load-inbox"
 
 export const dynamic = "force-dynamic"
-export const metadata = { title: "Whisper conversations" }
+export const metadata = { title: "Conversations" }
 
 export default async function ConversationsPage({
   searchParams,

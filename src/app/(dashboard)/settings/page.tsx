@@ -435,8 +435,8 @@ export default async function SettingsPage({
           <Card className="border-border/60">
             <CardHeader>
               <CardTitle className="flex items-center gap-1.5 font-display text-lg tracking-tight">
-                Plan &amp; usage
-                <HelpTip label="Plan and usage" text={STRINGS.help.settings.usage} />
+                Package &amp; usage
+                <HelpTip label="Package and usage" text={STRINGS.help.settings.usage} />
               </CardTitle>
             </CardHeader>
             <CardContent>

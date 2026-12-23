@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import type { ShopRow } from "@/lib/types/database"
-import { packageHas } from "@/lib/packages"
+import { packageFor, packageHas } from "@/lib/packages"
 import { configuredAppOrigin } from "@/lib/app-origin"
 import { managerNotificationConfig, sendManagerNotification } from "@/lib/notification-email-provider"
 import { checkRateLimit } from "@/lib/rate-limit"
@@ -75,6 +75,14 @@ export async function runTeamCommand(input: unknown): Promise<TeamResult> {
       const { data: shop } = await db.from("shops").select("plan, tier").eq("id", c.shopId).maybeSingle()
       if (!shop || !packageHas(shop as Pick<ShopRow, "plan" | "tier">, "manager_approvals")) return { ok: false, message: STRINGS.packages.managerApprovals }
     }
+  }
+  // Say it before the invitation goes out, not to the person opening it. The database still decides on joining.
+  if (c.operation === "invite") {
+    const [{ data: shop }, { count }] = await Promise.all([
+      db.from("shops").select("tier").eq("id", c.shopId).maybeSingle(),
+      db.from("shop_memberships").select("id", { count: "exact", head: true }).eq("shop_id", c.shopId).eq("active", true),
+    ])
+    if (shop && (count ?? 0) >= packageFor(shop as Pick<ShopRow, "tier">).seats) return { ok: false, message: STRINGS.packages.seatLimit }
   }
   // Database RPCs lock the shop, recheck permissions and commit audit atomically.
   const result =

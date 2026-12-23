@@ -54,7 +54,7 @@ describe("/billing (server render)", () => {
 
   it("keeps a level-1 heading and a visible way back to the dashboard", async () => {
     const html = await page()
-    expect(html).toMatch(/<h1[^>]*>Plan and billing<\/h1>/)
+    expect(html).toMatch(/<h1[^>]*>Package and billing<\/h1>/)
     const back = html.match(/<a([^>]*)>Back to dashboard<\/a>/)
     expect(back?.[1]).toContain('href="/dashboard"')
     expect(back?.[1]).toMatch(/class="[^"]*min-h-11/)

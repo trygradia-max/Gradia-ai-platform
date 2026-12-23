@@ -24,11 +24,7 @@ import { dispatchAgentEvent } from "@/lib/agent-events"
 import { sendOpsAlert } from "@/lib/alerts"
 import { PACKS } from "@/lib/packages"
 import { syncPackageSubscription } from "@/lib/plan-billing"
-import {
-  getSubscriptionItems,
-  verifyStripeSignature,
-  voiceAddonPriceId,
-} from "@/lib/stripe"
+import { verifyStripeSignature } from "@/lib/stripe"
 import { createServiceClient } from "@/lib/supabase/service"
 import type { ShopPlan, ShopRow } from "@/lib/types/database"
 import type { SupabaseClient } from "@supabase/supabase-js"
@@ -99,20 +95,7 @@ type StripeEvent = {
   }
 }
 
-function planFromSubStatus(status: string | undefined | null): ShopPlan {
-  switch (status) {
-    case "active":
-    case "trialing":
-      return "active"
-    case "past_due":
-    case "unpaid":
-      return "past_due"
-    default:
-      return "free"
-  }
-}
-
-/** Null when the subscription isn't one of the packages, so the older handling below still applies. */
+/** Null when the subscription isn't one of the packages. */
 async function syncPackage(supabase: SupabaseClient, subscriptionId: string): Promise<Response | null> {
   try {
     const result = await syncPackageSubscription(supabase, subscriptionId)
@@ -127,10 +110,10 @@ async function syncPackage(supabase: SupabaseClient, subscriptionId: string): Pr
 }
 
 /**
- * Subscription lifecycle from before packages. These are PLATFORM
+ * Package purchases, changes and packs. These are PLATFORM
  * events (no `account` envelope), distinct from the Connect invoice/charge
- * events below. The shop is resolved by client_reference_id (checkout) or
- * stripe_subscription_id (updates).
+ * events below. The shop comes from
+ * Stripe's own record of the subscription, or the session Gradia created for a pack.
  */
 async function handleSubscriptionEvent(
   eventType: string,
@@ -160,88 +143,9 @@ async function handleSubscriptionEvent(
     if (session?.mode === "payment") {
       return handlePackPurchase(supabase, session, event.id ?? null)
     }
-    if (session?.mode !== "subscription") {
-      return Response.json({ ok: true, ignored: "non-subscription checkout" })
-    }
-    const shopId =
-      session.client_reference_id ?? session.metadata?.shop_id ?? null
-    if (!shopId) return Response.json({ ok: true, ignored: "no shop ref" })
-
-    // Did this checkout include the voice add-on as the second item?
-    let voiceAddon = false
-    const voicePrice = voiceAddonPriceId()
-    if (session.subscription && voicePrice) {
-      try {
-        const items = await getSubscriptionItems(session.subscription)
-        voiceAddon = items.some((i) => i.priceId === voicePrice)
-      } catch (err) {
-        console.error("[stripe webhook] items lookup failed:", err)
-      }
-    }
-
-    const { error } = await supabase
-      .from("shops")
-      .update({
-        plan: "active",
-        stripe_subscription_id: session.subscription ?? null,
-        ...(voiceAddon ? { voice_addon: true, voice_addon_ended_at: null } : {}),
-      })
-      .eq("id", shopId)
-    if (error) console.error("[stripe webhook] sub activate failed:", error)
-    revalidatePath("/billing")
-    return Response.json({ ok: true })
   }
-
-  const sub = event.data?.object as StripeSubscriptionObj | undefined
-  if (!sub?.id) return Response.json({ ok: true, ignored: "no subscription id" })
-  const deleted = eventType === "customer.subscription.deleted"
-  const plan: ShopPlan = deleted ? "free" : planFromSubStatus(sub.status)
-
-  // Voice add-on tracking: the add-on is a second item on the same
-  // subscription (GRADIA_PRICING.md). Toggling it off disables the
-  // receptionist on the NEXT call (vapi_stale → sync PATCHes the
-  // fallback in); the number stays reserved — the 30-day release warning
-  // keys off voice_addon_ended_at.
-  const voicePrice = voiceAddonPriceId()
-  const itemPrices = (sub.items?.data ?? [])
-    .map((i) => i.price?.id)
-    .filter(Boolean)
-  const hasVoice =
-    !deleted && Boolean(voicePrice) && itemPrices.includes(voicePrice as string)
-
-  const { data: shopRow } = await supabase
-    .from("shops")
-    .select("id, voice_addon")
-    .eq("stripe_subscription_id", sub.id)
-    .maybeSingle()
-  const shop = (shopRow as { id: string; voice_addon: boolean } | null) ?? null
-
-  const update: Record<string, unknown> = { plan }
-  if (shop && itemPrices.length > 0 && voicePrice) {
-    if (hasVoice && !shop.voice_addon) {
-      update.voice_addon = true
-      update.voice_addon_ended_at = null
-      update.vapi_stale = true
-    } else if (!hasVoice && shop.voice_addon) {
-      update.voice_addon = false
-      update.voice_addon_ended_at = new Date().toISOString()
-      update.voice_live = false
-      update.vapi_stale = true
-    }
-  } else if (deleted && shop?.voice_addon) {
-    update.voice_addon = false
-    update.voice_addon_ended_at = new Date().toISOString()
-    update.voice_live = false
-    update.vapi_stale = true
-  }
-
-  const { error } = await supabase
-    .from("shops")
-    .update(update)
-    .eq("stripe_subscription_id", sub.id)
-  if (error) console.error("[stripe webhook] sub update failed:", error)
-  revalidatePath("/billing")
-  return Response.json({ ok: true })
+  // Anything else on this Stripe account (consulting work, retired plans) never touches a shop.
+  return Response.json({ ok: true, ignored: "not a Gradia package" })
 }
 
 /**
@@ -282,43 +186,10 @@ async function handlePackPurchase(
   return Response.json({ ok: true, granted: pack })
 }
 
-/**
- * Platform subscription renewal (invoice.paid, no Connect account
- * envelope) that predates packages: advance the credit period. Unused
- * credits do not roll over.
- */
-async function handlePlatformRenewal(
-  supabase: SupabaseClient,
-  invoice: { id?: string; subscription?: string | null }
-): Promise<Response> {
-  const subId = invoice.subscription ?? null
-  if (!subId || !invoice.id) {
-    return Response.json({ ok: true, ignored: "no platform subscription" })
-  }
-  const packaged = await syncPackage(supabase, subId)
-  if (packaged) return packaged
-  const { data } = await supabase
-    .from("shops")
-    .select("id, plan, credit_period_start")
-    .eq("stripe_subscription_id", subId)
-    .maybeSingle()
-  const shop =
-    (data as Pick<ShopRow, "id" | "plan" | "credit_period_start"> | null) ??
-    null
-  if (!shop) return Response.json({ ok: true, ignored: "no shop for sub" })
-
-  const now = new Date().toISOString()
-  const { error: periodError } = await supabase
-    .from("shops")
-    .update({ credit_period_start: now })
-    .eq("id", shop.id)
-  if (periodError) {
-    console.error("[stripe webhook] period advance failed:", periodError)
-    return Response.json({ ok: false }, { status: 500 })
-  }
-
-  revalidatePath("/billing")
-  return Response.json({ ok: true })
+/** A renewal: Stripe's current record moves the credit period on. Unused credits do not roll over. */
+async function handlePlatformRenewal(supabase: SupabaseClient, invoice: { subscription?: string | null }): Promise<Response> {
+  const packaged = invoice.subscription ? await syncPackage(supabase, invoice.subscription) : null
+  return packaged ?? Response.json({ ok: true, ignored: "not a Gradia package" })
 }
 
 export async function POST(request: Request) {
@@ -363,7 +234,7 @@ export async function POST(request: Request) {
   const supabase = createServiceClient()
 
   // PLATFORM invoice (no Connect account envelope) = a Gradia
-  // subscription renewal → advance the credit period + apply rollover.
+  // subscription renewal → advance the credit period.
   // Connect invoices (event.account set) continue below unchanged.
   if (!event.account && eventType === "invoice.paid") {
     return handlePlatformRenewal(supabase, invoice)

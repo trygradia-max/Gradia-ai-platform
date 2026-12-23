@@ -6,9 +6,10 @@ import { sendOperatorSms } from "@/app/actions/outbound-sms"
 import { sendOutboundSms } from "@/lib/twilio"
 import { getAccessTokenForShop, sendEmailMessage } from "@/lib/aurinko"
 import { sendOpsAlert } from "@/lib/alerts"
+import { creditStop } from "@/lib/credits"
 import { recordInteraction } from "@/lib/memory"
 import { issueServiceProof } from "@/lib/service-purpose"
-vi.mock("@/lib/credits", () => ({ recordUsage: vi.fn() }))
+vi.mock("@/lib/credits", () => ({ creditStop: vi.fn(async () => null), recordUsage: vi.fn() }))
 vi.mock("@/lib/pricing", async original => ({...await original<typeof import("@/lib/pricing")>(), getPricing: vi.fn(), priceUsage: () => ({credits:0,wholesale_cost:0,retail_cost:0})}))
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
 vi.mock("@/lib/shop", () => ({ requireUser: async () => ({id:"owner"}), requireShop: async () => safeShop }))
@@ -82,6 +83,10 @@ it("a service proof cannot be replayed through a second pending action",async()=
    const pending={update:()=>pending,eq:()=>pending,in:()=>pending,select:()=>pending,maybeSingle:async()=>({data:{id,shop_id:safeShop.id,action_type:"send_sms",payload},error:null})}
    return {rpc:async(name:string,args:{p_claims:{nonce:string}})=>{if(name==="claim_control_action")return {data:{id,shop_id:safeShop.id,action_type:"send_sms",payload},error:null};if(name==="call_copilot_pre_effect_recheck")return {data:{ok:true,call_proposal:false},error:null};if(name!=="claim_service_execution")return {data:null,error:null};const nonce=args.p_claims.nonce;if(spent.has(nonce))return {data:"cross_action_replay_denied",error:null};spent.add(nonce);return {data:"claimed",error:null}},from:(table:string)=>table==="pending_actions"?pending:db.from(table)} as unknown as SupabaseClient
   }
+  // Out of credits: refused before the provider and before the proof is spent, so it still works once there are more.
+  vi.mocked(creditStop).mockResolvedValueOnce("out of credits")
+  expect(await executeApproval(actionDb("aaaaaaaa-1234-4234-9234-123456789abc"),"aaaaaaaa-1234-4234-9234-123456789abc",safeShop.id,{userId:"owner"})).toMatchObject({ok:false,error:"out of credits"})
+  expect(sendOutboundSms).not.toHaveBeenCalled()
   expect(await executeApproval(actionDb("aaaaaaaa-1234-4234-9234-123456789abc"),"aaaaaaaa-1234-4234-9234-123456789abc",safeShop.id,{userId:"owner"})).toMatchObject({ok:true})
   const replay=await executeApproval(actionDb("bbbbbbbb-1234-4234-9234-123456789abc"),"bbbbbbbb-1234-4234-9234-123456789abc",safeShop.id,{userId:"owner"})
   expect.soft(replay).toMatchObject({ok:false})

@@ -144,7 +144,7 @@ export async function creditsSpentThisPeriod(
   )
 }
 
-/** Credits granted (pack purchases + rollover) since credit_period_start. */
+/** Credits granted (packs bought) since credit_period_start. */
 export async function creditsGrantedThisPeriod(
   supabase: SupabaseClient,
   shop: Pick<ShopRow, "id" | "credit_period_start">
@@ -190,7 +190,7 @@ export async function remainingCredits(
 }
 
 /**
- * True when the shop has spent its allowance. The runtime fails closed
+ * True when the shop has spent its allowance, or all of Gradia has hit its daily stop. The runtime fails closed
  * (stages nothing) and the owner is offered a credit pack.
  */
 export async function isOverCreditLimit(
@@ -201,7 +201,7 @@ export async function isOverCreditLimit(
     creditAllowanceThisPeriod(supabase, shop),
     creditsSpentThisPeriod(supabase, shop),
   ])
-  return spent >= allowance
+  return spent >= allowance || (await platformStopped())
 }
 
 export type CreditPrecheck =
@@ -212,9 +212,7 @@ export type CreditPrecheck =
  * Pre-check BEFORE consuming a metered resource: would spending `cost`
  * credits stay within the cap? Callers must run this before the vendor call
  * (Twilio purchase, outbound send, voice session), not after — the cap must
- * prevent the spend, not report it. A ledger read error fails open like the
- * rest of this module (metering must never break the product), but a real
- * over-cap answer is a hard stop.
+ * prevent the spend, not report it. A ledger that can't be read counts as spent.
  */
 export async function precheckCredits(
   supabase: SupabaseClient,
@@ -222,6 +220,7 @@ export async function precheckCredits(
   cost: number
 ): Promise<CreditPrecheck> {
   const remaining = await remainingCredits(supabase, shop)
+  if (await platformStopped()) return { ok: false, remaining, reason: STRINGS.packages.platformStopped }
   if (cost > remaining) {
     return {
       ok: false,
@@ -250,37 +249,20 @@ export async function loadShopCreditFields(
   return data as ShopCreditFields
 }
 
-export type AutoTopupCheck =
-  | { allowed: true; ceilingRemaining: number | null }
-  | { allowed: false; ceilingRemaining: number; reason: string }
-
 /**
- * Auto-top-up ceiling (GRADIA_PRICING.md). `shops.credit_limit` is the
- * owner-set MONTHLY cap on AUTOMATIC credit purchases — the runaway-spend
- * backstop for Package 2 autonomy. 0 / unset means no ceiling.
- *
- * Any auto-top-up flow MUST call this before granting credits, so a stuck
- * autonomous agent can never infinitely rebuy and bill the owner's card.
- * Manual, owner-initiated pack purchases are intentionally NOT gated here —
- * the owner is in the loop for those.
+ * The hard stop for one shop. Null means go ahead; otherwise the one sentence to show the owner. Every paid step
+ * (a model call, a text, an email) asks this first. It reads the ledger with the server's own access, because a
+ * manager's session can't see billing rows and would read as "nothing spent". Anything it can't read is a stop.
+ * The wording never changes with the amount, so a campaign that hits the limit stops after a few refusals.
  */
-export async function checkAutoTopupAllowed(
-  supabase: SupabaseClient,
-  shop: Pick<ShopRow, "id" | "credit_period_start" | "credit_limit">,
-  packCredits: number
-): Promise<AutoTopupCheck> {
-  const ceiling = shop.credit_limit ?? 0
-  if (ceiling <= 0) return { allowed: true, ceilingRemaining: null }
-  const grantedSoFar = await creditsGrantedThisPeriod(supabase, shop)
-  const ceilingRemaining = Math.max(0, ceiling - grantedSoFar)
-  if (packCredits > ceilingRemaining) {
-    return {
-      allowed: false,
-      ceilingRemaining,
-      reason: `Auto-top-up would pass your monthly ceiling of ${ceiling} credits (${grantedSoFar} already added this period). Raise it in Billing to allow more.`,
-    }
-  }
-  return { allowed: true, ceilingRemaining }
+export async function creditStop(fallback: SupabaseClient, shopId: string, cost = 1): Promise<string | null> {
+  if (!FEATURES.paywall) return null
+  const db = meteringWriter(fallback)
+  const shop = await loadShopCreditFields(db, shopId)
+  if (!shop) return STRINGS.packages.limitUnreadable
+  if (!isPaid(shop)) return STRINGS.packages.inactive
+  if (await platformStopped()) return STRINGS.packages.platformStopped
+  return cost > (await remainingCredits(db, shop)) ? STRINGS.packages.outOfCredits : null
 }
 
 export type FeatureAccess =
@@ -306,8 +288,7 @@ export async function checkFeatureAccess(
     return {
       ok: false,
       status: 402,
-      reason:
-        "Your Gradia plan is inactive. Reactivate it in Billing to switch Gradia Agent and Whisper back on.",
+      reason: STRINGS.packages.inactive,
     }
   }
   if (await isOverCreditLimit(supabase, shop)) {

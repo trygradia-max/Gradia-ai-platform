@@ -169,7 +169,7 @@ export default function HowItWorksPage() {
                   "h-12 gap-2 px-5"
                 )}
               >
-                Start the pilot
+                Get started
                 <ArrowRight className="size-4" aria-hidden />
               </Link>
               <Link
@@ -322,7 +322,7 @@ export default function HowItWorksPage() {
               eyebrow="What you get"
               title={
                 <>
-                  What the pilot actually{" "}
+                  What Gradia actually{" "}
                   <span className="italic">covers</span>.
                 </>
               }
@@ -361,7 +361,7 @@ export default function HowItWorksPage() {
                       <div className="flex items-center gap-2">
                         <Inbox className="size-3.5 text-primary" aria-hidden />
                         <p className="label-eyebrow text-muted-foreground/80">
-                          Pilot pricing
+                          Packages
                         </p>
                       </div>
                       <h2 className="font-display text-[clamp(2rem,5.5vw,3.25rem)] leading-[1.02] tracking-[-0.025em] text-foreground">
@@ -380,7 +380,7 @@ export default function HowItWorksPage() {
                         "h-12 shrink-0 gap-2 px-5"
                       )}
                     >
-                      Start the pilot
+                      Get started
                       <ArrowRight className="size-4" aria-hidden />
                     </Link>
                   </div>

@@ -54,6 +54,7 @@ import { timingSafeEqual } from "node:crypto"
 import { revalidatePath } from "next/cache"
 import type { SupabaseClient } from "@supabase/supabase-js"
 
+import { configuredAppOrigin } from "@/lib/app-origin"
 import { persistCallRecord } from "@/lib/call-records"
 import { recordUsage } from "@/lib/credits"
 import { tryDecryptSecret } from "@/lib/crypto"
@@ -68,7 +69,7 @@ import {
 } from "@/lib/provider-events"
 import { createServiceClient } from "@/lib/supabase/service"
 import type { InteractionRole, ShopRow } from "@/lib/types/database"
-import { voiceBudgetState } from "@/lib/voice-provider"
+import { syncVoiceAssistant, voiceBudgetState } from "@/lib/voice-provider"
 import {
   cancelAppointment,
   captureLead,
@@ -640,6 +641,10 @@ async function processEndOfCall(
       `[vapi] shop ${shopId} is over its voice budget (${budget.usedMinutes}/${budget.budget} min) — queuing fallback sync`
     )
     await supabase.from("shops").update({ vapi_stale: true }).eq("id", shopId)
+    // Now, so the very next call is stopped. If it fails, the hourly sync picks it up.
+    const origin = configuredAppOrigin()
+    const { data: full } = origin ? await supabase.from("shops").select("*").eq("id", shopId).maybeSingle() : { data: null }
+    if (origin && full) await syncVoiceAssistant({ supabase, shop: full as ShopRow, origin }).catch(() => null)
   } else if (budget.warn) {
     console.warn(
       `[vapi] shop ${shopId} at ${budget.usedMinutes}/${budget.budget} voice minutes (≥80%)`

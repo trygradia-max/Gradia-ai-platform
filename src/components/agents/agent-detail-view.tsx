@@ -21,7 +21,7 @@ export function AgentDetailView({ detail }: { detail: AgentDetailDto }) {
     <div className="mx-auto w-full max-w-5xl space-y-8">
       <header className="space-y-3">
         <Link href="/agents" className="inline-flex min-h-11 items-center text-sm text-muted-foreground underline-offset-2 hover:text-foreground hover:underline sm:min-h-8">
-          ← All agents
+          ← All custom jobs
         </Link>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-2">
@@ -40,10 +40,10 @@ export function AgentDetailView({ detail }: { detail: AgentDetailDto }) {
           {detail.canManage ? (
             <Link href={builderHref} className={cn(buttonVariants(), "min-h-11 gap-1.5")}>
               <Pencil className="size-4" aria-hidden />
-              {latest ? "Continue in builder" : "Define this agent"}
+              {latest ? "Continue in builder" : "Define this custom job"}
             </Link>
           ) : (
-            <p className="max-w-56 text-xs text-muted-foreground">Only the workspace owner can edit or activate. You can review everything here.</p>
+            <p className="max-w-56 text-xs text-muted-foreground">Only the shop owner can edit or activate. You can review everything here.</p>
           )}
         </div>
       </header>
@@ -51,8 +51,8 @@ export function AgentDetailView({ detail }: { detail: AgentDetailDto }) {
       <RuntimeLimitationNote />
 
       {!governed ? (
-        <section aria-label="Legacy agent" className="space-y-1 rounded-md bg-muted px-4 py-3 text-sm">
-          <p className="font-medium text-foreground">This is a legacy agent.</p>
+        <section aria-label="Legacy custom job" className="space-y-1 rounded-md bg-muted px-4 py-3 text-sm">
+          <p className="font-medium text-foreground">This is a legacy custom job.</p>
           <p className="text-muted-foreground">
             It was created before saved revisions, so it has no definition to review here. To govern it, save a first revision in the builder.{" "}
             {detail.enabled ? "It is currently turned on: turn it off from What Gradia runs first, then save its first revision." : "It is turned off, so you can start now."}
@@ -69,12 +69,12 @@ export function AgentDetailView({ detail }: { detail: AgentDetailDto }) {
         </Section>
       ) : governed ? (
         <section aria-label="No active definition" className="rounded-md bg-muted px-4 py-3 text-sm text-muted-foreground">
-          No revision is active. The agent does not run. {latest ? <Link href={`${builderHref}&step=activate`} className="underline underline-offset-2">Review readiness</Link> : null}
+          No revision is active. The custom job does not run. {latest ? <Link href={`${builderHref}&step=activate`} className="underline underline-offset-2">Review readiness</Link> : null}
         </section>
       ) : null}
 
       {governed && detail.activeRevision && detail.canManage && detail.lifecycle === "active" ? (
-        <Section id="control" title="Pause or block" description="Stops this agent from starting new runs. Turning it back on is a fresh activation.">
+        <Section id="control" title="Pause or block" description="Stops this custom job from starting new runs. Turning it back on is a fresh activation.">
           <LifecycleControls agentId={detail.agentId} expectedPointer={detail.activeRevision.revision} />
         </Section>
       ) : null}
@@ -114,15 +114,15 @@ export function AgentDetailView({ detail }: { detail: AgentDetailDto }) {
         )}
       </Section>
 
-      <Section id="manage" title="Removing this agent">
+      <Section id="manage" title="Removing this custom job">
         <p className="text-sm text-muted-foreground">
-          {governed ? "Agents with saved revisions can't be deleted, because their history is kept. Pause or block them instead." : "Legacy agents can be managed from What Gradia runs."}
+          {governed ? "Custom jobs with saved revisions can't be deleted, because their history is kept. Pause or block them instead." : "Legacy custom jobs can be managed from What Gradia runs."}
         </p>
       </Section>
 
       <Section id="runs" title="Run history">
         <p className="text-sm text-muted-foreground">
-          Run history lives in the existing agent activity view.{" "}
+          Run history lives in the existing custom job activity view.{" "}
           <Link href="/receptionist" className="underline underline-offset-2">
             Open What Gradia runs
           </Link>

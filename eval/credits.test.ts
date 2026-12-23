@@ -5,7 +5,6 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 
 import {
   CREDIT_COST,
-  checkAutoTopupAllowed,
   checkFeatureAccess,
   creditAllowanceThisPeriod,
   creditsFor,
@@ -153,40 +152,5 @@ describe("checkFeatureAccess — feature shutoff for Gradia Agent + Whisper", ()
     const pastDue = { ...shop, plan: "past_due" as const }
     const access = await checkFeatureAccess(mockSupabase({}), pastDue)
     expect(access.ok).toBe(false)
-  })
-})
-
-describe("checkAutoTopupAllowed — runaway auto-rebuy ceiling", () => {
-  const base = { id: "shop-1", credit_period_start: "2026-06-01T00:00:00Z" }
-
-  it("no ceiling set (credit_limit 0) → always allowed", async () => {
-    const check = await checkAutoTopupAllowed(
-      mockSupabase({ grants: [{ credits: 5000 }] }),
-      { ...base, credit_limit: 0 },
-      950
-    )
-    expect(check).toEqual({ allowed: true, ceilingRemaining: null })
-  })
-
-  it("allows an auto-top-up that stays within the monthly ceiling", async () => {
-    const check = await checkAutoTopupAllowed(
-      mockSupabase({ grants: [{ credits: 950 }] }),
-      { ...base, credit_limit: 2000 },
-      950
-    )
-    expect(check.allowed).toBe(true)
-  })
-
-  it("blocks an auto-top-up that would pass the ceiling (runaway agent)", async () => {
-    const check = await checkAutoTopupAllowed(
-      mockSupabase({ grants: [{ credits: 1900 }] }),
-      { ...base, credit_limit: 2000 },
-      950
-    )
-    expect(check.allowed).toBe(false)
-    if (!check.allowed) {
-      expect(check.ceilingRemaining).toBe(100)
-      expect(check.reason).toContain("ceiling")
-    }
   })
 })

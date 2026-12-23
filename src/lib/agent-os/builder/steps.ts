@@ -3,7 +3,7 @@ import type { BuilderStepKey, StepStatus } from "@/lib/agent-os/definition-dto"
 export const STEP_ORDER: readonly BuilderStepKey[] = ["job", "knowledge", "tools", "limits", "schedule", "test", "activate"]
 
 export const STEP_META: Record<BuilderStepKey, { label: string; blurb: string }> = {
-  job: { label: "Job", blurb: "What this agent is for" },
+  job: { label: "Job", blurb: "What this custom job is for" },
   knowledge: { label: "Knowledge", blurb: "What it may read" },
   tools: { label: "Tools", blurb: "What it may do" },
   limits: { label: "Limits", blurb: "How much it may do" },

@@ -37,6 +37,8 @@ export type TeamJob = {
   vehicle: string | null
 }
 export type TeamData = {
+  /** People the package allows. Null when it could not be read, or for anyone but the owner. */
+  seats: number | null
   zone: string
   members: TeamMember[]
   customers: { id: string; name: string | null }[]
@@ -315,6 +317,7 @@ function People({ workspace, data }: { workspace: TeamWorkspace; data: TeamData 
   return (
     <section className={box} aria-labelledby="team-people">
       <h2 id="team-people" className="text-base font-semibold text-foreground">{T.people}</h2>
+      {data.seats !== null ? <p className="text-sm text-muted-foreground">{STRINGS.packages.seatsUsed(data.members.filter((m) => m.active).length, data.seats)}</p> : null}
       {data.members.length <= 1 ? <p className="text-sm text-muted-foreground">{T.solo}</p> : null}
       <ul className="divide-y divide-border">
         {data.members.map((m) => (

@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache"
 
+import { creditStop, recordUsage } from "@/lib/credits"
+import { getPricing, priceUsage } from "@/lib/pricing"
 import { requireShop, requireUser } from "@/lib/shop"
 import { draftCustomSmsForCustomer } from "@/lib/sms-drafter"
 import { createClient } from "@/lib/supabase/server"
@@ -54,6 +56,10 @@ export async function draftFollowupForLead(
     }
   }
 
+  const priced = priceUsage(await getPricing(supabase), "outreach_draft", 1)
+  const stopped = await creditStop(supabase, shop.id, priced.credits)
+  if (stopped) return { ok: false, error: stopped }
+
   const draft = await draftCustomSmsForCustomer({
     shopName: shop.name,
     customerName: lead.customer_name,
@@ -68,6 +74,7 @@ export async function draftFollowupForLead(
   if (!draft) {
     return { ok: false, error: "Drafter didn't produce a message." }
   }
+  await recordUsage(supabase, shop.id, "outreach_draft", { credits: priced.credits, wholesaleCost: priced.wholesale_cost, retailCost: priced.retail_cost })
 
   const reason = `Co-owner suggestion · follow up on ${lead.customer_name}`
   const payload = {

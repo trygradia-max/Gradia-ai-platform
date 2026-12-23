@@ -97,8 +97,8 @@ export async function seedShop(
 
   const { data: shop, error: shopErr } = await sb
     .from("shops")
-    // The biggest package, so seats and minutes never get in the way of what a test is about.
-    .insert({ name: "Integration Test Shop", owner_id: ownerId, tier: "scale" })
+    // Paid, on the biggest package, so credits, seats and minutes never get in the way of what a test is about.
+    .insert({ name: "Integration Test Shop", owner_id: ownerId, plan: "active", tier: "scale" })
     .select("id")
     .single()
   if (shopErr || !shop) throw new Error(`seed: shop insert: ${shopErr?.message}`)

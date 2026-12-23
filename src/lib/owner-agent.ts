@@ -603,7 +603,7 @@ export async function runOwnerTool(
     }
     const result = await stageOutreachPlan(ctx.supabase, ctx.shop, plan, {
       source: "gradia_agent",
-      reason: `Gradia Agent · ${plan.message_intent.slice(0, 60)}`,
+      reason: `Gradia Manager · ${plan.message_intent.slice(0, 60)}`,
       requestedBy: ctx.ownerId,
     })
     if (result.blocked) return { content: json({ blocked: result.blocked }), isError: false }
@@ -679,7 +679,7 @@ export async function runOwnerTool(
         body,
         customer_name: c.name,
         customer_id: c.id,
-        reason: `Gradia Agent · reply to ${c.name ?? "customer"}`,
+        reason: `Gradia Manager · reply to ${c.name ?? "customer"}`,
         source: "gradia_agent",
         ...(await verifyOutbound(ctx, {
           channel: "sms",
@@ -710,7 +710,7 @@ export async function runOwnerTool(
       body: draft.body,
       customer_name: c.name,
       customer_id: c.id,
-      reason: `Gradia Agent · reply to ${c.name ?? "customer"}`,
+      reason: `Gradia Manager · reply to ${c.name ?? "customer"}`,
       source: "gradia_agent",
       ...(await verifyOutbound(ctx, {
         channel: "email",

@@ -39,10 +39,10 @@ export function DtoStateNotice({
   what?: string
 }) {
   const copy = {
-    forbidden: { title: "You don't have access to this", body: `Your account can't view ${what} in this workspace. Switch workspace or ask the owner.` },
+    forbidden: { title: "You don't have access to this", body: `Your account can't view ${what} in this shop. Switch shop or ask the owner.` },
     unavailable: { title: "We couldn't load this right now", body: `Gradia could not read ${what}. This is not an empty result and nothing was changed. Try again in a moment.` },
-    not_found: { title: "We couldn't find that", body: `${what.charAt(0).toUpperCase()}${what.slice(1)} doesn't exist in this workspace.` },
-    invalid: { title: "That link isn't valid", body: "The address has a malformed agent or revision. Go back to your agents." },
+    not_found: { title: "We couldn't find that", body: `${what.charAt(0).toUpperCase()}${what.slice(1)} doesn't exist in this shop.` },
+    invalid: { title: "That link isn't valid", body: "The address has a malformed custom job or revision. Go back to your custom jobs." },
   }[kind]
   return (
     <div className="mx-auto flex min-h-[40vh] max-w-xl items-center justify-center">
@@ -58,7 +58,7 @@ export function DtoStateNotice({
               </a>
             ) : null}
             <Link href="/agents" className={cn(buttonVariants({ variant: "outline" }), "min-h-11")}>
-              Back to agents
+              Back to custom jobs
             </Link>
           </>
         }
@@ -160,7 +160,7 @@ export function BlockerList({ eligibility, builderHref, onStep }: { eligibility:
 }
 
 export function ToolDecisionList({ tools }: { tools: ToolDecisionDto[] }) {
-  if (tools.length === 0) return <p className="text-sm text-muted-foreground">No tools selected. This agent can read nothing and do nothing yet.</p>
+  if (tools.length === 0) return <p className="text-sm text-muted-foreground">No tools selected. This custom job can read nothing and do nothing yet.</p>
   return (
     <ul className="divide-y divide-border rounded-md ring-1 ring-border">
       {tools.map((tool) => (

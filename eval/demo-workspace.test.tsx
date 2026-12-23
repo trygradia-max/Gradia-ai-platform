@@ -101,7 +101,7 @@ describe("demo workspace channel honesty", () => {
     expect(html.match(/<svg/g)?.length).toBe(5)
     expect(html).toContain('aria-hidden="true"')
     expect(html).not.toMatch(/twilio|vapi|supabase|stripe|\benv\b|token|credential|webhook/i)
-    expect(html).toContain("Demo workspace")
+    expect(html).toContain("Demo shop")
   })
 
   it("the page shows it only inside the owner's Settings, above Clear demo data, from owner-session reads", () => {

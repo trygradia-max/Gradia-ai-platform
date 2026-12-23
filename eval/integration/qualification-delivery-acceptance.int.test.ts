@@ -20,7 +20,7 @@ vi.mock("@/lib/embeddings", () => ({
   embedText: async () => { throw new Error("embeddings disabled in integration test") },
   embedTexts: async () => { throw new Error("embeddings disabled in integration test") },
 }))
-vi.mock("@/lib/credits", () => ({ recordUsage: vi.fn() }))
+vi.mock("@/lib/credits", () => ({ creditStop: vi.fn(async () => null), recordUsage: vi.fn() }))
 vi.mock("@/lib/pricing", async original => ({ ...await original<typeof import("@/lib/pricing")>(), getPricing: vi.fn(), priceUsage: () => ({ credits: 0, wholesale_cost: 0, retail_cost: 0 }) }))
 import { stageQualificationQuestion } from "@/app/actions/lead-qualification"
 import { reviewCommunicationPurpose } from "@/app/actions/approvals"

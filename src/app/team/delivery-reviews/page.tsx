@@ -28,7 +28,7 @@ export default async function DeliveryReviewsPage({
   await requireUser()
   const db = await createClient(), params = await searchParams
   const workspaces = await db.rpc("team_workspaces")
-  if (workspaces.error) throw new Error("Workspace access could not be verified.")
+  if (workspaces.error) throw new Error("Shop access could not be verified.")
   const allowed = ((workspaces.data ?? []) as TeamWorkspace[]).filter(
     (w) =>
       w.role === "owner" ||
@@ -44,7 +44,7 @@ export default async function DeliveryReviewsPage({
           title="Delivery reviews"
           subhead="Delivery review for this shop has not been delegated to your account."
         />
-        <Link href="/team" className={backLink}>Back to your workspaces</Link>
+        <Link href="/team" className={backLink}>Back to your shops</Link>
       </TeamChrome>
     )
   const base = `/team/delivery-reviews?shop=${workspace.id}`
@@ -79,7 +79,7 @@ export default async function DeliveryReviewsPage({
   const holds = result.error ? null : deliveryHoldsSchema.safeParse(result.data)
   return (
     <TeamChrome className="space-y-6">
-      <Link href={`/team?shop=${workspace.id}`} className={backLink}>Your workspaces</Link>
+      <Link href={`/team?shop=${workspace.id}`} className={backLink}>Your shops</Link>
       <SectionHeader
         level={1}
         eyebrow="Delivery evidence"

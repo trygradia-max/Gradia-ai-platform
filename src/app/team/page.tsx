@@ -5,6 +5,7 @@ import { TeamChrome } from "@/components/gradia/team-chrome"
 import { loadOperationsOverviewForWorkspace } from "@/lib/data/operations-queue"
 import type { OperationsOverview } from "@/lib/operations-queue-reader"
 import { getOptionalShop, requireUser } from "@/lib/shop"
+import { packageFor } from "@/lib/packages"
 import { STRINGS } from "@/lib/strings"
 import { createClient } from "@/lib/supabase/server"
 import { resolveTimeZone } from "@/lib/shop-day"
@@ -38,7 +39,7 @@ export default async function TeamPage({
   let operations: OperationsOverview | null = null
   if (workspace) {
     const now = new Date()
-    const [results, overview, clock] = await Promise.all([
+    const [results, overview, clock, plan] = await Promise.all([
       Promise.all([
         db
           .from("shop_memberships")
@@ -86,6 +87,7 @@ export default async function TeamPage({
       ]),
       loadOperationsOverviewForWorkspace(workspace.id, { limit: 8 }),
       db.rpc("team_shop_clock", { p_shop: workspace.id }),
+      workspace.role === "owner" ? db.from("shops").select("tier").eq("id", workspace.id).maybeSingle() : { data: null },
     ])
     if (results.some((r) => r.error))
       throw new Error("Team records could not be loaded.")
@@ -99,11 +101,12 @@ export default async function TeamPage({
         "audit",
         "notes",
       ].map((key, i) => [key, results[i].data ?? []])
-    ) as Omit<TeamData, "zone">
+    ) as Omit<TeamData, "zone" | "seats">
     const jobs = lists.jobs as (TeamJob & { vehicle_id: string | null })[]
     const vehicles = await vehiclesByCustomerIds(db, workspace.id, jobs.flatMap((j) => (j.customer_id ? [j.customer_id] : [])))
     team = {
       ...lists,
+      seats: plan.data ? packageFor(plan.data as { tier: string }).seats : null,
       zone: resolveTimeZone(typeof clock.data === "string" ? clock.data : null).zone,
       jobs: jobs.map((j) => ({ ...j, vehicle: j.customer_id ? describeVehicle(leadVehicle(vehicles.get(j.customer_id), { vehicle_id: j.vehicle_id })) : null })),
     }

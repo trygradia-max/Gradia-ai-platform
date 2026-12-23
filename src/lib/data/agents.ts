@@ -206,11 +206,11 @@ function buildAgents(shop: ShopRow): Agent[] {
     },
     {
       id: "booking",
-      name: "Booking agent",
+      name: "Bookings",
       iconKey: "calendar",
       oneLiner: "Books appointments to our calendar + texts confirmations and reminders.",
       description:
-        "When voice/email/SMS captures a real time, this agent stages a booking proposal. On approve, the calendar event lands, the customer gets a confirmation text, and an hourly cron stages a 24h reminder draft for our approval.",
+        "When voice/email/SMS captures a real time, Gradia stages a booking proposal. On approve, the calendar event lands, the customer gets a confirmation text, and an hourly cron stages a 24h reminder draft for our approval.",
       capabilities: [
         "Creates real Google Calendar events on approval",
         "Drafts a booking confirmation SMS for our approval",
@@ -222,7 +222,7 @@ function buildAgents(shop: ShopRow): Agent[] {
     },
     {
       id: "billing",
-      name: "Billing agent",
+      name: "Billing",
       iconKey: "billing",
       oneLiner: "Voice command to invoice — \"charge Smith $450 for ceramic.\"",
       description:

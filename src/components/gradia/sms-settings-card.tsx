@@ -123,7 +123,7 @@ export function SmsSettingsCard({
     const ok = await confirm({
       title: "Clear your texting credentials?",
       description:
-        "Outbound SMS falls back to Gradia's pilot account until you paste them again.",
+        "Texts go through Gradia's account until you paste them again.",
       confirmLabel: "Clear",
       tone: "destructive",
     })
@@ -136,7 +136,7 @@ export function SmsSettingsCard({
       return
     }
     setByoConnected(false)
-    toast.success("Cleared — falling back to Gradia's pilot account.")
+    toast.success("Cleared. Texts go through Gradia's account.")
   }
 
   async function handleDisconnect() {
@@ -348,7 +348,7 @@ export function SmsSettingsCard({
                     Your own texting account
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    Past the pilot, paste your own credentials. Your
+                    To use your own account, paste your own credentials. Your
                     deliverability, your carrier verification, your bill.
                     Encrypted at rest.
                   </p>

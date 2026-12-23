@@ -53,7 +53,7 @@ import {
   searchShopKnowledge,
 } from "@/lib/knowledge"
 import { looksOptedIn } from "@/lib/agent-audience"
-import { recordUsage } from "@/lib/credits"
+import { creditStop, recordUsage } from "@/lib/credits"
 import { FEATURES } from "@/lib/features"
 import { inboundSmsIntakeInput, recordLeadIntake } from "@/lib/lead-intake"
 import { recordInteraction } from "@/lib/memory"
@@ -432,6 +432,8 @@ async function handleMessage(
     )
     return
   }
+  // Out of credits or no package: the message is saved and shows in Conversations, but nothing reads or answers it.
+  if (await creditStop(supabase, shop.id)) return
 
   // The boundary reports provider/preflight/output problems as a typed hold and
   // never throws. A throw here is an unexpected crash: meter, then fail the

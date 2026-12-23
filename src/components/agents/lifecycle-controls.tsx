@@ -44,7 +44,7 @@ export function LifecycleControls({ agentId, expectedPointer }: { agentId: strin
       try {
         outcome = interpretLifecycle(await pauseOrBlockAgentDefinition({ agentId, lifecycle: mode, reason: reason.trim(), expectedPointer }))
       } catch {
-        outcome = { kind: "error", message: "Gradia could not change this agent right now. Nothing was changed. Try again." }
+        outcome = { kind: "error", message: "Gradia could not change this custom job right now. Nothing was changed. Try again." }
       }
       if (outcome.kind === "changed" || outcome.kind === "unchanged") {
         setMode(null)
@@ -53,7 +53,7 @@ export function LifecycleControls({ agentId, expectedPointer }: { agentId: strin
         return
       }
       if (outcome.kind === "stale") {
-        setMessage("This agent's active revision changed after you opened this page. Reload to see the current state, then try again.")
+        setMessage("This custom job's active revision changed after you opened this page. Reload to see the current state, then try again.")
         return
       }
       setMessage(outcome.message)
@@ -64,16 +64,16 @@ export function LifecycleControls({ agentId, expectedPointer }: { agentId: strin
     <>
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="outline" className="min-h-11" onClick={() => setMode("paused")}>
-          Pause agent
+          Pause custom job
         </Button>
         <Button type="button" variant="destructive" className="min-h-11" onClick={() => setMode("blocked")}>
-          Block agent
+          Block custom job
         </Button>
       </div>
       <Dialog open={mode !== null} onOpenChange={(open) => !open && close()}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>{mode === "blocked" ? "Block this agent?" : "Pause this agent?"}</DialogTitle>
+            <DialogTitle>{mode === "blocked" ? "Block this custom job?" : "Pause this custom job?"}</DialogTitle>
             <DialogDescription>
               It stops starting new runs right away. To turn it back on you&apos;ll activate a revision again, with fresh checks. Nothing is deleted.
             </DialogDescription>
@@ -86,7 +86,7 @@ export function LifecycleControls({ agentId, expectedPointer }: { agentId: strin
               Cancel
             </Button>
             <Button type="button" variant={mode === "blocked" ? "destructive" : "default"} className="h-11 sm:h-9" disabled={pending} onClick={confirm}>
-              {pending ? "Saving…" : mode === "blocked" ? "Block agent" : "Pause agent"}
+              {pending ? "Saving…" : mode === "blocked" ? "Block custom job" : "Pause custom job"}
             </Button>
           </DialogFooter>
         </DialogContent>

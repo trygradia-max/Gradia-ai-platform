@@ -63,7 +63,7 @@ export default async function DelegatedApprovalsPage({
   await requireUser()
   const db = await createClient(), params = await searchParams
   const workspaces = await db.rpc("team_workspaces")
-  if (workspaces.error) throw new Error("Workspace access could not be verified.")
+  if (workspaces.error) throw new Error("Shop access could not be verified.")
   const allowed = ((workspaces.data ?? []) as TeamWorkspace[]).filter(canOpenTeamApprovals)
   const workspace = params.shop ? allowed.find((w) => w.id === params.shop) : allowed[0]
   if (!workspace)
