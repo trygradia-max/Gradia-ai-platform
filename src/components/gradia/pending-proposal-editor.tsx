@@ -23,6 +23,7 @@ import {
   updatePendingProposal,
   type ProposalPatch,
 } from "@/app/actions/approvals"
+import { rememberLesson, suggestLessonFromEdit } from "@/app/actions/lessons"
 import { MotionCard } from "@/components/gradia/motion/motion-card"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { useConfirm } from "@/components/ui/confirm-dialog"
@@ -336,6 +337,27 @@ export function PendingProposalEditor(props: PendingProposalEditorProps) {
     } finally { setPending(null) }
   }
 
+  // Offered after the message is on its way, so learning never slows a send.
+  async function offerLesson() {
+    const [before, after] = kind === "send_sms" ? [smsInit?.body ?? "", smsBody] : kind === "send_email" ? [emailInit?.body ?? "", emailBody] : ["", ""]
+    if (before.trim() === after.trim()) return
+    const T = STRINGS.pages.approvals.lesson
+    const lesson = await suggestLessonFromEdit({ before, after, customerName: customerName || null }).catch(() => null)
+    if (!lesson) return
+    toast(T.ask, {
+      description: lesson.lesson,
+      duration: 30_000,
+      action: {
+        label: T.yes,
+        onClick: () => {
+          void rememberLesson(lesson)
+            .catch(() => ({ ok: false as const, error: T.failed }))
+            .then((r) => (r.ok ? toast.success(T.saved) : toast.error(r.error)))
+        },
+      },
+    })
+  }
+
   async function handleApprove() {
     setPending("approve")
     const result = await approveWithEdits(props.pendingId, buildPatch())
@@ -349,6 +371,7 @@ export function PendingProposalEditor(props: PendingProposalEditorProps) {
     if (result.alreadyDecided) toast.success(STRINGS.toasts.alreadyDecided)
     else if (notice) toast.warning(notice, { action, duration: CALENDAR_NOTICE_MS })
     else toast.success(STRINGS.pages.approvals.done[kind], { action })
+    if (!result.alreadyDecided) void offerLesson()
     router.replace("/approvals")
   }
 

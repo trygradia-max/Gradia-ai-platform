@@ -181,7 +181,7 @@ describe("Super Agent", () => {
       for (const name of SUPER_STAGING) expect(JSON.parse((await call({ simulation_mode: true }, name)).content)).toMatchObject({ shadow_mode: true, staged: 0 })
     })
     it("has no tool that sends, charges or changes a record", () => {
-      expect(superToolDefinitions().map((t) => t.name)).toEqual(["business_today", "schedule", "job_money", "open_quotes", "customer_history", "propose_quote", "change_booking"])
+      expect(superToolDefinitions().map((t) => t.name)).toEqual(["business_today", "schedule", "job_money", "open_quotes", "customer_history", "propose_quote", "change_booking", "remember"])
       expect([...SUPER_REPLACES]).toEqual(["upcoming_appointments", "revenue_in_window"])
     })
   })
