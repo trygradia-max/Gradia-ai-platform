@@ -31,6 +31,8 @@ import {
   undoRejectFromDashboard,
 } from "@/app/actions/approvals"
 import type { AvailabilitySummary } from "@/lib/availability"
+import { groupCampaigns } from "@/lib/campaigns"
+import { CampaignCard } from "@/components/gradia/campaign-card"
 import { CallerIdentityNote } from "@/components/gradia/caller-identity-note"
 import { STRINGS } from "@/lib/strings"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -210,8 +212,15 @@ export function ApprovalsList({
   // pending count; the rest is one tap away and never silently hidden.
   const [pageSize, setPageSize] = React.useState(APPROVALS_PAGE)
   const open = serverItems.filter((i) => !removed.has(i.id))
-  const visible = open.slice(0, pageSize)
-  const remaining = open.length - visible.length
+  // A campaign is one card with one decision until the owner opens it up. While its sending runs, or its
+  // result is showing, the card stays: `campaigns` keys on the server list so it can't vanish mid-send.
+  const campaigns = groupCampaigns(serverItems)
+  const [expanded, setExpanded] = React.useState<Set<string>>(new Set())
+  const folded = new Set(campaigns.filter((c) => !expanded.has(c.id)).flatMap((c) => c.items.map((i) => i.id)))
+  const listed = open.filter((i) => !folded.has(i.id))
+  const visible = listed.slice(0, pageSize)
+  const remaining = listed.length - visible.length
+  const markSent = React.useCallback((id: string) => setRemoved((prev) => new Set(prev).add(id)), [])
 
   const handleDecision = React.useCallback(async function handleDecision(
     id: string,
@@ -354,6 +363,19 @@ export function ApprovalsList({
 
   return (
     <div className="space-y-4">
+      {campaigns.map((c) => (
+        <CampaignCard
+          key={c.id}
+          campaign={{ ...c, items: c.items.filter((i) => !removed.has(i.id)), sendable: c.sendable.filter((i) => !removed.has(i.id)) }}
+          expanded={expanded.has(c.id)}
+          onToggle={() => setExpanded((prev) => {
+            const next = new Set(prev)
+            if (!next.delete(c.id)) next.add(c.id)
+            return next
+          })}
+          onSent={markSent}
+        />
+      ))}
       <PageStagger className="grid gap-3">
         <AnimatePresence initial={false}>
           {visible.map((item) => {

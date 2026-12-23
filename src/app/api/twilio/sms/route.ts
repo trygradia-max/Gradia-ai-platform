@@ -57,6 +57,7 @@ import { recordUsage } from "@/lib/credits"
 import { FEATURES } from "@/lib/features"
 import { inboundSmsIntakeInput, recordLeadIntake } from "@/lib/lead-intake"
 import { recordInteraction } from "@/lib/memory"
+import { continueConversation } from "@/lib/conversation-agent/run"
 import { looksLikeConfirm } from "@/lib/no-show-ladder"
 import { getPricing, priceUsage } from "@/lib/pricing"
 import {
@@ -479,9 +480,16 @@ async function handleMessage(
   }
 
   const classification: SmsClassification = result.value
+  // Someone already talking to the shop gets the next message, written from their history.
+  // A STOP, START or "YES" was handled above and needs no reply.
+  const continued =
+    FEATURES.conversationAgent && customerId && !isKeyword && !looksLikeConfirm(sms.body)
+      ? await continueSmsConversation(supabase, shop, sms, fromPhone, customerId)
+      : false
   if (!classification.is_lead) return
 
   await proposeLead(supabase, shop, sms, fromPhone, customerId, classification)
+  if (continued) return
   // Best-effort auto-draft. A drafter failure must not block
   // the lead proposal we just staged.
   try {
@@ -517,6 +525,37 @@ async function holdOrThrow(
     reasons,
   })
   if (!res.ok) throw new Error("[twilio sms] hold marker write failed — failing event for retry")
+}
+
+/** True when the conversation agent handled the message, including by holding it for the owner. */
+async function continueSmsConversation(
+  supabase: SupabaseClient,
+  shop: ShopRow,
+  sms: TwilioInboundSms,
+  fromPhone: string,
+  customerId: string
+): Promise<boolean> {
+  try {
+    const outcome = await continueConversation(supabase, shop, { customerId, channel: "sms", destination: fromPhone, messageRef: sms.messageSid })
+    if (outcome.status === "not_in_conversation") return false
+    if (outcome.invoked) await meterConversation(supabase, shop.id, sms.messageSid)
+    if (outcome.status === "held") await holdOrThrow(supabase, shop.id, customerId, sms.messageSid, "draft", outcome.reasons)
+    revalidatePath("/approvals")
+    revalidatePath("/dashboard")
+    return true
+  } catch (err) {
+    // The message is stored and visible. A failed draft never loses it.
+    console.warn("[twilio sms] conversation agent failed:", safeErrorName(err))
+    return false
+  }
+}
+
+/** Cost visibility for the extra model call. Shops aren't charged for receiving messages. */
+async function meterConversation(supabase: SupabaseClient, shopId: string, messageId: string): Promise<void> {
+  const priced = priceUsage(await getPricing(supabase), "inbound_classify", 1)
+  await recordUsage(supabase, shopId, "inbound_classify", {
+    quantity: 1, credits: 0, wholesaleCost: priced.wholesale_cost, retailCost: priced.retail_cost, vendorRef: `${messageId}:conversation`,
+  })
 }
 
 async function proposeDraftReply(

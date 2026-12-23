@@ -16,6 +16,7 @@ import { BiChatHistorySheet } from "@/components/gradia/bi-chat-history-sheet"
 import { MotionCard } from "@/components/gradia/motion/motion-card"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
+import { STRINGS } from "@/lib/strings"
 import { cn } from "@/lib/utils"
 
 type Message = {
@@ -25,6 +26,8 @@ type Message = {
   pending?: boolean
   /** Status line shown while a tool is running (e.g. "Looking up leads…"). */
   status?: string | null
+  /** This answer put something in Approvals, so it links there. */
+  prepared?: boolean
 }
 
 type AgentEvent =
@@ -47,9 +50,19 @@ const SUGGESTED_QUESTIONS = [
   "What should we set up next?",
   "How many leads came in this week?",
   "What's on the books in the next 7 days?",
-  "Did anyone ask about ceramic coating recently?",
-  "How are leads split across voice, email, and SMS this month?",
+  "Which leads have gone cold?",
+  "Invite back Tesla owners we haven't seen in 6 months",
 ]
+/** What the owner can ask once Ask Gradia sees the whole business. */
+const BUSINESS_QUESTIONS = [
+  "Catch me up. What needs me?",
+  "Who's working on what this week?",
+  "What made us the most money last month?",
+  "Which quotes are still open?",
+  "Invite back Tesla owners we haven't seen in 6 months",
+]
+/** Tools that leave a card in Approvals when they work. */
+const PREPARES = new Set(["stage_outreach", "draft_reply", "add_note", "create_lead", "propose_booking", "update_customer", "propose_quote", "change_booking"])
 
 const GREETING: Message = {
   role: "assistant",
@@ -78,6 +91,14 @@ const TOOL_LABELS: Record<string, string> = {
   create_lead: "Capturing the lead",
   propose_booking: "Putting it on the books",
   update_customer: "Updating their file",
+  business_today: "Catching up on the shop",
+  schedule: "Checking the schedule",
+  job_money: "Adding up the jobs",
+  open_quotes: "Checking open quotes",
+  customer_history: "Reading their file",
+  propose_quote: "Pricing the quote",
+  change_booking: "Checking the new time",
+  find_person: "Finding them",
 }
 
 function toolLabel(name: string): string {
@@ -126,6 +147,7 @@ export function BiChat({
   initial,
   endpoint = "/api/bi/chat",
   resetHref = "/conversations",
+  business = false,
 }: {
   initial: InitialChatState
   /** Which chat backend to stream from. Defaults to Ask Gradia (read-only);
@@ -134,6 +156,8 @@ export function BiChat({
   /** Where "New chat" drops the ?c= param. Pass null when hosted in an overlay
    *  (the command bar) so resetting doesn't navigate the page underneath. */
   resetHref?: string | null
+  /** The Super Agent is on, so suggest what only it can answer. */
+  business?: boolean
 }) {
   const router = useRouter()
   const reduce = useReducedMotion()
@@ -239,6 +263,7 @@ export function BiChat({
       let assistantText = ""
       let currentStatus: string | null = "Thinking…"
       let receivedError: string | null = null
+      let prepared = false
 
       const flush = () => {
         setMessages((prev) => {
@@ -290,6 +315,7 @@ export function BiChat({
             currentStatus = `${toolLabel(event.name)}…`
             flush()
           } else if (event.type === "tool_end") {
+            if (event.ok && PREPARES.has(event.name)) prepared = true
             currentStatus = assistantText ? null : "Writing it up…"
             flush()
           } else if (event.type === "done") {
@@ -319,6 +345,7 @@ export function BiChat({
                 assistantText ||
                 receivedError ||
                 "We've got nothing to add.",
+              prepared,
             }
           }
         }
@@ -406,7 +433,7 @@ export function BiChat({
           animate="show"
           className="flex flex-wrap gap-2 px-4 pb-2 sm:px-6"
         >
-          {SUGGESTED_QUESTIONS.map((q) => (
+          {(business ? BUSINESS_QUESTIONS : SUGGESTED_QUESTIONS).map((q) => (
             <motion.button
               key={q}
               variants={reduce ? chipItemReduced : chipItem}
@@ -505,6 +532,14 @@ function MessageRow({ msg, reduce }: { msg: Message; reduce: boolean }) {
             <TypingDots />
             <span>{msg.status}</span>
           </div>
+        ) : null}
+        {msg.prepared && !msg.pending ? (
+          <Link
+            href="/approvals"
+            className="inline-flex min-h-11 items-center rounded-sm border border-border-control px-3 text-sm font-medium text-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            {STRINGS.pages.approvals.openFromChat}
+          </Link>
         ) : null}
       </div>
     </motion.li>

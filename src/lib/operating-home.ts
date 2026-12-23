@@ -16,6 +16,21 @@ import type { AppointmentRow, CrmStage, JobStatus, PendingActionRow, QuoteRow, S
 
 const T = STRINGS.pages.home
 
+// ---------- Visits nobody closed out ----------
+
+export type PastJob = { id: string; scheduledAt: string; customerName: string | null; serviceName: string | null }
+export type PastJobRow = Pick<AppointmentRow, "id" | "scheduled_at" | "duration_minutes" | "service_name" | "internal_note" | "status"> & { customer: { name: string | null } | null }
+/** How far back Home asks. Older ones stay on the calendar. */
+export const WRAP_UP_DAYS = 14
+
+/** Jobs whose finish time has passed, newest first. Blocked time is not a job. */
+export function pastUnfinishedJobs(rows: PastJobRow[], now: Date): PastJob[] {
+  return rows
+    .filter((j) => j.internal_note !== "[block-time]" && Date.parse(j.scheduled_at) + (j.duration_minutes ?? 90) * 60_000 <= now.getTime())
+    .sort((a, b) => Date.parse(b.scheduled_at) - Date.parse(a.scheduled_at))
+    .map((j) => ({ id: j.id, scheduledAt: j.scheduled_at, customerName: j.customer?.name ?? null, serviceName: j.service_name }))
+}
+
 // ---------- Needs your attention ----------
 
 export type AttentionKind = "unconfirmed" | "conflict" | "accepted" | "unchecked" | "edit" | "approval" | "identity" | "unfiled"

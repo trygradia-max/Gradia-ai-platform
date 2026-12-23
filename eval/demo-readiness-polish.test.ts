@@ -23,9 +23,10 @@ describe("demo-readiness presentation locks", () => {
 
   it("renders a semantic, human-readable delegated approval time", () => {
     const page = read("src/app/team/approvals/page.tsx")
-    expect(page).toContain('<time dateTime={item.created_at}>{formatQueuedAt(item.created_at)}</time>')
+    expect(page).toContain("<time dateTime={item.created_at}>{formatDateTime(item.created_at, zone)}</time>")
     expect(page).not.toContain("Queued {item.created_at}")
-    expect(page).toContain('timeZone: "UTC"')
+    // The shop's own clock, read for the team member who is signed in.
+    expect(page).toContain('db.rpc("team_shop_clock", { p_shop: workspace.id })')
   })
 
   it("uses the full muted token for the chat eyebrow and progress indicator", () => {

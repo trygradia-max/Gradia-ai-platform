@@ -945,6 +945,7 @@ async function executeFreeformOutreach(
     skipped_recent_inbound: audience.stats.skipped_recent_inbound,
     skipped_cooldown: audience.stats.skipped_cooldown,
     skipped_opted_out: audience.stats.skipped_opted_out,
+    skipped_no_permission: audience.stats.skipped_no_permission,
     draft_failed: 0,
   }
   const pendingActionIds: string[] = []
@@ -1159,9 +1160,12 @@ export async function stageOutreachPlan(
     skipped_recent_inbound: audience.stats.skipped_recent_inbound,
     skipped_cooldown: audience.stats.skipped_cooldown,
     skipped_opted_out: audience.stats.skipped_opted_out,
+    skipped_no_permission: audience.stats.skipped_no_permission,
     draft_failed: 0,
   }
   const pendingActionIds: string[] = []
+  // Everyone in this plan is one campaign, so Approvals can show it as one decision.
+  const campaignId = randomUUID()
   const { source, reason, requestedBy, customAgentId = null } = src
   const grounding = await buildDrafterGrounding(supabase, shop.id)
 
@@ -1193,6 +1197,7 @@ export async function stageOutreachPlan(
             reason,
             source,
             category: "marketing",
+            campaign_id: campaignId,
             custom_agent_id: customAgentId,
             lead_id: t.leadId,
             ...(await verifyBeforeStaging(supabase, shop, {
@@ -1249,7 +1254,8 @@ export async function stageOutreachPlan(
           shop_id: shop.id,
           action_type: "send_email",
           payload: {
-          category: "marketing",
+            category: "marketing",
+            campaign_id: campaignId,
             to_email: t.email,
             subject: draft.subject,
             body: draft.body,

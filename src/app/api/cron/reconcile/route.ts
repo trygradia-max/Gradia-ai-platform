@@ -11,6 +11,7 @@
  */
 
 import { runCron } from "@/lib/cron-run"
+import { runLifecycleDerivation } from "@/lib/lifecycle"
 import { detectUsageAnomalies } from "@/lib/monitoring"
 import { reconcileTwilioUsage } from "@/lib/reconciliation"
 import { createServiceClient } from "@/lib/supabase/service"
@@ -34,6 +35,15 @@ async function handle(request: Request) {
     return unauthorized()
   }
 
+  // Who is active, slipping away or gone quiet. First and on its own: a telephony problem
+  // below must not leave every shop's customer statuses out of date.
+  let customers = { scanned: 0, updated: 0 } as Awaited<ReturnType<typeof runLifecycleDerivation>>
+  try {
+    customers = await runLifecycleDerivation(createServiceClient())
+  } catch (err) {
+    console.error("[cron/reconcile] customer status update failed:", err)
+  }
+
   try {
     const supabase = createServiceClient()
     const summary = await reconcileTwilioUsage(supabase)
@@ -53,6 +63,7 @@ async function handle(request: Request) {
       drifting: summary.drifting.length,
       shops: summary.drifting,
       anomalies,
+      customers,
     })
   } catch (err) {
     console.error("[cron/reconcile] failed:", err)

@@ -135,7 +135,7 @@ export async function advanceJobStatus(
   shopId: string,
   jobId: string,
   next: JobStatus,
-  opts: { holdReason?: JobHoldReason | null; now?: Date } = {}
+  opts: { holdReason?: JobHoldReason | null; now?: Date; /** Only finishPastJob sets this. */ afterTheFact?: boolean } = {}
 ): Promise<JobTransitionResult> {
   const { data } = await supabase
     .from("appointments")
@@ -148,7 +148,7 @@ export async function advanceJobStatus(
 
   const current: JobStatus = job.status ?? (job.confirmed_at ? "confirmed" : "booked")
   if (current === next) return { ok: true, status: next }
-  if (!canTransition(current, next)) {
+  if (!canTransition(current, next) && !(opts.afterTheFact && next === "completed" && UNFINISHED.includes(current))) {
     return { ok: false, error: `A ${current} job can't move to ${next}.` }
   }
   if (next === "on_hold" && !opts.holdReason) {
@@ -200,6 +200,32 @@ export async function advanceJobStatus(
   return { ok: true, status: next }
 }
 
+/** Jobs that can be marked done after the fact, whatever step they were left on. */
+export const UNFINISHED: readonly JobStatus[] = ["booked", "confirmed", "checked_in", "in_progress", "on_hold"]
+
+/**
+ * "Yes, that job got done." For a visit whose time has passed and nobody tapped through the
+ * steps. Everything a normal Complete does follows from it.
+ */
+export async function finishPastJob(
+  supabase: SupabaseClient,
+  shopId: string,
+  jobId: string,
+  now: Date = new Date()
+): Promise<JobTransitionResult> {
+  const { data } = await supabase.from("appointments").select("scheduled_at").eq("id", jobId).eq("shop_id", shopId).maybeSingle()
+  const at = Date.parse((data as { scheduled_at: string } | null)?.scheduled_at ?? "")
+  if (!Number.isFinite(at)) return { ok: false, error: "Job not found." }
+  if (at > now.getTime()) return { ok: false, error: "This job hasn't started yet." }
+  return advanceJobStatus(supabase, shopId, jobId, "completed", { now, afterTheFact: true })
+}
+
+/** Set the vehicle's next-service dates from a completed job. Safe to repeat. */
+export async function armMaintenanceForJob(supabase: SupabaseClient, shopId: string, jobId: string, completedAt: Date): Promise<void> {
+  const { data } = await supabase.from("appointments").select("*").eq("id", jobId).eq("shop_id", shopId).maybeSingle()
+  if (data) await armVehicleMaintenance(supabase, shopId, data as AppointmentRow, completedAt)
+}
+
 /** completed side effect: push the vehicle's next_due_at per service category. */
 async function armVehicleMaintenance(
   supabase: SupabaseClient,
@@ -225,11 +251,11 @@ async function armVehicleMaintenance(
     .eq("id", job.vehicle_id)
     .eq("shop_id", shopId)
     .maybeSingle()
-  const schedule = armMaintenanceSchedule(
-    (vehData as { maintenance_schedule: unknown } | null)?.maintenance_schedule,
-    services,
-    completedAt
-  )
+  const existing = (vehData as { maintenance_schedule: unknown } | null)?.maintenance_schedule
+  const schedule = armMaintenanceSchedule(existing, services, completedAt)
+  // Already set, or a newer visit pushed the date further out.
+  const dueAt = (entries: unknown, id: string) => (Array.isArray(entries) ? Date.parse((entries as MaintenanceEntry[]).find((e) => e?.service_id === id)?.next_due_at ?? "") : NaN)
+  if (services.every((svc) => dueAt(existing, svc.id) >= dueAt(schedule, svc.id))) return
   const { error } = await supabase
     .from("vehicles")
     .update({ maintenance_schedule: schedule })

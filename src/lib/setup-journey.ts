@@ -24,7 +24,7 @@ import type { PendingActionType } from "@/lib/types/database"
 
 const T = STRINGS.pages.setup.journey
 
-export type JourneyStageId = "shop" | "configure" | "test" | "activate" | "prove"
+export type JourneyStageId = "shop" | "follow_ups" | "configure" | "test" | "activate" | "prove"
 export type JourneyState = "done" | "needs_you" | "attention" | "not_yet" | "unknown"
 
 export type JourneyAction = { label: string; href: string }
@@ -74,7 +74,12 @@ export type ProofFacts = {
   inquiry?: { count: number; href: string } | null
 }
 
-export type JourneyFacts = { agents: AgentFacts; proof: ProofFacts }
+/** Follow-ups switched on, of all there are; null when unread. Reminders come on by default, so
+ *  `chosen` is whether the owner switched on the ones that chase open quotes. */
+export type FollowUpFacts = { on: number | null; total: number; chosen: boolean }
+
+/** With `followUps`, the path is shop -> follow-ups -> first lead, and no agent has to be built. */
+export type JourneyFacts = { agents: AgentFacts; proof: ProofFacts; followUps?: FollowUpFacts }
 
 /**
  * The agent the path follows. Only governed agents count: a legacy agent has no
@@ -195,6 +200,13 @@ function proveEvidence({ realLeads, proven, waiting, inquiry }: ProofFacts): Evi
   return { kind: "todo", detail: T.prove.noResult, body: T.prove.noResultBody, action: { label: T.prove.openPipeline, href: "/customers" } }
 }
 
+function followUpEvidence({ on, total, chosen }: FollowUpFacts): Evidence {
+  const action = { label: T.followUps.action, href: "/settings#automations" }
+  if (on === null) return { kind: "unknown", detail: T.followUps.unknown, action }
+  const detail = T.followUps.count(on, total)
+  return chosen ? { kind: "done", detail } : { kind: "todo", detail, body: T.followUps.body, action }
+}
+
 // ---------- The path ----------
 
 export function buildSetupJourney(readiness: SetupReadiness, facts: JourneyFacts): SetupJourney {
@@ -203,9 +215,9 @@ export function buildSetupJourney(readiness: SetupReadiness, facts: JourneyFacts
   const test = testEvidence(facts.agents)
   const activate = activateEvidence(facts.agents, test.kind === "done")
   const prove = proveEvidence(facts.proof)
-  const ordered: [JourneyStageId, Evidence][] = [
-    ["shop", shop], ["configure", configure], ["test", test], ["activate", activate], ["prove", prove],
-  ]
+  const ordered: [JourneyStageId, Evidence][] = facts.followUps
+    ? [["shop", shop], ["follow_ups", followUpEvidence(facts.followUps)], ["prove", prove]]
+    : [["shop", shop], ["configure", configure], ["test", test], ["activate", activate], ["prove", prove]]
 
   let current: JourneyStageId | null = null
   const stages = ordered.map(([id, ev], i): JourneyStage => {

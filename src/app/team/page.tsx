@@ -7,10 +7,15 @@ import type { OperationsOverview } from "@/lib/operations-queue-reader"
 import { getOptionalShop, requireUser } from "@/lib/shop"
 import { STRINGS } from "@/lib/strings"
 import { createClient } from "@/lib/supabase/server"
-import { delegatedBaselineWorkspace, type TeamWorkspace } from "@/lib/team-permissions"
-import { AcceptInvitation, TeamPanel, type TeamData } from "./team-panel"
+import { resolveTimeZone } from "@/lib/shop-day"
+import { canOpenTeamApprovals, delegatedBaselineWorkspace, type TeamWorkspace } from "@/lib/team-permissions"
+import { describeVehicle, leadVehicle, vehiclesByCustomerIds } from "@/lib/vehicles"
+import { AcceptInvitation, TeamPanel, type TeamData, type TeamJob } from "./team-panel"
 
 export const dynamic = "force-dynamic"
+const T = STRINGS.pages.team
+const DAY_MS = 86_400_000
+const link = "inline-flex min-h-11 items-center text-sm text-accent-text underline-offset-4 hover:underline"
 export default async function TeamPage({
   searchParams,
 }: {
@@ -31,7 +36,8 @@ export default async function TeamPage({
   let team: TeamData | null = null
   let operations: OperationsOverview | null = null
   if (workspace) {
-    const [results, overview] = await Promise.all([
+    const now = new Date()
+    const [results, overview, clock] = await Promise.all([
       Promise.all([
         db
           .from("shop_memberships")
@@ -46,10 +52,14 @@ export default async function TeamPage({
           .limit(50),
         db
           .from("appointments")
-          .select("id,customer_id,service_name,scheduled_at,status")
+          .select("id,customer_id,vehicle_id,service_name,scheduled_at,status,customer:customers(name,phone)")
           .eq("shop_id", workspace.id)
-          .order("scheduled_at", { ascending: false })
-          .limit(50),
+          .gte("scheduled_at", new Date(now.getTime() - 14 * DAY_MS).toISOString())
+          .lt("scheduled_at", new Date(now.getTime() + 30 * DAY_MS).toISOString())
+          // Blocked time is not a job.
+          .not("customer_id", "is", null)
+          .order("scheduled_at", { ascending: true })
+          .limit(200),
         db
           .from("shop_assignments")
           .select("id,member_id,customer_id,appointment_id")
@@ -74,10 +84,11 @@ export default async function TeamPage({
           .limit(100),
       ]),
       loadOperationsOverviewForWorkspace(workspace.id, { limit: 8 }),
+      db.rpc("team_shop_clock", { p_shop: workspace.id }),
     ])
     if (results.some((r) => r.error))
       throw new Error("Team records could not be loaded.")
-    team = Object.fromEntries(
+    const lists = Object.fromEntries(
       [
         "members",
         "customers",
@@ -87,56 +98,59 @@ export default async function TeamPage({
         "audit",
         "notes",
       ].map((key, i) => [key, results[i].data ?? []])
-    ) as TeamData
+    ) as Omit<TeamData, "zone">
+    const jobs = lists.jobs as (TeamJob & { vehicle_id: string | null })[]
+    const vehicles = await vehiclesByCustomerIds(db, workspace.id, jobs.flatMap((j) => (j.customer_id ? [j.customer_id] : [])))
+    team = {
+      ...lists,
+      zone: resolveTimeZone(typeof clock.data === "string" ? clock.data : null).zone,
+      jobs: jobs.map((j) => ({ ...j, vehicle: j.customer_id ? describeVehicle(leadVehicle(vehicles.get(j.customer_id), { vehicle_id: j.vehicle_id })) : null })),
+    }
     operations = overview
   }
+  const manager = workspace?.role === "manager" ? workspace : null
+  const reads = workspace?.role === "owner" || Boolean(manager?.capabilities.includes("crm.read"))
+  const stuck = workspace?.role === "owner" || Boolean(reads && manager?.capabilities.includes("delivery.reconcile"))
   return (
     <TeamChrome>
-      <nav className="flex flex-wrap gap-4" aria-label="Your shops">
-        {workspaces.map((w) => (
-          <Link
-            key={w.id}
-            className="inline-flex min-h-11 items-center text-sm text-accent-text underline-offset-4 hover:underline"
-            href={`/team?shop=${w.id}`}
-          >
-            {w.name} ({w.role})
-          </Link>
-        ))}
-      </nav>
-      {workspace ? <Link className="inline-flex min-h-11 items-center text-sm text-accent-text underline-offset-4 hover:underline" href={`/conversations?shop=${workspace.id}`}>Open Whisper conversations</Link> : null}
-      {operations ? <OperationsOverviewBrief overview={operations} /> : null}
-      {workspace && team ? (
-        <TeamPanel key={workspace.id} workspace={workspace} data={team} />
+      {workspaces.length > 1 ? (
+        <nav className="flex flex-wrap gap-4" aria-label="Your shops">
+          {workspaces.map((w) => (
+            <Link key={w.id} aria-current={w.id === workspace?.id ? "page" : undefined} className={link} href={`/team?shop=${w.id}`}>
+              {w.name}
+            </Link>
+          ))}
+        </nav>
+      ) : null}
+      <SectionHeader
+        level={1}
+        eyebrow={T.eyebrow}
+        title={workspace?.name ?? T.eyebrow}
+        subhead={workspace ? T.role[workspace.role] : shop ? T.unavailable : T.none}
+      />
+      {workspace ? (
+        <nav className="flex flex-wrap gap-x-5" aria-label={T.eyebrow}>
+          {workspace.role === "owner" ? <Link href="/dashboard" className={link}>{T.backHome}</Link> : null}
+          {canOpenTeamApprovals(workspace) ? <Link href={`/team/approvals?shop=${workspace.id}`} className={link}>{T.links.approvals}</Link> : null}
+          {reads ? <Link href={`/intake?shop=${workspace.id}`} className={link}>{T.links.intake}</Link> : null}
+          {stuck ? <Link href={`/team/delivery-reviews?shop=${workspace.id}`} className={link}>{T.links.stuck}</Link> : null}
+          {manager && reads ? <Link href={`/team/calls?shop=${workspace.id}`} className={link}>{T.links.calls}</Link> : null}
+          <Link href={`/conversations?shop=${workspace.id}`} className={link}>{T.links.conversations}</Link>
+        </nav>
       ) : (
-        <div className="space-y-3">
-          <SectionHeader
-            level={1}
-            eyebrow="Team"
-            title="Your team"
-            subhead={
-              shop
-                ? "This shop is not available to your account."
-                : "No active shop membership yet. Accept an invitation below, or create your own shop."
-            }
-          />
-          <Link href="/onboarding?new=1" className="inline-flex min-h-11 items-center text-sm text-accent-text underline-offset-4 hover:underline">
-            Set up your own shop
-          </Link>
-        </div>
+        <Link href="/onboarding?new=1" className={link}>{T.ownShop}</Link>
       )}
-      {workspace && (workspace.role === "owner" || (workspace.role === "manager" && workspace.capabilities.includes("crm.read"))) ? <Link href={`/intake?shop=${workspace.id}`} className="block min-h-11 text-sm text-accent-text underline-offset-4 hover:underline">Review unresolved intake</Link> : null}
-      {workspace && (workspace.role === "owner" || (workspace.role === "manager" && workspace.capabilities.includes("crm.read") && workspace.capabilities.includes("delivery.reconcile"))) ? <Link href={`/team/delivery-reviews?shop=${workspace.id}`} className="block min-h-11 text-sm text-accent-text underline-offset-4 hover:underline">Review held message delivery</Link> : null}
-      {workspace && workspace.role === "manager" && workspace.capabilities.includes("crm.read") ? <Link href={`/team/calls?shop=${workspace.id}`} className="block min-h-11 text-sm text-accent-text underline-offset-4 hover:underline">Review calls (read only)</Link> : null}
-      {workspace && workspace.role === "manager" && workspace.capabilities.includes("crm.read") && workspace.capabilities.includes("approvals.messages") ? <Link href={`/team/approvals?shop=${workspace.id}`} className="block min-h-11 text-sm text-accent-text underline-offset-4 hover:underline">Approve queued messages</Link> : null}
+      {operations ? <OperationsOverviewBrief overview={operations} /> : null}
+      {workspace && team ? <TeamPanel key={workspace.id} workspace={workspace} data={team} /> : null}
       {offerBaselineDraft && workspace ? (
         <div className="space-y-1">
-          <Link href="/starting-point" className="inline-flex min-h-11 items-center text-sm text-accent-text underline-offset-4 hover:underline">
+          <Link href="/starting-point" className={link}>
             {STRINGS.pages.startingPoint.teamLink(workspace.name)}
           </Link>
           <p className="text-xs text-muted-foreground">{STRINGS.pages.startingPoint.teamLinkNote}</p>
         </div>
       ) : null}
-      <AcceptInvitation />
+      {workspace?.role === "owner" ? null : <AcceptInvitation />}
     </TeamChrome>
   )
 }

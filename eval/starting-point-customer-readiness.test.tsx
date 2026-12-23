@@ -29,7 +29,7 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => {
     // Every table read resolves empty; only team_workspaces matters for these tests.
     const chain: Record<string, unknown> = {}
-    for (const m of ["select", "eq", "order", "limit"]) chain[m] = () => chain
+    for (const m of ["select", "eq", "order", "limit", "gte", "lt", "not"]) chain[m] = () => chain
     chain.then = (ok: (v: unknown) => unknown) => ok({ data: [], error: null })
     return {
       from: () => chain,

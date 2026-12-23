@@ -204,3 +204,9 @@ code copied before the switch has no box and must be copied again.
   repeated except a plain first name and a recognized vehicle.
 - Someone already on file, a test, a text, or anything unreadable keeps the
   step-by-step review.
+
+## Hosted lead page and hidden field — December 22
+
+`/l/{formId}` is a public page for a shop without a website. It is a normal form whose `allowed_origin` is Gradia's own address, so the origin check, owner switch, limits, closed field list and review are the same. `public_lead_page` (service role only) returns the shop's name and menu names while the form is on, and nothing otherwise.
+
+The install code and the lead page both include a hidden `gradia_check` box. A filled one is an unknown field, so the closed schema refuses it. It returns 400 instead of pretending to accept, so a person caught by mistake is told. This stops simple bots only; the residuals above still apply.

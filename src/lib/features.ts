@@ -26,6 +26,37 @@ export function readConflictEnforcementEnv(
 }
 
 export const FEATURES = {
+  /**
+   * The conversation agent: Gradia answers every message in an open conversation, using
+   * the customer's history, and puts one card in Approvals. Off until its quality test
+   * passes with a live model (eval/conversation-agent.eval.test.ts). Exact "true" only.
+   */
+  get conversationAgent(): boolean {
+    return process.env.GRADIA_CONVERSATION_AGENT?.trim() === "true"
+  },
+  /**
+   * Ask Gradia is told the shop's own clock instead of UTC, so "Saturday at 3" is 3 at the
+   * shop. A prompt change, so it waits for its live test (eval/owner-agent-time.eval.test.ts).
+   */
+  get shopClockInChat(): boolean {
+    return process.env.GRADIA_SHOP_CLOCK?.trim() === "true"
+  },
+  /**
+   * Ask Gradia as the Super Agent: it sees jobs, prices, quotes, the team and what needs the owner, and
+   * can prepare quotes and booking changes. New tools and instructions, so it waits for its live test
+   * (eval/super-agent.eval.test.ts). Exact "true" only.
+   */
+  get superAgent(): boolean {
+    return process.env.GRADIA_SUPER_AGENT?.trim() === "true"
+  },
+  /** Letting a shop connect its own AI. Gradia is built in and ready to use, so it is hidden. */
+  ownAssistant: false,
+  /**
+   * Whether a new shop must write, test and activate its own agent to finish setup. Gradia
+   * comes ready to use, so it doesn't: Setup asks for follow-ups instead. The builder stays
+   * where it is for a shop that already uses it.
+   */
+  ownerBuildsAgents: false,
   agents: {
     voice: true,
     chat: true, // the agentic runtime; catalog entry lights up in Phase 2

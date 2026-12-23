@@ -1,6 +1,10 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import { configuredAppOrigin } from "@/lib/app-origin"
+import { managerNotificationConfig, sendManagerNotification } from "@/lib/notification-email-provider"
+import { checkRateLimit } from "@/lib/rate-limit"
+import { STRINGS } from "@/lib/strings"
 import { createClient } from "@/lib/supabase/server"
 import {
   canTeamCommand,
@@ -8,7 +12,33 @@ import {
   type TeamWorkspace,
 } from "@/lib/team-permissions"
 
-export type TeamResult = { ok: boolean; message: string; token?: string }
+export type TeamResult = { ok: boolean; message: string; token?: string; emailed?: boolean }
+
+/**
+ * Emails the join link to the address the owner just typed, through Gradia's own sender and never the
+ * shop's mailbox. False when that sender isn't set up or didn't confirm: the owner has the link either way.
+ */
+async function emailInvitation(shopId: string, shopName: string, invite: { id: string; token: string; email: string; name: string }): Promise<boolean> {
+  const config = managerNotificationConfig()
+  const base = configuredAppOrigin()
+  if (!config || !base) return false
+  try {
+    if (!(await checkRateLimit(shopId, "team_invite_email")).allowed) return false
+    const line = (value: string) => value.replace(/[\r\n\t]+/g, " ").trim().slice(0, 80)
+    const mail = STRINGS.pages.inviteEmail
+    const { state } = await sendManagerNotification({
+      id: invite.id,
+      sender_email: config.from,
+      recipient_email: invite.email,
+      subject: mail.subject(line(shopName)),
+      // After the # nothing reaches a server log; the join page reads it in the browser.
+      body: mail.body(line(shopName), line(invite.name), `${base}/join#${invite.token}`),
+    })
+    return state === "accepted"
+  } catch {
+    return false
+  }
+}
 
 /** Session client only: no service-role bypass, caller-supplied actor or provider. */
 export async function runTeamCommand(input: unknown): Promise<TeamResult> {
@@ -26,6 +56,7 @@ export async function runTeamCommand(input: unknown): Promise<TeamResult> {
   if (authError || !user)
     return { ok: false, message: "Sign in again before changing shop data." }
   const c = parsed.data
+  let shopName = ""
   if (c.operation !== "accept") {
     const { data, error } = await db.rpc("team_workspaces")
     const workspace = (
@@ -36,6 +67,7 @@ export async function runTeamCommand(input: unknown): Promise<TeamResult> {
         ok: false,
         message: "Your current membership does not permit this action.",
       }
+    shopName = workspace.name
   }
   // Database RPCs lock the shop, recheck permissions and commit audit atomically.
   const result =
@@ -91,14 +123,14 @@ export async function runTeamCommand(input: unknown): Promise<TeamResult> {
   revalidatePath("/team")
   revalidatePath("/customers")
   revalidatePath("/calendar")
+  const invite = c.operation === "invite" ? (result.data as { id: string; token: string }) : null
+  const emailed = invite && c.operation === "invite" ? await emailInvitation(c.shopId, shopName, { ...invite, email: c.email, name: c.name }) : false
   return {
     ok: true,
     message:
       c.operation === "invite"
-        ? "Invitation created. No email was sent. Share the code securely; it expires in 7 days."
+        ? STRINGS.pages.team.ready(c.name)
         : "Saved.",
-    ...(c.operation === "invite"
-      ? { token: (result.data as { token: string }).token }
-      : {}),
+    ...(invite ? { token: invite.token, emailed } : {}),
   }
 }

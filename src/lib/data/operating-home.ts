@@ -15,6 +15,8 @@ import {
   buildToday,
   callSwitch,
   customerActionPermission,
+  pastUnfinishedJobs,
+  WRAP_UP_DAYS,
   type AcceptedQuoteRow,
   type Amount,
   type AttentionAction,
@@ -24,9 +26,12 @@ import {
   type JobRow,
   type LinkedQuote,
   type OpenQuoteRow,
+  type PastJob,
+  type PastJobRow,
   type PermissionView,
   type TodayJob,
 } from "@/lib/operating-home"
+import { UNFINISHED } from "@/lib/jobs"
 import { shopDate, shopDay, shopWeek } from "@/lib/shop-day"
 import { readShopTimeZone } from "@/lib/shop-time-zone"
 import { requireShop } from "@/lib/shop"
@@ -45,6 +50,8 @@ export type OperatingHome = {
   attention: AttentionView
   callsToday: number | null
   today: { total: number; open: TodayJob[] } | null
+  /** Past visits still open. Null when unread, which shows nothing rather than an all-clear. */
+  wrapUp: PastJob[] | null
   booked: { all: Amount; fromCalls: Amount | null } | null
   openQuotes: Amount | null
   channels: Record<ChannelKey, ChannelReadiness> | null
@@ -100,7 +107,7 @@ export async function loadOperatingHome(now: Date = new Date()): Promise<Operati
   const day = shopDay(now, zone)
   const week = shopWeek(now, zone)
 
-  const [queue, jobsRes, callsRes, quotesRes, acceptedRes, autopilotRes, readiness, activity] = await Promise.all([
+  const [queue, jobsRes, callsRes, quotesRes, acceptedRes, autopilotRes, readiness, activity, pastRes] = await Promise.all([
     settled("queue", loadOperationsQueueForCurrentShop({ limit: 20 })),
     settled(
       "jobs",
@@ -153,9 +160,21 @@ export async function loadOperatingHome(now: Date = new Date()): Promise<Operati
     ),
     settled("readiness", getChannelReadiness()),
     settled("activity", readActivityFeed(8)),
+    settled(
+      "past jobs",
+      db
+        .from("appointments")
+        .select("id, scheduled_at, duration_minutes, service_name, internal_note, status, customer:customers(name)")
+        .eq("shop_id", shop.id)
+        .in("status", [...UNFINISHED])
+        .gte("scheduled_at", new Date(now.getTime() - WRAP_UP_DAYS * 24 * 60 * 60 * 1000).toISOString())
+        .lt("scheduled_at", now.toISOString())
+        .limit(ROW_LIMIT)
+    ),
   ])
 
   const jobs = rows<JobRow>("jobs", jobsRes)
+  const pastJobs = rows<PastJobRow>("past jobs", pastRes)
   const openQuoteRows = rows<OpenQuoteRow>("quotes", quotesRes)
   const todayIds = (jobs ?? [])
     .filter((j) => Date.parse(j.scheduled_at) >= day.start.getTime() && Date.parse(j.scheduled_at) < day.end.getTime())
@@ -263,6 +282,7 @@ export async function loadOperatingHome(now: Date = new Date()): Promise<Operati
       : { status: "unavailable" },
     callsToday: countOf(callsRes),
     today: jobs && jobs.length < ROW_LIMIT ? buildToday(jobs, day, { vehicles, assignees }) : null,
+    wrapUp: pastJobs && pastUnfinishedJobs(pastJobs, now),
     // A truncated or half-read week is not a total.
     booked:
       jobs && jobs.length < ROW_LIMIT && linkedQuotes

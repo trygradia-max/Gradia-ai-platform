@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation"
 import { CircleHelp } from "lucide-react"
 
+import { FEATURES } from "@/lib/features"
 import { needsOnboarding } from "@/lib/onboarding"
 
 import {
@@ -132,7 +133,7 @@ export async function AppShell({
 
       {/* Gradia Agent everywhere: ⌘K / top-bar overlay (desktop) + the
           bottom-anchored tap-to-talk composer (mobile). */}
-      <CommandBar />
+      <CommandBar business={FEATURES.superAgent} />
       <MobileComposer />
     </SidebarProvider>
   )

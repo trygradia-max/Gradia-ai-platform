@@ -1,3 +1,4 @@
+import { isDelegable } from "@/lib/delegated-approvals"
 import { claimWhisperEmailTransport } from "@/lib/service-purpose"
 import { isRecordAction, type RecordCommand } from "@/lib/control-center/record-command"
 /**
@@ -12,10 +13,13 @@ import { isRecordAction, type RecordCommand } from "@/lib/control-center/record-
  *   - add_note:    insert a row into `interactions` (channel='note')
  */
 
+import { followUpFooter, needsFooter } from "@/lib/email-footer"
+import { canText } from "@/lib/follow-up-route"
+import { staleMessageReason } from "@/lib/message-freshness"
 import { servicePayload, claimServiceExecution, completeServiceExecution, auditServiceActionRetry, serviceActionIsUnspent } from "@/lib/service-purpose"
 import { validTenantReferences } from "@/lib/tenant-references"
 import { recheckBeforeEffect } from "@/lib/approval-pre-effect"
-import { readGoogleAccess } from "@/lib/google-access"
+import { hasMailCredential, readGoogleAccess } from "@/lib/google-access"
 import { linkRefusalMessage, namesLead, readLinkedDraftOutcome, resolveNamedQuoteLead, type QuoteLeadLink } from "@/lib/quote-lead-link"
 import type { SupabaseClient } from "@supabase/supabase-js"
 
@@ -527,9 +531,9 @@ export type ExecuteApprovalOptions = {
    */
   context?: ConflictPolicyContext
   /**
-   * Delegated manager approval of a queued message. The claim runs on the
+   * Delegated manager approval of a queued message, quote or booking change. The claim runs on the
    * manager's own session, so SQL proves who is approving and binds the claim
-   * to the exact message reviewed. Only after that claim succeeds is the
+   * to the exact content reviewed. Only after that claim succeeds is the
    * execution client used; the executors need shop credentials and owner-
    * only rows a manager session cannot read. It is never used to authorize.
    */
@@ -566,7 +570,7 @@ export async function executeApproval(
         autonomy_entitlement_required: "Autonomous execution is not available for this workspace.",
         location_unavailable: "The workspace location could not be verified.",
         owner_approval_required: "Only the shop owner can approve this kind of action.",
-        review_changed: "This message changed or is being edited. Refresh and review it again before approving.",
+        review_changed: "This changed or is being edited. Refresh and review it again before approving.",
         // Call Copilot proposals: the call evidence or CRM changed since the proposal was made.
         call_human_approval_required: "Call proposals always need a person to approve them. Nothing ran.",
         call_proposal_edited: "This call proposal was edited after it was created. Create a fresh proposal from the call.",
@@ -609,9 +613,9 @@ export async function executeApproval(
 
   if (options?.delegated) {
     // The claim above is the authorization; from here the shop-scoped executors
-    // run exactly as they do for an owner. Anything but a message is released.
+    // run exactly as they do for an owner. A kind no owner can hand over is released.
     supabase = options.delegated.executionClient
-    if (claimed.action_type !== "send_sms" && claimed.action_type !== "send_email") {
+    if (!isDelegable(claimed.action_type)) {
       await rollbackClaim(supabase, claimed)
       return { ok: false, error: "Only the shop owner can approve this kind of action." }
     }
@@ -1921,7 +1925,7 @@ async function executeBookAppointment(
   // Best-effort confirmation draft. Always after a successful booking
   // landing — drafter failures must not roll back the booking.
   try {
-    await queueBookingConfirmationSms(supabase, shop, proposal, customerResult.customer.id, appointmentId)
+    await queueBookingConfirmation(supabase, shop, proposal, customerResult.customer.id, appointmentId)
   } catch (err) {
     console.warn(
       "[approvals] booking confirmation draft failed (booking still succeeded):",
@@ -2051,18 +2055,19 @@ async function ensureBookingConfirmation(
     if (!basis?.customer_id || basis.status === "closed" || !(Date.parse(basis.scheduled_at) > Date.now())) return
     const { data: customer } = await supabase
       .from("customers")
-      .select("name, phone")
+      .select("name, phone, email")
       .eq("id", basis.customer_id)
       .eq("shop_id", claimed.shop_id)
       .maybeSingle()
-    const current = customer as { name: string | null; phone: string | null } | null
-    if (!current?.phone?.trim()) return
+    const current = customer as { name: string | null; phone: string | null; email: string | null } | null
+    if (!current?.phone?.trim() && !current?.email?.trim()) return
     const shop = await loadShopWithToken(supabase, claimed.shop_id)
     if (!shop) return
-    const staged = await queueBookingConfirmationSms(supabase, shop, {
+    const staged = await queueBookingConfirmation(supabase, shop, {
       ...proposal,
       customer_name: current.name ?? proposal.customer_name,
-      phone: current.phone,
+      phone: current.phone ?? "",
+      email: current.email,
       service: basis.service_name ?? proposal.service,
       iso_start_time: new Date(basis.scheduled_at).toISOString(),
       duration_minutes: basis.duration_minutes ?? proposal.duration_minutes,
@@ -2080,6 +2085,61 @@ async function ensureBookingConfirmation(
       err
     )
   }
+}
+
+/** Text when this shop can text, else email from its own address. One or the other, never both. */
+async function queueBookingConfirmation(
+  supabase: SupabaseClient,
+  shop: ShopRow,
+  proposal: BookingProposal,
+  customerId: string,
+  appointmentId: string
+): Promise<string | null> {
+  const email = proposal.email?.trim()
+  if (email && hasMailCredential(shop) && !(proposal.phone?.trim() && canText(shop))) {
+    return queueBookingConfirmationEmail(supabase, shop, proposal, email, customerId, appointmentId)
+  }
+  return queueBookingConfirmationSms(supabase, shop, proposal, customerId, appointmentId)
+}
+
+/** Fixed wording: the time and service come from the booking, never from a model. */
+async function queueBookingConfirmationEmail(
+  supabase: SupabaseClient,
+  shop: ShopRow,
+  proposal: BookingProposal,
+  email: string,
+  customerId: string,
+  appointmentId: string
+): Promise<string | null> {
+  const when = formatDateTime(proposal.iso_start_time, bookingZone(proposal.timezone, shop.timezone), { withZone: true })
+  const service = proposal.service?.trim() || "appointment"
+  const first = (proposal.customer_name ?? "").trim().split(/\s+/)[0]
+  const { data, error } = await supabase
+    .from("pending_actions")
+    .insert({
+      shop_id: shop.id,
+      action_type: "send_email",
+      payload: await servicePayload(supabase, shop.id, {
+        category: "transactional",
+        to_email: email,
+        subject: `You're booked: ${service} ${when}`,
+        body: `Hi ${first || "there"},\n\nYou're booked with ${shop.name}: ${service}, ${when}.\n\nNeed to change it? Reply to this email.\n\n${shop.name}`,
+        customer_name: proposal.customer_name,
+        customer_id: customerId,
+        reason: `Confirm booking · ${service}`,
+        source: "booking_confirmation",
+        appointment_id: appointmentId,
+        iso_start_time: proposal.iso_start_time,
+      }),
+      requested_by: shop.owner_id,
+    })
+    .select("id")
+    .single()
+  if (error || !data) {
+    console.error("[approvals] booking confirmation email insert failed:", error?.message)
+    return null
+  }
+  return (data as { id: string }).id
 }
 
 async function queueBookingConfirmationSms(
@@ -2510,6 +2570,12 @@ async function executeSendSms(
     return { ok: false, error: "SMS proposal is missing recipient or body." }
   }
 
+  const stale = await staleMessageReason(supabase, claimed.shop_id, claimed.payload)
+  if (stale) {
+    await rollbackClaim(supabase, claimed)
+    return { ok: false, error: stale }
+  }
+
   const shop = await loadShopWithToken(supabase, claimed.shop_id)
   if (!shop?.twilio_phone_number) {
     await rollbackClaim(supabase, claimed)
@@ -2650,6 +2716,12 @@ async function executeSendEmail(
     }
   }
 
+  const stale = await staleMessageReason(supabase, claimed.shop_id, claimed.payload)
+  if (stale) {
+    await rollbackClaim(supabase, claimed)
+    return { ok: false, error: stale }
+  }
+
   const shop = await loadShopWithToken(supabase, claimed.shop_id)
   if (!shop) {
     await rollbackClaim(supabase, claimed)
@@ -2680,12 +2752,17 @@ async function executeSendEmail(
     await rollbackClaim(supabase,claimed)
     return {ok:false,error:"Held for review — verified mailbox reply context is unavailable. No standalone fallback was sent."}
   }
-  // A yes to marketing email can now be recorded, but a new marketing email also needs an
-  // unsubscribe link and a postal address, and nothing Gradia writes has them yet. An answer
-  // in the customer's own verified thread is not a campaign.
-  if (proposal.category !== "transactional" && !replyToMessageId) {
-    await rollbackClaim(supabase,claimed)
-    return {ok:false,error:"Held for review — Marketing emails wait until Gradia can add an unsubscribe link."}
+  // An offer or an unasked check-in carries the shop's address and an unsubscribe link, added
+  // here so an edited draft can't lose them. An answer in the customer's own verified thread
+  // is neither. Without an address, or once they unsubscribed, nothing is sent.
+  let footer = ""
+  if (needsFooter(claimed.payload, Boolean(replyToMessageId))) {
+    const built = await followUpFooter(supabase, shop, claimed.id, policy.destination)
+    if (!built.ok) {
+      await rollbackClaim(supabase, claimed)
+      return { ok: false, error: built.error }
+    }
+    footer = built.footer
   }
   if (proposal.category !== "transactional" && !await serviceActionIsUnspent(supabase,claimed.shop_id,claimed.id)) {
     await rollbackClaim(supabase,claimed)
@@ -2716,7 +2793,7 @@ async function executeSendEmail(
   try {
     const sent = await sendEmailMessage(accessToken, {
       subject: proposal.subject,
-      body: proposal.body,
+      body: `${proposal.body.trimEnd()}${footer}`,
       to: policy.destination,
       ...(replyToMessageId ? {replyToMessageId} : {}),
     })

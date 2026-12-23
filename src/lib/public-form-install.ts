@@ -9,6 +9,8 @@ import { publicFormOriginSchema } from "@/lib/public-form-intake"
  * automatic retry. It asks for marketing consent only when given approved wording,
  * in a separate box that starts empty and is never required.
  *
+ * The box people can't see is for bots: a filled one makes the inquiry invalid, and the server refuses it.
+ *
  * Both inputs are validated before they reach the markup: an exact HTTPS
  * origin and a UUID cannot carry quotes, tags or script.
  */
@@ -31,6 +33,7 @@ export function publicFormInstallSnippet(input: { appOrigin: string; formId: str
     <label>Vehicle <input name="vehicle_text" maxlength="200"></label>
     <label>Service <input name="service_text" maxlength="200"></label>
     <label>Message <textarea name="message" maxlength="4000" rows="4"></textarea></label>${optIn}
+    <div aria-hidden="true" style="position:absolute;left:-9999px"><input name="gradia_check" tabindex="-1" autocomplete="off"></div>
   </fieldset>
   <button type="submit">Send inquiry</button>
   <p role="status" aria-live="polite"></p>

@@ -12,12 +12,15 @@ import {
 import { toast } from "sonner"
 
 import {
+  cancelJob,
   getJobPhotoUrls,
   setJobPaymentStatus,
   setJobStatus,
   updateJobLogistics,
   uploadJobPhoto,
 } from "@/app/actions/jobs"
+import { getJobTeam } from "@/app/actions/job-assignments"
+import { AssignChips } from "@/components/gradia/assign-chips"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -39,6 +42,7 @@ import { JOB_STATUSES, nextActionsFor } from "@/lib/jobs"
 import { formatPriceUsd } from "@/lib/service-pricing"
 import type { CalendarJob } from "@/lib/data/calendar"
 import { formatDateTime } from "@/lib/shop-day"
+import { STRINGS } from "@/lib/strings"
 import type { JobHoldReason, JobPaymentStatus, JobStatus } from "@/lib/types/database"
 import { cn } from "@/lib/utils"
 
@@ -267,6 +271,10 @@ function JobCardBody({
               ) : null}
             </div>
 
+            {CANCELLABLE.includes(current) ? <CancelJob jobId={job.id} onDone={() => { onClose(); router.refresh() }} /> : null}
+
+            <JobTeam jobId={job.id} />
+
             {/* Payment — manual toggle only (P9), links to Stripe elsewhere. */}
             <div className="space-y-2">
               <p className="label-eyebrow text-muted-foreground/70">Payment</p>
@@ -361,6 +369,60 @@ function JobCardBody({
         )}
       </SheetContent>
     </Sheet>
+  )
+}
+
+/** Who is doing this job, set right here. Hidden for a shop of one, or when it can't be read. */
+function JobTeam({ jobId }: { jobId: string }) {
+  const [team, setTeam] = React.useState<Awaited<ReturnType<typeof getJobTeam>>>(null)
+  React.useEffect(() => {
+    let cancelled = false
+    void getJobTeam(jobId).then((t) => { if (!cancelled) setTeam(t) }).catch(() => {})
+    return () => { cancelled = true }
+  }, [jobId])
+  return team && team.people.length > 1 ? <AssignChips shopId={team.shopId} jobId={jobId} people={team.people} /> : null
+}
+
+const CANCELLABLE: JobStatus[] = ["booked", "confirmed", "checked_in", "in_progress", "on_hold"]
+const CANCEL_REASONS = ["customer_cancelled", "no_show", "shop_cancelled"] as const
+const C = STRINGS.pages.calendar.cancelJob
+
+/** Two taps: canceling takes the job off both calendars, so it is never one slip away. */
+function CancelJob({ jobId, onDone }: { jobId: string; onDone: () => void }) {
+  const [open, setOpen] = React.useState(false)
+  const [busy, setBusy] = React.useState(false)
+
+  async function cancel(reason: (typeof CANCEL_REASONS)[number]) {
+    setBusy(true)
+    const result = await cancelJob({ jobId, reason }).catch(() => ({ ok: false as const, error: C.failed }))
+    setBusy(false)
+    if (!result.ok) return void toast.error(result.error)
+    toast.success(result.calendarUnconfirmed ? C.calendarNote : C.done)
+    onDone()
+  }
+
+  if (!open) {
+    return (
+      <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
+        {C.action}
+      </Button>
+    )
+  }
+  return (
+    <div className="space-y-2 rounded-md border border-border p-3" role="group" aria-label={C.title}>
+      <p className="text-sm font-medium text-foreground">{C.title}</p>
+      <p className="text-xs text-muted-foreground">{C.body}</p>
+      <div className="flex flex-wrap gap-2">
+        {CANCEL_REASONS.map((reason) => (
+          <Button key={reason} type="button" variant="outline" size="sm" disabled={busy} onClick={() => cancel(reason)}>
+            {C.reason[reason]}
+          </Button>
+        ))}
+        <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => setOpen(false)}>
+          {C.keep}
+        </Button>
+      </div>
+    </div>
   )
 }
 

@@ -19,7 +19,7 @@ it("forged, mismatched, edited and expired proofs never reach the claim RPC",asy
   const edited=Buffer.from(JSON.stringify({...JSON.parse(Buffer.from(proof,"base64url").toString()),...patch})).toString("base64url")
   expect(await claimServiceExecution(db,message,edited)).toMatchObject({ok:false})
  }
- vi.spyOn(Date,"now").mockReturnValue(Date.now()+25*60*60*1000)
+ vi.spyOn(Date,"now").mockReturnValue(Date.now()+(14*24+1)*60*60*1000)
  expect(await claimServiceExecution(db,message,proof)).toMatchObject({ok:false})
  expect(rpc.mock.calls.every(call=>(call as unknown[])[0]==="audit_service_proof_denial")).toBe(true)
 })

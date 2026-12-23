@@ -20,8 +20,10 @@ import {
   writeAppointmentSerialized,
   type SerializedWriteResult,
 } from "@/lib/appointment-write"
+import { executeApproval } from "@/lib/approvals"
 import { FEATURES } from "@/lib/features"
-import { advanceJobStatus } from "@/lib/jobs"
+import { followUpRoute, ROUTE_SHOP_COLUMNS, type RouteShop } from "@/lib/follow-up-route"
+import { advanceJobStatus, finishPastJob } from "@/lib/jobs"
 import { recordInteraction } from "@/lib/memory"
 import { requireShop, requireUser } from "@/lib/shop"
 import { formatDateTime, resolveTimeZone } from "@/lib/shop-day"
@@ -191,6 +193,60 @@ export async function setJobStatus(
   return { ok: true }
 }
 
+/** Home's "Did this job get done?" The thank-you, review request and next-service date follow. */
+export async function confirmJobDone(jobId: string): Promise<JobActionResult> {
+  await requireUser()
+  const shop = await requireShop()
+  const result = await finishPastJob(await createClient(), shop.id, jobId)
+  if (!result.ok) return result
+  revalidatePath("/dashboard")
+  revalidatePath("/calendar")
+  return { ok: true }
+}
+
+const cancelSchema = z.object({ jobId: z.string().uuid(), reason: z.enum(["customer_cancelled", "no_show", "shop_cancelled"]) })
+const CANCEL_REASON = { customer_cancelled: "The customer canceled", no_show: "The customer didn't show", shop_cancelled: "The shop canceled" } as const
+
+/**
+ * The owner cancels a job. Their click is the approval, so it runs through the same cancel
+ * step as a card in Approvals: the Google event goes with it and the customer's history
+ * keeps the reason. Nobody is messaged.
+ */
+export async function cancelJob(input: z.input<typeof cancelSchema>): Promise<JobActionResult & { calendarUnconfirmed?: boolean }> {
+  const parsed = cancelSchema.safeParse(input)
+  if (!parsed.success) return { ok: false, error: "Job not found." }
+  const user = await requireUser()
+  const shop = await requireShop()
+  const supabase = await createClient()
+  const { data } = await supabase
+    .from("appointments").select("id, service_name, scheduled_at, status, customer:customers(name, phone)")
+    .eq("id", parsed.data.jobId).eq("shop_id", shop.id).maybeSingle()
+  const job = data as unknown as (Pick<AppointmentRow, "id" | "service_name" | "scheduled_at" | "status"> & { customer: { name: string | null; phone: string | null } | null }) | null
+  if (!job) return { ok: false, error: "Job not found." }
+  if (job.status && ["completed", "paid", "closed"].includes(job.status)) return { ok: false, error: "This job is already done, so it can't be canceled." }
+
+  const { data: action, error } = await supabase
+    .from("pending_actions")
+    .insert({
+      shop_id: shop.id,
+      action_type: "cancel_appointment",
+      payload: { appointment_id: job.id, current_scheduled_at: job.scheduled_at, service: job.service_name, customer_name: job.customer?.name ?? null, phone: job.customer?.phone ?? null, reason: CANCEL_REASON[parsed.data.reason], source: "owner_cancel" },
+      requested_by: user.id,
+    })
+    .select("id")
+    .single()
+  if (error || !action) return { ok: false, error: "That couldn't be canceled. Nothing changed." }
+  const result = await executeApproval(supabase, (action as { id: string }).id, shop.id, { userId: user.id })
+  if (!result.ok) {
+    // Their click was the approval; a card asking again would only confuse.
+    await supabase.from("pending_actions").delete().eq("id", (action as { id: string }).id).eq("shop_id", shop.id).eq("status", "pending")
+    return { ok: false, error: result.error }
+  }
+  revalidatePath("/dashboard")
+  revalidatePath("/calendar")
+  return { ok: true, ...("calendarUnconfirmed" in result && result.calendarUnconfirmed ? { calendarUnconfirmed: true } : {}) }
+}
+
 /** Manual payment toggle (P9 rule: no new payment features — a field, not a flow). */
 export async function setJobPaymentStatus(
   jobId: string,
@@ -293,12 +349,12 @@ export async function rescheduleJob(
 
   const { data } = await supabase
     .from("appointments")
-    .select("*, customer:customers(id, name, phone)")
+    .select("*, customer:customers(id, name, phone, email)")
     .eq("id", jobId)
     .eq("shop_id", shop.id)
     .maybeSingle()
   const job = data as
-    | (AppointmentRow & { customer: { id: string; name: string | null; phone: string | null } | null })
+    | (AppointmentRow & { customer: { id: string; name: string | null; phone: string | null; email: string | null } | null })
     | null
   if (!job) return { ok: false, error: "Job not found." }
 
@@ -340,6 +396,10 @@ export async function rescheduleJob(
   }
   if (write.status === "conflict") return RACE_REFUSAL
   if (write.status === "not_found") return { ok: false, error: "Job not found." }
+
+  // The reminder and confirmation are due again at the new time. A waiting card for the old
+  // time is taken back by the follow-up run, and refused if someone approves it first.
+  await supabase.from("appointments").update({ reminder_pending_action_id: null, confirm_pending_action_id: null }).eq("id", jobId).eq("shop_id", shop.id)
 
   // Keep the linked calendar event in step. The move stands either way, and the owner is told.
   let calendarUnconfirmed = false
@@ -386,25 +446,31 @@ export async function rescheduleJob(
 
   // Customer heads-up: staged, never auto-sent (calendar-adjacent outbound).
   let notificationStaged = false
-  if (job.customer?.phone && newStart.getTime() > Date.now()) {
+  if (job.customer && newStart.getTime() > Date.now()) {
     const when = formatDateTime(newStart, zone, { withZone: true })
-    const first = job.customer.name?.trim().split(/\s+/)[0]
-    const { error: stageErr } = await supabase.from("pending_actions").insert({
-      shop_id: shop.id,
-      action_type: "send_sms",
-      payload: await servicePayload(supabase, shop.id, {
-        category: "transactional",
-        to_phone: job.customer.phone,
-        body: `Hi ${first || "there"}, it's ${shop.name} — we've moved your${job.service_name ? ` ${job.service_name}` : ""} appointment to ${when}. Reply if that doesn't work and we'll find a better slot. — ${shop.name}`,
-        customer_name: job.customer.name,
-        customer_id: job.customer.id,
-        reason: "Reschedule heads-up",
-        source: "job_reschedule",
-        appointment_id: jobId,
-      }),
-      requested_by: user.id,
-    })
-    notificationStaged = !stageErr
+    const first = job.customer.name?.trim().split(/\s+/)[0] || "there"
+    const what = `${job.service_name ? ` ${job.service_name}` : ""} appointment`
+    const { data: routeRow } = await supabase.from("shops").select(`id, ${ROUTE_SHOP_COLUMNS}`).eq("id", shop.id).maybeSingle()
+    const route = routeRow ? await followUpRoute(supabase, routeRow as unknown as RouteShop, job.customer, { sms: "service", email: "service" }) : null
+    if (route) {
+      const { error: stageErr } = await supabase.from("pending_actions").insert({
+        shop_id: shop.id,
+        action_type: route.channel === "sms" ? "send_sms" : "send_email",
+        payload: await servicePayload(supabase, shop.id, {
+          category: "transactional",
+          ...(route.channel === "sms"
+            ? { to_phone: route.destination, body: `Hi ${first}, it's ${shop.name} — we've moved your${what} to ${when}. Reply if that doesn't work and we'll find a better slot. — ${shop.name}` }
+            : { to_email: route.destination, subject: `New time: ${when}`, body: `Hi ${first},\n\nWe've moved your${what} to ${when}.\n\nIf that doesn't work, reply to this email and we'll find a better time.\n\n${shop.name}` }),
+          customer_name: job.customer.name,
+          customer_id: job.customer.id,
+          reason: "Reschedule heads-up",
+          source: "job_reschedule",
+          appointment_id: jobId,
+        }),
+        requested_by: user.id,
+      })
+      notificationStaged = !stageErr
+    }
   }
 
   revalidatePath("/calendar")

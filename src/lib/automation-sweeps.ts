@@ -13,21 +13,28 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 
 import {
   AUTOMATION_CATALOG,
+  catalogEntry,
   loadAutomationConfigs,
   renderTemplate,
   runAutomationForTarget,
   type AutomationCatalogKey,
   type AutomationConfig,
+  type AutomationTarget,
 } from "@/lib/automations"
+import { canText, followUpRoute, type Route, type RouteNeeds, type RoutePerson, type RouteShop } from "@/lib/follow-up-route"
+import { armMaintenanceForJob, type MaintenanceEntry } from "@/lib/jobs"
+import { withdrawStaleMessages, wroteSince } from "@/lib/message-freshness"
 import { advanceQuoteFollowUps } from "@/lib/pipeline"
-import { quotePath } from "@/lib/quotes"
+import { isQuoteExpired, quotePath } from "@/lib/quotes"
 import { getReviewLink } from "@/lib/review-link"
 import type { QuoteRow, ShopRow } from "@/lib/types/database"
 
 type SweepShop = Pick<
   ShopRow,
-  "id" | "owner_id" | "name" | "plan" | "voice_addon" | "credit_period_start" | "settings"
->
+  "id" | "owner_id" | "name" | "plan" | "voice_addon" | "credit_period_start"
+> & RouteShop
+
+const DAY_MS = 86_400_000
 
 export type SweepStats = Record<string, { considered: number; acted: number }>
 
@@ -36,9 +43,17 @@ const NEW_LEAD_MAX_AGE_HOURS = 48
 const MISSED_CALL_MAX_AGE_HOURS = 6
 const MISSED_CALL_SHORT_SECONDS = 10
 const REVIVAL_SILENT_DAYS = 21
+/** Older than this is a win-back, not a lead: the Win back page handles it. */
+const REVIVAL_MAX_AGE_DAYS = 90
 export const QUOTE_FOLLOWUP_DAYS = [2, 5, 12] as const
+/** Turning follow-ups on must not chase quotes from long ago. */
+const QUOTE_FOLLOWUP_MAX_DAYS = 21
 const REVIEW_DELAY_HOURS_DEFAULT = 4
 const COMPLETED_LOOKBACK_DAYS = 7
+const SERVICE_DUE_AHEAD_DAYS = 14
+const SERVICE_DUE_LATE_DAYS = 30
+/** Cards one kind of offer may add per run, so switching it on never buries the owner. */
+const OFFERS_PER_RUN = 10
 
 const QUOTE_FOLLOWUP_COPY: readonly string[] = [
   "Hi {customer_name}, just making sure you saw the quote we sent: {quote_link}. Any questions, we're right here. — {shop_name}",
@@ -76,6 +91,12 @@ export async function runAutomationSweeps(
   shop: SweepShop,
   now: Date = new Date()
 ): Promise<SweepStats> {
+  // Clear out drafts the world has overtaken before writing new ones.
+  await withdrawStaleMessages(supabase, shop.id, now)
+  const completed = await completedEvents(supabase, shop.id, new Date(now.getTime() - COMPLETED_LOOKBACK_DAYS * DAY_MS).toISOString())
+  // Whoever marked the job done, and whether or not follow-ups are on.
+  for (const evt of completed) await armMaintenanceForJob(supabase, shop.id, evt.appointmentId, new Date(evt.occurredAt))
+
   const configs = await loadAutomationConfigs(supabase, shop.id)
   const stats: SweepStats = {}
   const track = (key: AutomationCatalogKey, considered: number, acted: number) => {
@@ -104,9 +125,41 @@ export async function runAutomationSweeps(
   await run("missed_call_textback", (c) => sweepMissedCallTextback(supabase, shop, c, now))
   await run("quote_followup", (c) => sweepQuoteFollowup(supabase, shop, c, now))
   await run("lead_revival", (c) => sweepLeadRevival(supabase, shop, c, now))
-  await run("job_completed", (c) => sweepJobCompleted(supabase, shop, c, now))
-  await run("review_request", (c) => sweepReviewRequest(supabase, shop, c, now))
+  await run("job_completed", (c) => sweepJobCompleted(supabase, shop, c, completed))
+  await run("review_request", (c) => sweepReviewRequest(supabase, shop, c, completed, now))
+  await run("service_due", (c) => sweepServiceDue(supabase, shop, c, now))
   return stats
+}
+
+type Message = Pick<AutomationTarget, "triggerRef" | "reason" | "category" | "leadId" | "appointmentId" | "quoteId">
+
+/** Stage one message on the channel that can carry it. False when nothing can, or it was already done. */
+async function followUp(
+  supabase: SupabaseClient,
+  shop: SweepShop,
+  config: AutomationConfig,
+  person: RoutePerson & { name: string | null },
+  needs: RouteNeeds,
+  template: string,
+  vars: Record<string, string>,
+  message: Omit<Message, "category">
+): Promise<boolean> {
+  const route: Route | null = await followUpRoute(supabase, shop, person, needs)
+  if (!route) return false
+  if (await hasOpenDraft(supabase, shop.id, person.id)) return false
+  const body = renderTemplate(template, vars)
+  const need = needs[route.channel]!
+  const outcome = await runAutomationForTarget(supabase, shop, config, {
+    ...message,
+    ...(route.channel === "sms" ? { toPhone: route.destination } : { toEmail: route.destination, subject: renderTemplate(catalogEntry(config.key).emailSubject ?? "{shop_name}", vars) }),
+    customerId: person.id,
+    customerName: person.name,
+    body,
+    category: need === "service" ? "transactional" : "marketing",
+    // A thank-you answers for a job they paid for. Everything else here is a check-in.
+    followUp: config.key !== "job_completed",
+  })
+  return outcome.ok && !outcome.status.startsWith("skipped")
 }
 
 /** A message to this customer is already waiting for the owner. One card per person at a time. */
@@ -130,6 +183,7 @@ async function sweepNewLeadInstant(
   config: AutomationConfig,
   now: Date
 ): Promise<[number, number]> {
+  if (!canText(shop)) return [0, 0]
   const newest = new Date(now.getTime() - NEW_LEAD_WAIT_MINUTES * 60_000).toISOString()
   const oldest = new Date(now.getTime() - NEW_LEAD_MAX_AGE_HOURS * 3_600_000).toISOString()
   const { data } = await supabase
@@ -187,6 +241,7 @@ async function sweepMissedCallTextback(
   config: AutomationConfig,
   now: Date
 ): Promise<[number, number]> {
+  if (!canText(shop)) return [0, 0]
   const oldest = new Date(now.getTime() - MISSED_CALL_MAX_AGE_HOURS * 3_600_000).toISOString()
   const { data } = await supabase
     .from("call_records")
@@ -258,20 +313,23 @@ async function sweepQuoteFollowup(
 
   const { data } = await supabase
     .from("quotes")
-    .select("*, customers(id, name, phone)")
+    .select("*, customers(id, name, phone, email)")
     .eq("shop_id", shop.id)
     .in("status", ["sent", "viewed"])
-    .not("sent_at", "is", null)
-    .limit(100)
+    .gte("sent_at", new Date(now.getTime() - QUOTE_FOLLOWUP_MAX_DAYS * DAY_MS).toISOString())
+    .order("sent_at", { ascending: false })
+    .limit(200)
   const quotes =
-    (data as (QuoteRow & { customers: { id: string; name: string | null; phone: string | null } | null })[] | null) ??
+    (data as (QuoteRow & { customers: { id: string; name: string | null; phone: string | null; email: string | null } | null })[] | null) ??
     []
 
   const origin = publicOrigin()
   let acted = 0
   for (const quote of quotes) {
-    if (!quote.customers?.phone || !quote.sent_at) continue
-    const daysSilent = (now.getTime() - Date.parse(quote.sent_at)) / 86_400_000
+    // A nudge about a quote is no use without the way to open it.
+    if (!quote.customers || !quote.sent_at || !quote.public_token || !origin) continue
+    if (isQuoteExpired(quote.valid_until, now)) continue
+    const daysSilent = (now.getTime() - Date.parse(quote.sent_at)) / DAY_MS
     // Highest due touch wins; trigger_ref per touch keeps it 3-max forever.
     let touch = -1
     for (let i = QUOTE_FOLLOWUP_DAYS.length - 1; i >= 0; i--) {
@@ -281,27 +339,23 @@ async function sweepQuoteFollowup(
       }
     }
     if (touch < 0) continue
+    // They answered. That is a conversation now, not a quiet quote.
+    if (await wroteSince(supabase, shop.id, quote.customers.id, quote.sent_at)) continue
 
     const template =
       config.template !== catalogDefault("quote_followup")
         ? config.template // owner override applies to every touch
         : QUOTE_FOLLOWUP_COPY[touch]
-    const body = renderTemplate(template, {
-      customer_name: firstName(quote.customers.name),
-      shop_name: shop.name,
-      quote_link: quote.public_token ? `${origin}${quotePath(quote.public_token)}` : "",
-    })
-    const outcome = await runAutomationForTarget(supabase, shop, config, {
-      customerId: quote.customers.id,
-      leadId: quote.lead_id,
-      toPhone: quote.customers.phone,
-      customerName: quote.customers.name,
-      body,
-      triggerRef: `quote:${quote.id}:touch${touch + 1}`,
-      reason: `Quote follow-up ${touch + 1} of 3`,
-      category: "marketing",
-    })
-    if (outcome.ok && !outcome.status.startsWith("skipped")) acted += 1
+    // They asked for this quote. The first check-in is part of answering them; by text, the
+    // later nudges need their yes to offers, so without one those go by email.
+    const staged = await followUp(
+      supabase, shop, config, quote.customers,
+      { sms: touch === 0 ? "service" : "marketing", email: "service" },
+      template,
+      { customer_name: firstName(quote.customers.name), shop_name: shop.name, quote_link: `${origin}${quotePath(quote.public_token)}` },
+      { leadId: quote.lead_id, quoteId: quote.id, triggerRef: `quote:${quote.id}:touch${touch + 1}`, reason: `Quote follow-up ${touch + 1} of 3` }
+    )
+    if (staged) acted += 1
   }
   return [quotes.length, acted]
 }
@@ -313,20 +367,23 @@ async function sweepLeadRevival(
   config: AutomationConfig,
   now: Date
 ): Promise<[number, number]> {
-  const cutoff = new Date(now.getTime() - REVIVAL_SILENT_DAYS * 86_400_000).toISOString()
+  const cutoff = new Date(now.getTime() - REVIVAL_SILENT_DAYS * DAY_MS).toISOString()
   const { data } = await supabase
     .from("leads")
-    .select("id, customer_id, customer_name, phone, created_at")
+    .select("id, customer_id, customer_name, created_at, customers(id, name, phone, email)")
     .eq("shop_id", shop.id)
     .in("status", ["new", "quoted"])
     .lt("created_at", cutoff)
-    .limit(50)
+    .gte("created_at", new Date(now.getTime() - REVIVAL_MAX_AGE_DAYS * DAY_MS).toISOString())
+    .order("created_at", { ascending: false })
+    .limit(200)
   const leads =
-    (data as { id: string; customer_id: string | null; customer_name: string; phone: string }[] | null) ?? []
+    (data as unknown as { id: string; customer_id: string | null; customer_name: string; customers: (RoutePerson & { name: string | null }) | null }[] | null) ?? []
 
   let acted = 0
   for (const lead of leads) {
-    if (!lead.phone?.trim() || !lead.customer_id) continue
+    if (acted >= OFFERS_PER_RUN) break
+    if (!lead.customers || !lead.customer_id) continue
     // "Had engaged": at least one inbound message ever.
     const { count: inbound } = await supabase
       .from("interactions")
@@ -344,21 +401,14 @@ async function sweepLeadRevival(
       .gte("occurred_at", cutoff)
     if ((recent ?? 0) > 0) continue
 
-    const body = renderTemplate(config.template, {
-      customer_name: firstName(lead.customer_name),
-      shop_name: shop.name,
-    })
-    const outcome = await runAutomationForTarget(supabase, shop, config, {
-      customerId: lead.customer_id,
-      leadId: lead.id,
-      toPhone: lead.phone,
-      customerName: lead.customer_name,
-      body,
-      triggerRef: `revival:${lead.id}`,
-      reason: "Lead revival — 3 weeks quiet",
-      category: "marketing",
-    })
-    if (outcome.ok && !outcome.status.startsWith("skipped")) acted += 1
+    const staged = await followUp(
+      supabase, shop, config, lead.customers,
+      { sms: "marketing", email: "marketing" },
+      config.template,
+      { customer_name: firstName(lead.customer_name), shop_name: shop.name },
+      { leadId: lead.id, triggerRef: `revival:${lead.id}`, reason: "Lead revival — 3 weeks quiet" }
+    )
+    if (staged) acted += 1
   }
   return [leads.length, acted]
 }
@@ -388,32 +438,25 @@ async function completedEvents(
     .filter((r) => r.appointmentId)
 }
 
+type CompletedEvent = Awaited<ReturnType<typeof completedEvents>>[number]
+
 /** #7 — thanks + aftercare right after Complete. */
 async function sweepJobCompleted(
   supabase: SupabaseClient,
   shop: SweepShop,
   config: AutomationConfig,
-  now: Date
+  events: CompletedEvent[]
 ): Promise<[number, number]> {
-  const since = new Date(now.getTime() - COMPLETED_LOOKBACK_DAYS * 86_400_000).toISOString()
-  const events = await completedEvents(supabase, shop.id, since)
   let acted = 0
   for (const evt of events) {
-    if (!evt.customerId) continue
     const target = await completedTarget(supabase, shop, evt)
     if (!target) continue
-    const body = renderTemplate(config.template, target.vars)
-    const outcome = await runAutomationForTarget(supabase, shop, config, {
-      customerId: evt.customerId,
-      toPhone: target.phone,
-      customerName: target.name,
-      body,
+    const staged = await followUp(supabase, shop, config, target.person, { sms: "service", email: "service" }, config.template, target.vars, {
       triggerRef: `completed:${evt.appointmentId}`,
       appointmentId: evt.appointmentId,
       reason: "Job completed — thanks + care",
-      category: "transactional",
     })
-    if (outcome.ok && !outcome.status.startsWith("skipped")) acted += 1
+    if (staged) acted += 1
   }
   return [events.length, acted]
 }
@@ -423,6 +466,7 @@ async function sweepReviewRequest(
   supabase: SupabaseClient,
   shop: SweepShop,
   config: AutomationConfig,
+  completed: CompletedEvent[],
   now: Date
 ): Promise<[number, number]> {
   const reviewLink = getReviewLink({ settings: shop.settings })
@@ -432,61 +476,84 @@ async function sweepReviewRequest(
     typeof config.config.delay_hours === "number" && config.config.delay_hours > 0
       ? config.config.delay_hours
       : REVIEW_DELAY_HOURS_DEFAULT
-  const since = new Date(now.getTime() - COMPLETED_LOOKBACK_DAYS * 86_400_000).toISOString()
   const dueBefore = now.getTime() - delayHours * 3_600_000
-
-  const events = (await completedEvents(supabase, shop.id, since)).filter(
-    (e) => Date.parse(e.occurredAt) <= dueBefore
-  )
+  const events = completed.filter((e) => Date.parse(e.occurredAt) <= dueBefore)
   let acted = 0
   for (const evt of events) {
-    if (!evt.customerId) continue
     const target = await completedTarget(supabase, shop, evt)
     if (!target) continue
-    const body = renderTemplate(config.template, { ...target.vars, review_link: reviewLink })
-    const outcome = await runAutomationForTarget(supabase, shop, config, {
-      customerId: evt.customerId,
-      toPhone: target.phone,
-      customerName: target.name,
-      body,
+    // By text this needs their yes to offers. By email it is about the job they just had,
+    // and carries the unsubscribe link. Everyone gets the same words either way.
+    const staged = await followUp(supabase, shop, config, target.person, { sms: "marketing", email: "service" }, config.template, { ...target.vars, review_link: reviewLink }, {
       triggerRef: `review:${evt.appointmentId}`,
+      appointmentId: evt.appointmentId,
       reason: "Review request",
-      category: "marketing",
     })
-    if (outcome.ok && !outcome.status.startsWith("skipped")) acted += 1
+    if (staged) acted += 1
   }
   return [events.length, acted]
+}
+
+/** #9 — the next visit is due, from the date set when the last job was completed. */
+async function sweepServiceDue(
+  supabase: SupabaseClient,
+  shop: SweepShop,
+  config: AutomationConfig,
+  now: Date
+): Promise<[number, number]> {
+  const [vehiclesRes, servicesRes, upcomingRes] = await Promise.all([
+    supabase.from("vehicles").select("id, maintenance_schedule, customers(id, name, phone, email)").eq("shop_id", shop.id).not("maintenance_schedule", "eq", "[]").limit(1000),
+    supabase.from("services").select("id, name").eq("shop_id", shop.id),
+    supabase.from("appointments").select("customer_id").eq("shop_id", shop.id).gte("scheduled_at", now.toISOString()).limit(1000),
+  ])
+  if (vehiclesRes.error || servicesRes.error || upcomingRes.error) return [0, 0]
+  const names = new Map(((servicesRes.data as { id: string; name: string }[] | null) ?? []).map((v) => [v.id, v.name]))
+  const booked = new Set(((upcomingRes.data as { customer_id: string | null }[] | null) ?? []).map((a) => a.customer_id))
+  const vehicles = (vehiclesRes.data as unknown as { id: string; maintenance_schedule: unknown; customers: (RoutePerson & { name: string | null }) | null }[] | null) ?? []
+  const from = now.getTime() - SERVICE_DUE_LATE_DAYS * DAY_MS
+  const until = now.getTime() + SERVICE_DUE_AHEAD_DAYS * DAY_MS
+
+  let considered = 0
+  let acted = 0
+  for (const vehicle of vehicles) {
+    if (acted >= OFFERS_PER_RUN) break
+    if (!vehicle.customers || booked.has(vehicle.customers.id) || !Array.isArray(vehicle.maintenance_schedule)) continue
+    const due = (vehicle.maintenance_schedule as MaintenanceEntry[])
+      .filter((e) => names.has(e?.service_id) && Date.parse(e?.next_due_at) >= from && Date.parse(e?.next_due_at) <= until)
+      .sort((a, b) => Date.parse(a.next_due_at) - Date.parse(b.next_due_at))[0]
+    if (!due) continue
+    considered += 1
+    const service = names.get(due.service_id)!
+    const staged = await followUp(
+      supabase, shop, config, vehicle.customers,
+      { sms: "marketing", email: "marketing" },
+      config.template,
+      { customer_name: firstName(vehicle.customers.name), shop_name: shop.name, services: service },
+      { triggerRef: `due:${vehicle.id}:${due.service_id}:${due.next_due_at.slice(0, 10)}`, reason: `${service} is due` }
+    )
+    if (staged) acted += 1
+  }
+  return [considered, acted]
 }
 
 async function completedTarget(
   supabase: SupabaseClient,
   shop: SweepShop,
   evt: { appointmentId: string; customerId: string | null }
-): Promise<{ phone: string; name: string | null; vars: Record<string, string> } | null> {
+): Promise<{ person: RoutePerson & { name: string | null }; vars: Record<string, string> } | null> {
   if (!evt.customerId) return null
-  const { data: cust } = await supabase
-    .from("customers")
-    .select("name, phone")
-    .eq("id", evt.customerId)
-    .maybeSingle()
-  const customer = cust as { name: string | null; phone: string | null } | null
-  if (!customer?.phone) return null
-
-  const { data: appt } = await supabase
-    .from("appointments")
-    .select("service_name")
-    .eq("id", evt.appointmentId)
-    .maybeSingle()
-  const services =
-    (appt as { service_name: string | null } | null)?.service_name ?? "detail"
-
+  const [{ data: person }, { data: appt }] = await Promise.all([
+    supabase.from("customers").select("id, name, phone, email").eq("shop_id", shop.id).eq("id", evt.customerId).maybeSingle(),
+    supabase.from("appointments").select("service_name").eq("shop_id", shop.id).eq("id", evt.appointmentId).maybeSingle(),
+  ])
+  if (!person) return null
+  const customer = person as RoutePerson & { name: string | null }
   return {
-    phone: customer.phone,
-    name: customer.name,
+    person: customer,
     vars: {
       customer_name: firstName(customer.name),
       shop_name: shop.name,
-      services,
+      services: (appt as { service_name: string | null } | null)?.service_name ?? "detail",
     },
   }
 }

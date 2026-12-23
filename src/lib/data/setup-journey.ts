@@ -3,6 +3,8 @@ import "server-only"
 import { unstable_rethrow } from "next/navigation"
 
 import { getAgentsHome, getBuilderResume } from "@/app/actions/agent-definitions"
+import { AUTOMATION_CATALOG } from "@/lib/automations"
+import { FEATURES } from "@/lib/features"
 import { loadIntakeSourceEvidence } from "@/lib/data/intake-sources"
 import {
   countReal,
@@ -14,6 +16,7 @@ import {
   proofRecordIds,
   type AgentFacts,
   type DemoMarkers,
+  type FollowUpFacts,
   type JourneyFacts,
   type LeadEvidenceRow,
   type ProofFacts,
@@ -170,6 +173,23 @@ async function loadProofFacts(): Promise<ProofFacts> {
 
 /** Everything the path to a first lead reads. Reads only: no provider call, no write. */
 export async function loadSetupJourneyFacts(): Promise<JourneyFacts> {
+  if (!FEATURES.ownerBuildsAgents) {
+    const [followUps, proof] = await Promise.all([loadFollowUpFacts(), loadProofFacts()])
+    return { agents: { status: "unavailable" }, proof, followUps }
+  }
   const [agents, proof] = await Promise.all([loadAgentFacts(), loadProofFacts()])
   return { agents, proof }
+}
+
+async function loadFollowUpFacts(): Promise<FollowUpFacts> {
+  const shop = await requireShop()
+  const db = await createClient()
+  const total = AUTOMATION_CATALOG.length
+  const rows = rowsOf<{ catalog_key: string; enabled: boolean }>(
+    "follow-ups",
+    await settled("follow-ups", () => db.from("automations").select("catalog_key, enabled").eq("shop_id", shop.id))
+  )
+  if (!rows) return { on: null, total, chosen: false }
+  const isOn = (e: (typeof AUTOMATION_CATALOG)[number]) => rows.find((r) => r.catalog_key === e.key)?.enabled ?? e.defaultEnabled
+  return { on: AUTOMATION_CATALOG.filter(isOn).length, total, chosen: rows.some((r) => r.catalog_key === "quote_followup" && r.enabled) }
 }

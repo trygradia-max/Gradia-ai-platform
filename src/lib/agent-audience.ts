@@ -20,6 +20,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js"
 
+import { normalizeDestination } from "@/lib/contact-destination"
 import { buildDrafterGrounding } from "@/lib/drafting-context"
 import { draftCustomEmailForCustomer } from "@/lib/email-drafter"
 import { winbackChannel } from "@/lib/recovery/winback-eligibility"
@@ -61,6 +62,8 @@ export type AudienceStats = {
   skipped_opted_out: number
   /** Do-not-contact blocks + (recovered segment) TCPA channel-ineligibility. */
   skipped_ineligible: number
+  /** No recorded yes to offers at that number or address, or they unsubscribed. */
+  skipped_no_permission: number
 }
 
 /** Win-back gate fields carried alongside a customer candidate. */
@@ -75,6 +78,30 @@ export type AudienceResult = {
   stats: AudienceStats
   /** Set when the plan's entity/channel combo isn't runnable. */
   blocked?: string
+}
+
+/** Destinations with a current yes to offers, and whose yes it is. Null when it can't be read. */
+async function offerDestinations(
+  supabase: SupabaseClient,
+  shopId: string,
+  channel: FreeformChannel,
+  targets: readonly { phone: string | null; email: string | null }[]
+): Promise<Map<string, Set<string>> | null> {
+  const wanted = [...new Set(targets.map((t) => normalizeDestination(channel, (channel === "sms" ? t.phone : t.email) ?? "")).filter((d): d is string => Boolean(d)))]
+  const out = new Map<string, Set<string>>()
+  for (let i = 0; i < wanted.length; i += 100) {
+    const page = wanted.slice(i, i + 100)
+    const [yes, stops] = await Promise.all([
+      supabase.from("customer_channel_permissions").select("customer_id, destination").eq("shop_id", shopId).eq("channel", channel).in("destination", page).not("marketing_consent_at", "is", null).is("suppressed_at", null),
+      channel === "email" ? supabase.from("marketing_email_stops").select("destination").eq("shop_id", shopId).in("destination", page) : Promise.resolve({ data: [], error: null }),
+    ])
+    if (yes.error || stops.error) return null
+    const stopped = new Set(((stops.data as { destination: string }[] | null) ?? []).map((s) => s.destination))
+    for (const row of (yes.data as { customer_id: string; destination: string }[] | null) ?? []) {
+      if (!stopped.has(row.destination)) out.set(row.destination, (out.get(row.destination) ?? new Set()).add(row.customer_id))
+    }
+  }
+  return out
 }
 
 function iso(daysAgo: number): string {
@@ -176,7 +203,9 @@ function customerIdsOf(targets: AudienceTarget[]): string[] {
 export async function resolveFreeformAudience(
   supabase: SupabaseClient,
   shop: ShopRow,
-  plan: FreeformPlan
+  plan: FreeformPlan,
+  /** False only for the governed missed-lead playbook, whose locked behavior is to draft first. Sending still requires the yes. */
+  options: { offersOnly?: boolean } = {}
 ): Promise<AudienceResult> {
   const stats: AudienceStats = {
     candidates: 0,
@@ -186,6 +215,7 @@ export async function resolveFreeformAudience(
     skipped_cooldown: 0,
     skipped_opted_out: 0,
     skipped_ineligible: 0,
+    skipped_no_permission: 0,
   }
   const cap = Math.min(Math.max(plan.max_recipients || 50, 1), 200)
   const f = plan.filters ?? {}
@@ -486,6 +516,19 @@ export async function resolveFreeformAudience(
       return true
     })
   }
+
+  if (options.offersOnly === false) return { targets: targets.slice(0, cap), stats }
+  // Offers go only to people who said yes at that exact number or address. Sending checks this again;
+  // checking here means the count is real and nobody approves a message that is sure to be refused.
+  const allowed = await offerDestinations(supabase, shop.id, plan.channel, targets)
+  if (!allowed) return { targets: [], stats, blocked: "Couldn't check who said yes to offers, so nothing was prepared. Try again." }
+  targets = targets.filter((t) => {
+    const to = normalizeDestination(plan.channel, (plan.channel === "sms" ? t.phone : t.email) ?? "")
+    const owners = to ? allowed.get(to) : undefined
+    const ok = owners !== undefined && (t.customerId === null || owners.has(t.customerId))
+    if (!ok) stats.skipped_no_permission += 1
+    return ok
+  })
 
   return { targets: targets.slice(0, cap), stats }
 }

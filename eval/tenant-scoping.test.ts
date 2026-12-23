@@ -111,6 +111,12 @@ describe("service-role importer inventory (sweep visibility)", () => {
     "src/app/actions/meta-lead-ads.ts",
     "src/app/actions/payments.ts",
     "src/app/actions/quote-response.ts",
+    // The unsubscribe link in a follow-up email. The message's own random id is the only input;
+    // stop_marketing_email reads the shop and address from that approved record in the database.
+    "src/app/actions/unsubscribe.ts",
+    // A shop's public inquiry page. public_lead_page takes the form's random id and Gradia's own address,
+    // and returns the shop's name and menu names only while the owner has the page on. No table reads.
+    "src/app/l/[formId]/page.tsx",
     // I1: shops.twilio_phone_number is server-written. saveTwilioNumber and
     // disconnectSms write it with the service role, scoped to the shop id
     // getOptionalShop returned (a shop this user owns); the number itself is

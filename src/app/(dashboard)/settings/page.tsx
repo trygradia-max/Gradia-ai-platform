@@ -16,6 +16,7 @@ import { KnowledgeSettingsCard } from "@/components/gradia/knowledge-settings-ca
 import { ReviewLinkCard } from "@/components/gradia/review-link-card"
 import { getMetaLeadAdsState } from "@/app/actions/meta-lead-ads"
 import { MetaLeadAdsCard } from "@/components/gradia/meta-lead-ads-card"
+import { LeadPageCard } from "@/components/gradia/lead-page-card"
 import { WebsiteIntakeCard } from "@/components/gradia/website-intake-card"
 import { McpTokensCard } from "@/components/gradia/mcp-tokens-card"
 import { AutomationsCard } from "@/components/gradia/automations-card"
@@ -26,7 +27,7 @@ import { loadIntakeSourceEvidence } from "@/lib/data/intake-sources"
 import { demoWorkspaceRows } from "@/lib/demo-workspace"
 import { DataExportCard } from "@/components/gradia/data-export-card"
 import { WorkingHoursCard } from "@/components/gradia/working-hours-card"
-import { getAutomationSettings } from "@/app/actions/automations"
+import { getAutomationSettings, getFollowUpReach } from "@/app/actions/automations"
 import { listPublicIntakeForms } from "@/app/actions/public-intake-forms"
 import { listPublicIntakeEvidence } from "@/app/actions/public-intake-tests"
 import { ServiceMenuCard } from "@/components/gradia/service-menu-card"
@@ -63,7 +64,7 @@ import { resolveAppOrigin } from "@/lib/app-origin"
 import { leadAlertsAvailable } from "@/lib/lead-alerts"
 import { marketingOptInFor } from "@/lib/marketing-opt-in"
 import { readAutonomy } from "@/lib/autonomy"
-import { integrationEnabled } from "@/lib/features"
+import { FEATURES, integrationEnabled } from "@/lib/features"
 import { getReviewLink } from "@/lib/review-link"
 import { readWorkingHours } from "@/lib/working-hours"
 import { requireShop } from "@/lib/shop"
@@ -191,6 +192,7 @@ export default async function SettingsPage({
   const voiceOptions = listVoiceOptions()
   const services = await listServicesForCurrentShop()
   const automationEntries = await getAutomationSettings()
+  const followUpReach = await getFollowUpReach()
   const websiteForms = await listPublicIntakeForms(shopCtx.id)
   const websiteEvidence = await listPublicIntakeEvidence(shopCtx.id)
   const metaLeadAds = await getMetaLeadAdsState()
@@ -206,7 +208,7 @@ export default async function SettingsPage({
     { id: "starting-point", label: "Starting point" },
     { id: "services", label: "Service menu" },
     { id: "hours", label: "Working hours" },
-    { id: "automations", label: "Automations" },
+    { id: "automations", label: "Follow-ups" },
     { id: "voice", label: "Voice" },
     { id: "email", label: "Email" },
     { id: "sms", label: "SMS" },
@@ -341,7 +343,7 @@ export default async function SettingsPage({
 
         {/* C5 catalog — toggles, not a builder. */}
         <section id="automations">
-          <AutomationsCard initial={automationEntries} />
+          <AutomationsCard initial={automationEntries} reach={followUpReach} />
         </section>
 
         <section id="voice">
@@ -385,7 +387,8 @@ export default async function SettingsPage({
           <ByoSmsAttestationCard key={JSON.stringify(byoState)} shopId={shopCtx.id} initial={byoState} />
         </section>
 
-        <section id="website">
+        <section id="website" className="space-y-4">
+          <LeadPageCard shopId={shopCtx.id} appOrigin={baseUrl} initial={websiteForms} />
           <WebsiteIntakeCard shopId={shopCtx.id} initial={websiteForms} appOrigin={baseUrl} evidence={websiteEvidence} optIn={marketingOptInFor(shop?.name ?? "")} />
         </section>
 
@@ -451,7 +454,8 @@ export default async function SettingsPage({
               Developer — API tokens and integration internals
             </summary>
             <div className="space-y-4 pb-4 pt-2">
-              <McpTokensCard initialTokens={mcpTokens} />
+              {/* Hidden from shops. A shop that already has a working key can still see and revoke it. */}
+              {FEATURES.ownAssistant || mcpTokens.some((token) => !token.revoked_at) ? <McpTokensCard initialTokens={mcpTokens} /> : null}
               <DataExportCard />
               {demoRows ? <DemoWorkspaceCard rows={demoRows} /> : null}
               <ClearDemoDataCard />
