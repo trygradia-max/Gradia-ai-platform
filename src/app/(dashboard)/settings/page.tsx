@@ -63,7 +63,7 @@ import { resolveAppOrigin } from "@/lib/app-origin"
 import { leadAlertsAvailable } from "@/lib/lead-alerts"
 import { marketingOptInFor } from "@/lib/marketing-opt-in"
 import { readAutonomy } from "@/lib/autonomy"
-import { integrationEnabled } from "@/lib/features"
+import { FEATURES, integrationEnabled } from "@/lib/features"
 import { getReviewLink } from "@/lib/review-link"
 import { readWorkingHours } from "@/lib/working-hours"
 import { requireShop } from "@/lib/shop"
@@ -451,7 +451,8 @@ export default async function SettingsPage({
               Developer — API tokens and integration internals
             </summary>
             <div className="space-y-4 pb-4 pt-2">
-              <McpTokensCard initialTokens={mcpTokens} />
+              {/* Hidden from shops. A shop that already has a working key can still see and revoke it. */}
+              {FEATURES.ownAssistant || mcpTokens.some((token) => !token.revoked_at) ? <McpTokensCard initialTokens={mcpTokens} /> : null}
               <DataExportCard />
               {demoRows ? <DemoWorkspaceCard rows={demoRows} /> : null}
               <ClearDemoDataCard />

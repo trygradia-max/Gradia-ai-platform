@@ -26,6 +26,16 @@ export function readConflictEnforcementEnv(
 }
 
 export const FEATURES = {
+  /**
+   * The conversation agent: Gradia answers every message in an open conversation, using
+   * the customer's history, and puts one card in Approvals. Off until its quality test
+   * passes with a live model (eval/conversation-agent.eval.test.ts). Exact "true" only.
+   */
+  get conversationAgent(): boolean {
+    return process.env.GRADIA_CONVERSATION_AGENT?.trim() === "true"
+  },
+  /** Letting a shop connect its own AI. Gradia is built in and ready to use, so it is hidden. */
+  ownAssistant: false,
   agents: {
     voice: true,
     chat: true, // the agentic runtime; catalog entry lights up in Phase 2

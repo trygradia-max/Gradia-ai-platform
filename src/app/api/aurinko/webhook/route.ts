@@ -38,10 +38,12 @@ import {
   verifyAurinkoSignature,
   type AurinkoMessage,
 } from "@/lib/aurinko"
+import { continueConversation } from "@/lib/conversation-agent/run"
 import { recordUsage } from "@/lib/credits"
 import { findCustomerByChannel, findOrCreateCustomer } from "@/lib/customers"
 import { classifyEmail, type EmailClassification } from "@/lib/email-classifier"
 import { draftEmailReply } from "@/lib/email-drafter"
+import { FEATURES } from "@/lib/features"
 import { getPricing, priceUsage } from "@/lib/pricing"
 import {
   formatKnowledgeForPrompt,
@@ -287,7 +289,8 @@ async function handleMessage(
   }
 
   const classification: EmailClassification = result.value
-  if (!classification.is_lead) return false
+  const continued = FEATURES.conversationAgent && customerId ? await continueEmailConversation(supabase, shop, message, senderEmail, customerId) : false
+  if (!classification.is_lead) return continued
 
   const proposed = await proposeLead(
     supabase,
@@ -297,6 +300,7 @@ async function handleMessage(
     customerId,
     classification
   )
+  if (continued) return proposed
   // Best-effort auto-draft reply. Failures here must not block the
   // lead proposal that just landed.
   try {
@@ -312,6 +316,34 @@ async function handleMessage(
     console.warn("[aurinko webhook] auto-draft email reply failed:", safeErrorName(err))
   }
   return proposed
+}
+
+/** True when the conversation agent handled the email, including by holding it for the owner. */
+async function continueEmailConversation(
+  supabase: SupabaseClient,
+  shop: ShopRow,
+  message: AurinkoMessage,
+  senderEmail: string,
+  customerId: string
+): Promise<boolean> {
+  try {
+    const outcome = await continueConversation(supabase, shop, { customerId, channel: "email", destination: senderEmail, messageRef: message.id, subject: message.subject })
+    if (outcome.status === "not_in_conversation") return false
+    if (outcome.invoked) await meterConversation(supabase, shop.id, message.id)
+    if (outcome.status === "held") await holdOrThrow(supabase, shop.id, customerId, message.id, "draft", outcome.reasons)
+    return true
+  } catch (err) {
+    console.warn("[aurinko webhook] conversation agent failed:", safeErrorName(err))
+    return false
+  }
+}
+
+/** Cost visibility for the extra model call. Shops aren't charged for receiving messages. */
+async function meterConversation(supabase: SupabaseClient, shopId: string, messageId: string): Promise<void> {
+  const priced = priceUsage(await getPricing(supabase), "inbound_classify", 1)
+  await recordUsage(supabase, shopId, "inbound_classify", {
+    quantity: 1, credits: 0, wholesaleCost: priced.wholesale_cost, retailCost: priced.retail_cost, vendorRef: `${messageId}:conversation`,
+  })
 }
 
 async function proposeDraftEmailReply(
