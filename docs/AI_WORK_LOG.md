@@ -3908,3 +3908,4 @@ Now `creditStop` guards every paid path before money or a customer's approval is
 Known limits: things running at the same instant can go slightly past zero; a batch of custom jobs is checked once at its start; a live call isn't cut off (10-minute cap); while out of credits a new text or email shows in Conversations without a lead card.
 Removed: the old subscription, $10 pack and add-on code and the `STRIPE_PRICE_*` settings.
 Names: screens now say shop, package, call minutes, custom job and Gradia Crew. Code identifiers, database names, prompts, tool text and the privacy notice are unchanged. No migration, no env change, no prompt or model change.
+Stripe (live), same day: archived "Gradia Credit Pack" $10 and "Gradia Minute Pack" $10, which nothing used (no subscriptions, no payment links). Undo: open the product, menu, Unarchive. The old Core $99, Pro $149 and Operator $249 plans are still active, waiting on the founder.
