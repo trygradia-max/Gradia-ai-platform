@@ -27,6 +27,13 @@
 > Extracted preferences/rules remain inert candidates until the existing scoped
 > review/publication path accepts them.
 
+> **Learning loop, 2026-12-23 (founder asked for it in session).** Steps 2 to 5 below now run for message edits.
+> An edited, approved text or email may become one suggested house rule (`src/lib/lessons.ts`); the owner's tap
+> reviews and publishes it through the existing `reviewed_memory_*` functions. Told to the Super Agent instead, a rule
+> waits in Settings, Knowledge. Approved rules reach the drafters, the Super Agent and the conversation agent.
+> Prices, discounts, times, contact details, consent and anything about one customer are refused in code.
+> Not built: lessons from rejections, quotes or bookings; customer-level preferences; expiry; manager review.
+
 ## MVP NOW
 
 Gradia Memory is structured, scoped operational knowledge with evidence and human

@@ -397,10 +397,28 @@ export async function removeMemoryRevision(
   }
 }
 
+const STOP_WORDS = new Set("the and for are you your our can does what when how who with that this have has any about from will they them out get".split(" "))
+const words = (text: string) => new Set((text.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []).filter((w) => !STOP_WORDS.has(w)).map((w) => w.replace(/(?:ies|es|s)$/, "")))
+
+/** Plain word matching over approved entries, for when search by meaning has nothing to offer or can't run. */
+export function matchByWords(entries: readonly ShopKnowledgeRow[], query: string, limit: number): ShopKnowledgeMatch[] {
+  const wanted = words(query)
+  if (wanted.size === 0) return []
+  return entries
+    .map((e) => {
+      const has = words(`${e.source_name} ${e.content}`)
+      return { id: e.id, source_name: e.source_name, content: e.content, similarity: [...wanted].filter((w) => has.has(w)).length / wanted.size }
+    })
+    .filter((e) => e.similarity >= 0.34)
+    .sort((a, b) => b.similarity - a.similarity)
+    .slice(0, limit)
+}
+
 /**
  * Retrieves the top-N most relevant knowledge entries for the given
- * query. Returns [] silently on embedding or RPC failure — drafters
- * fall back to their existing un-grounded behavior instead of erroring.
+ * query. Falls back to word matching when the embeddings provider or RPC
+ * fails, or when nothing matches by meaning (an entry saved during an outage
+ * has no vector).
  */
 export async function searchShopKnowledge(
   supabase: SupabaseClient,
@@ -410,13 +428,14 @@ export async function searchShopKnowledge(
 ): Promise<ShopKnowledgeMatch[]> {
   const trimmed = query.trim()
   if (!trimmed) return []
+  const byWords = async () => matchByWords(await listShopKnowledge(supabase, shopId), trimmed, opts.limit ?? 4)
 
   let queryEmbedding: number[]
   try {
     queryEmbedding = await embedText(trimmed)
   } catch (err) {
     console.warn("[knowledge] search embedding failed:", err)
-    return []
+    return byWords()
   }
 
   const { data, error } = await supabase.rpc("match_shop_knowledge", {
@@ -427,9 +446,10 @@ export async function searchShopKnowledge(
   })
   if (error) {
     console.warn("[knowledge] match RPC failed:", error)
-    return []
+    return byWords()
   }
-  return (data as ShopKnowledgeMatch[] | null) ?? []
+  const found = (data as ShopKnowledgeMatch[] | null) ?? []
+  return found.length > 0 ? found : byWords()
 }
 
 export type ReviewedMemoryGrant = {

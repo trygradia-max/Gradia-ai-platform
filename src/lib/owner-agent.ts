@@ -57,6 +57,8 @@ import { formatDateTime, parseShopTime, resolveTimeZone, toZonedInputValue } fro
 import { FEATURES } from "@/lib/features"
 import { isSuperTool, runSuperTool, SUPER_AGENT_NOTE, SUPER_REPLACES, SUPER_STAGING, superToolDefinitions } from "@/lib/super-agent"
 import { draftCustomSmsForCustomer } from "@/lib/sms-drafter"
+import { listShopKnowledge } from "@/lib/knowledge"
+import { houseRules } from "@/lib/lessons"
 import { stageOutreachPlan } from "@/lib/agent-runtime"
 import type { FreeformPlan, ServiceRow, ShopRow } from "@/lib/types/database"
 
@@ -908,9 +910,11 @@ export async function* streamOwnerAgent(input: {
   const tools = buildOwnerToolDefinitions()
   // Cached persona prefix + a tiny uncached "today" block so the model can
   // resolve relative times ("Saturday 3pm") into absolute ISO for bookings.
+  const rules = FEATURES.superAgent ? houseRules(await listShopKnowledge(input.supabase, input.shop.id)) : null
   const system = [
     ...OWNER_SYSTEM_BLOCKS,
     ...(FEATURES.superAgent ? [{ type: "text" as const, text: SUPER_AGENT_NOTE }] : []),
+    ...(rules ? [{ type: "text" as const, text: rules }] : []),
     {
       type: "text" as const,
       text: FEATURES.shopClockInChat || FEATURES.superAgent ? shopClockNote(input.shop.timezone) : `Today is ${new Date().toISOString()} (UTC). When the owner gives a relative time like "Saturday 3pm", compute the absolute ISO 8601 datetime from this. If the timezone is ambiguous, note it so the owner can confirm in Approvals.`,
@@ -959,6 +963,8 @@ export async function* streamOwnerAgent(input: {
         yield { type: "tool_end", name: use.name, ok: !r.isError }
       }
       messages.push({ role: "user", content: toolResults })
+      // What it says after a lookup starts on its own line instead of running into the last sentence.
+      if (result.blocks.some((b) => b.type === "text" && b.text.trim())) yield { type: "text_delta", text: "\n" }
     }
 
     yield {

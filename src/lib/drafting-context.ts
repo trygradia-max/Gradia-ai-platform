@@ -11,6 +11,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 
 import { listShopKnowledge } from "@/lib/knowledge"
+import { houseRules, LESSON_PREFIX } from "@/lib/lessons"
 import { getReviewLink } from "@/lib/review-link"
 import { describeDuration, describePrice } from "@/lib/service-pricing"
 import type { ServiceRow } from "@/lib/types/database"
@@ -64,12 +65,14 @@ export async function buildDrafterGrounding(
     })(),
   ])
 
+  // Owner-approved rules go first so a long menu can never push them out.
   const knowledgeBlock = knowledge
+    .filter((k) => !k.source_name.startsWith(LESSON_PREFIX))
     .slice(0, MAX_KNOWLEDGE_ENTRIES)
     .map((k) => `[${k.source_name}] ${k.content}`)
     .join("\n\n")
 
-  const combined = [serviceBlock, knowledgeBlock, reviewBlock]
+  const combined = [houseRules(knowledge), serviceBlock, knowledgeBlock, reviewBlock]
     .filter(Boolean)
     .join("\n\n")
     .trim()

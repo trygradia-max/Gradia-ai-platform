@@ -34,6 +34,8 @@ export const RATE_LIMITS = {
   inbound_classify: { limit: 400, windowSeconds: 86_400 },
   bi_chat: { limit: 20, windowSeconds: 60 },
   agent_chat: { limit: 20, windowSeconds: 60 },
+  /** One small model call after an edited approval. */
+  lesson: { limit: 20, windowSeconds: 60 },
   whisper: { limit: 20, windowSeconds: 60 },
   /** P0-009: the public /q/[token] respond action — a money surface with no
    *  session. Per-shop burst guard; a real customer responds once or twice. */

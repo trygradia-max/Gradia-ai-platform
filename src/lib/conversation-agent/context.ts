@@ -6,6 +6,8 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js"
 
+import { listShopKnowledge } from "@/lib/knowledge"
+import { houseRules, shopNotes } from "@/lib/lessons"
 import { loadShopOpenTimes, type ShopForTimes } from "@/lib/data/quote-times"
 import { firstOpenings, pricedSizes, requestedService } from "@/lib/lead-answer"
 import { preflightInbound } from "@/lib/provider-boundary"
@@ -112,6 +114,7 @@ export async function loadConversation(
   const times = canBook && minutes > 0 ? await loadShopOpenTimes(db, shop, minutes, now) : null
   const openings = firstOpenings(times).map((iso) => ({ iso, label: formatDateTime(iso, times!.zone, { withZone: true }) }))
 
+  const knowledge = await listShopKnowledge(db, shop.id)
   const menuLine = (s: QuotableService) => {
     const bySize = pricedSizes(s)
     return bySize.length === 0
@@ -130,6 +133,8 @@ export async function loadConversation(
     !quote && service && priceCents !== null ? `Price for what they asked: ${service.name}, ${formatPriceUsd(priceCents)}` : null,
     openings.length > 0 ? `Open times:\n${openings.map((o, i) => `${i + 1}. ${o.label}`).join("\n")}` : canBook ? "Open times: not available right now. Ask what day suits them." : null,
     `Menu:\n${menu.map(menuLine).join("\n") || "none on file"}`,
+    shopNotes(knowledge),
+    houseRules(knowledge),
   ].filter(Boolean).join("\n")
 
   const { do_not_contact: _dnc, ...person } = customer
