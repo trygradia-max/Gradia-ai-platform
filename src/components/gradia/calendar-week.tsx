@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { laneLayout } from "@/lib/calendar-lanes"
 import { CALENDAR_NOTICE_MS, calendarNotice } from "@/lib/calendar-notice"
 import { JOB_STATUSES, nextActionsFor } from "@/lib/jobs"
 import { capacityMinutesOnWeekday } from "@/lib/working-hours"
@@ -283,6 +284,12 @@ function Week({ initial, google, googleAvailable = false }: { initial: CalendarW
       <div className="hidden grid-cols-7 gap-2 lg:grid">
         {days.map((day) => {
           const list = jobsOn(day)
+          const lanes = laneLayout(
+            list.map((job) => {
+              const { top, height } = blockPosition(job, zone)
+              return { id: job.id, start: top, end: top + height }
+            })
+          )
           const booked = bookedMinutes(day)
           const capacity = capacityMinutesOnWeekday(initial.workingHours, weekdayOfKey(day.key))
           const overCapacity = booked > capacity
@@ -334,9 +341,8 @@ function Week({ initial, google, googleAvailable = false }: { initial: CalendarW
                   <GoogleBlock key={g.event.id} item={g} zone={zone} />
                 ))}
                 {list.map((job) => {
-                  const minutes = minutesIntoDay(job.scheduledAt, zone)
-                  const top = Math.max(0, (minutes - GRID_START_HOUR * 60) * PX_PER_MIN)
-                  const height = Math.max(34, job.durationMinutes * PX_PER_MIN)
+                  const { top, height } = blockPosition(job, zone)
+                  const { lane, lanes: across } = lanes.get(job.id)!
                   const tone = STATUS_TONE[job.status]
                   return (
                     <button
@@ -348,9 +354,9 @@ function Week({ initial, google, googleAvailable = false }: { initial: CalendarW
                         setDragId(job.id)
                       }}
                       onClick={() => setOpenJobId(job.id)}
-                      style={{ top, height }}
+                      style={{ top, height, left: `calc(${(lane / across) * 100}% + 2px)`, width: `calc(${100 / across}% - 4px)` }}
                       className={cn(
-                        "absolute inset-x-1 overflow-hidden rounded-lg border bg-card px-2 py-1 text-left transition-colors hover:border-border",
+                        "absolute overflow-hidden rounded-lg border bg-card px-2 py-1 text-left transition-colors hover:border-border",
                         job.isBlock ? "border-dashed border-border/60 opacity-70" : tone.block
                       )}
                     >
@@ -451,6 +457,12 @@ function Week({ initial, google, googleAvailable = false }: { initial: CalendarW
       />
     </div>
   )
+}
+
+/** Where a job sits on the week grid. Short jobs keep enough height to read. */
+function blockPosition(job: CalendarJob, zone: string) {
+  const top = Math.max(0, (minutesIntoDay(job.scheduledAt, zone) - GRID_START_HOUR * 60) * PX_PER_MIN)
+  return { top, height: Math.max(34, job.durationMinutes * PX_PER_MIN) }
 }
 
 const googleTitle = (g: GoogleEventOnDay) => g.event.title ?? STRINGS.googleCalendar.untitled

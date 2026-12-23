@@ -206,3 +206,12 @@ export const nextJobStatuses: Record<string, string[]> = {
   in_progress: ["on_hold", "completed"],
   on_hold: ["in_progress"],
 }
+
+/**
+ * Which shop a page opens on. An explicit `?shop=` is exact or nothing. Without one, stay on the shop the
+ * owner is already working in, so Team, Conversations and Intake never jump to a different one.
+ */
+export function pickWorkspace<T extends { id: string }>(workspaces: readonly T[], requested: string | undefined, activeShopId: string | undefined): T | undefined {
+  if (requested) return workspaces.find((w) => w.id === requested)
+  return workspaces.find((w) => w.id === activeShopId) ?? workspaces[0]
+}
