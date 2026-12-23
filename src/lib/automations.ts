@@ -1,10 +1,12 @@
 /**
- * Automation catalog (CRM C5) — TOGGLES, NOT A BUILDER. Eight pre-built
+ * Automation catalog (CRM C5) — TOGGLES, NOT A BUILDER. Nine pre-built
  * automations; owners flip them on, pick approval|autopilot, and edit the
  * message template. Triggers are CODE on real events (sweeps + the existing
  * confirm/reminder crons routed through here) — no agent loops.
  *
- * Send discipline: everything stages the standard send_sms pending action.
+ * Send discipline: everything stages the standard send_sms pending action, or
+ * send_email when the shop can't text yet or this person may not be texted
+ * (lib/follow-up-route.ts). An email always waits for approval.
  * approval → it waits in /approvals. autopilot → it executes through
  * executeApproval immediately (the same A2P / quiet-hours / opt-out /
  * metering gate as every outbound), with a credit pre-check first (fail
@@ -13,7 +15,7 @@
  *
  * HARD FLOOR: entries flagged touches_money_or_calendar can never be
  * autopilot — enforced in autonomy.ts (isAutomationAutopilotAllowed) and
- * locked by guardrails tests. None of the launch 8 carry the flag; the
+ * locked by guardrails tests. None of the entries carry the flag; the
  * floor exists so a future entry can't quietly cross it.
  */
 
@@ -36,6 +38,7 @@ export type AutomationCatalogKey =
   | "appt_reminder"
   | "job_completed"
   | "review_request"
+  | "service_due"
 
 export type AutomationCatalogEntry = {
   key: AutomationCatalogKey
@@ -52,6 +55,8 @@ export type AutomationCatalogEntry = {
   touchesMoneyOrCalendar: boolean
   /** Default SMS template. {tokens} fill from code, never a model. */
   defaultTemplate: string
+  /** Subject line when this goes by email. */
+  emailSubject?: string
 }
 
 export const AUTOMATION_CATALOG: AutomationCatalogEntry[] = [
@@ -84,6 +89,7 @@ export const AUTOMATION_CATALOG: AutomationCatalogEntry[] = [
     touchesMoneyOrCalendar: false,
     defaultTemplate:
       "Hi {customer_name}, just checking you saw the quote we sent over: {quote_link}. Any questions, we're right here. — {shop_name}",
+    emailSubject: "Your quote from {shop_name}",
   },
   {
     key: "lead_revival",
@@ -94,6 +100,7 @@ export const AUTOMATION_CATALOG: AutomationCatalogEntry[] = [
     touchesMoneyOrCalendar: false,
     defaultTemplate:
       "Hi {customer_name}, it's {shop_name} — still thinking about getting the car done? We'd love to fit you in this week. — {shop_name}",
+    emailSubject: "Still thinking about it?",
   },
   {
     key: "appt_confirmation",
@@ -121,7 +128,8 @@ export const AUTOMATION_CATALOG: AutomationCatalogEntry[] = [
     defaultMode: "autopilot",
     touchesMoneyOrCalendar: false,
     defaultTemplate:
-      "Hi {customer_name}, thanks for trusting {shop_name} with the {services}! Quick care tip: skip washes for 48 hours and rinse gently the first week. Anything looks off, text us. — {shop_name}",
+      "Hi {customer_name}, thanks for trusting {shop_name} with the {services}! Quick care tip: skip washes for 48 hours and rinse gently the first week. Anything looks off, let us know. — {shop_name}",
+    emailSubject: "Thanks from {shop_name}",
   },
   {
     key: "review_request",
@@ -132,6 +140,18 @@ export const AUTOMATION_CATALOG: AutomationCatalogEntry[] = [
     touchesMoneyOrCalendar: false,
     defaultTemplate:
       "Hi {customer_name}, thanks again from {shop_name}! If you have a minute, a quick review means the world to a small shop: {review_link} — {shop_name}",
+    emailSubject: "How did we do?",
+  },
+  {
+    key: "service_due",
+    sentence: "Invite customers back when their next service is due.",
+    detail: "Uses the date set when their last job was completed. Only people who said yes to offers.",
+    defaultEnabled: false,
+    defaultMode: "approval",
+    touchesMoneyOrCalendar: false,
+    defaultTemplate:
+      "Hi {customer_name}, it's {shop_name}. Your {services} is due for its next visit. Want us to find you a time? Just reply here. — {shop_name}",
+    emailSubject: "Your {services} is due",
   },
 ]
 
@@ -252,6 +272,21 @@ export async function ensureAutomationRow(
 }
 
 /**
+ * Switch follow-ups on, approval first. A row the owner already has on keeps its own mode;
+ * nothing here can make a message send by itself.
+ */
+export async function turnOnFollowUps(supabase: SupabaseClient, shopId: string, opts: { onlyNew: boolean }): Promise<boolean> {
+  const rows = AUTOMATION_CATALOG.map((e) => ({ shop_id: shopId, catalog_key: e.key, enabled: true, mode: "approval" }))
+  const { error } = await supabase.from("automations").upsert(rows, { onConflict: "shop_id,catalog_key", ignoreDuplicates: true })
+  if (error) return false
+  if (opts.onlyNew) return true
+  const { error: offError } = await supabase
+    .from("automations").update({ enabled: true, mode: "approval", updated_at: new Date().toISOString() })
+    .eq("shop_id", shopId).eq("enabled", false).in("catalog_key", AUTOMATION_KEYS)
+  return !offError
+}
+
+/**
  * Catalog consult for the PRE-EXISTING confirm/reminder crons (#5/#6).
  * Their staging machinery is untouched; they ask two questions here:
  * "is this still on?" and "which copy/mode?". The defaults reproduce
@@ -347,7 +382,10 @@ export async function afterCatalogStage(
 export type AutomationTarget = {
   customerId: string | null
   leadId?: string | null
-  toPhone: string
+  /** Where it goes: exactly one of the two. */
+  toPhone?: string
+  toEmail?: string
+  subject?: string
   customerName: string | null
   body: string
   /** Idempotency key — one run per (automation, trigger_ref), ever. */
@@ -357,6 +395,9 @@ export type AutomationTarget = {
   /** What a transactional text is about. Checked against the record, never taken on trust. */
   appointmentId?: string
   callRecordId?: string
+  quoteId?: string
+  /** A check-in they didn't ask for. By email it carries the address and unsubscribe link. */
+  followUp?: boolean
 }
 
 export type AutomationRunOutcome =
@@ -400,8 +441,10 @@ export async function runAutomationForTarget(
     .maybeSingle()
   if (priorRun) return { ok: true, status: "skipped_duplicate" }
 
+  const byEmail = !target.toPhone
+  if (byEmail && !(target.toEmail && target.subject)) return { ok: false, error: "no destination" }
   const draft: Record<string, unknown> = {
-    to_phone: target.toPhone,
+    ...(byEmail ? { to_email: target.toEmail, subject: target.subject } : { to_phone: target.toPhone }),
     body: target.body,
     customer_name: target.customerName,
     customer_id: target.customerId,
@@ -410,9 +453,12 @@ export async function runAutomationForTarget(
     category: target.category ?? "marketing",
     ...(target.appointmentId ? { appointment_id: target.appointmentId } : {}),
     ...(target.callRecordId ? { call_record_id: target.callRecordId } : {}),
+    ...(target.quoteId ? { quote_id: target.quoteId } : {}),
+    ...(target.followUp ? { follow_up: true } : {}),
+    drafted_at: new Date().toISOString(),
   }
-  // A service text is only sent with proof of why. Without it the send step refuses the
-  // text even after approval, so don't put one in front of the owner.
+  // A service message is only sent with proof of why. Without it the send step refuses it
+  // even after approval, so don't put one in front of the owner.
   const payload = draft.category === "transactional" ? await servicePayload(supabase, shop.id, draft) : draft
   if (draft.category === "transactional" && !payload.service_proof) return { ok: true, status: "skipped_unverified" }
 
@@ -467,7 +513,7 @@ export async function runAutomationForTarget(
     .from("pending_actions")
     .insert({
       shop_id: shop.id,
-      action_type: "send_sms",
+      action_type: byEmail ? "send_email" : "send_sms",
       payload,
       requested_by: shop.owner_id,
     })
@@ -480,7 +526,8 @@ export async function runAutomationForTarget(
   const pendingId = (pending as { id: string }).id
 
   // The floor + entitlement + credit gates decide whether autopilot may fire.
-  let autopilot = config.mode === "autopilot" && isAutomationAutopilotAllowed(config.key)
+  // The autopilot switch was offered for texts, so an email always waits.
+  let autopilot = !byEmail && config.mode === "autopilot" && isAutomationAutopilotAllowed(config.key)
   if (autopilot && !hasPackage2(shop)) {
     autopilot = false // Core shops stay approve-first — degrade, don't drop.
   }

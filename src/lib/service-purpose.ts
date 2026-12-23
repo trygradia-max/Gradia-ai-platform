@@ -30,6 +30,11 @@ function encoded(p: Omit<Proof, "signature">) {
 function whisperFingerprint(anchor: {content: string; recorded_at: string; email_reply?: {account_id:string;message_id:string;thread_id:string|null}|null}) {
     return createHash("sha256").update(JSON.stringify([anchor.content,anchor.recorded_at,...(anchor.email_reply?[anchor.email_reply.account_id,anchor.email_reply.message_id,anchor.email_reply.thread_id]:[])])).digest("hex");
 }
+const HOUR_MS = 60*60*1000;
+/** How long an approval can wait. The facts behind the message are read again at sending, so a
+ * card about a quote or a booking may sit over a long weekend. A reply is only good while the
+ * message it answers is recent. */
+const PROOF_HOURS: Record<ServiceContext["kind"], number> = {quote:14*24,appointment:14*24,payment:14*24,reply:48,inquiry:48,call:48};
 async function validContext(db: SupabaseClient, message: ServiceMessage, context: ServiceContext) {
     if (context.kind === "inquiry") {
         const {data: inquiry, error: inquiryError} = await db.rpc("inquiry_reply_evidence", {p_shop:message.shopId,p_customer:message.customerId,p_channel:message.channel,p_destination:message.destination,p_workflow:context.id});
@@ -60,7 +65,7 @@ async function validContext(db: SupabaseClient, message: ServiceMessage, context
 export async function issueServiceProof(db: SupabaseClient, message: ServiceMessage, context: ServiceContext, executionOnly = false): Promise<string | null> {
     const secret = key();
     if (!secret || (message.actionId && !uuid.test(message.actionId)) || !await validContext(db,message,context)) return null;
-    const p: Omit<Proof,"signature"> = {version:2,nonce:randomUUID(),actionId:message.actionId ?? null,shopId:message.shopId,customerId:message.customerId,channel:message.channel,destination:message.destination,contentHash:contentHash(message),context,purpose:`service:${context.kind}`,expires:Date.now()+24*60*60*1000,...(executionOnly?{executionOnly:true as const}:{})};
+    const p: Omit<Proof,"signature"> = {version:2,nonce:randomUUID(),actionId:message.actionId ?? null,shopId:message.shopId,customerId:message.customerId,channel:message.channel,destination:message.destination,contentHash:contentHash(message),context,purpose:`service:${context.kind}`,expires:Date.now()+PROOF_HOURS[context.kind]*HOUR_MS,...(executionOnly?{executionOnly:true as const}:{})};
     return Buffer.from(JSON.stringify({...p,signature:createHmac("sha256",secret).update(encoded(p)).digest("hex")})).toString("base64url");
 }
 type ProofFailure = {code:"invalid_proof"|"expired_proof"|"context_mismatch"|"proof_lookup_failed"};

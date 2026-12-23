@@ -34,8 +34,21 @@ export const FEATURES = {
   get conversationAgent(): boolean {
     return process.env.GRADIA_CONVERSATION_AGENT?.trim() === "true"
   },
+  /**
+   * Ask Gradia is told the shop's own clock instead of UTC, so "Saturday at 3" is 3 at the
+   * shop. A prompt change, so it waits for its live test (eval/owner-agent-time.eval.test.ts).
+   */
+  get shopClockInChat(): boolean {
+    return process.env.GRADIA_SHOP_CLOCK?.trim() === "true"
+  },
   /** Letting a shop connect its own AI. Gradia is built in and ready to use, so it is hidden. */
   ownAssistant: false,
+  /**
+   * Whether a new shop must write, test and activate its own agent to finish setup. Gradia
+   * comes ready to use, so it doesn't: Setup asks for follow-ups instead. The builder stays
+   * where it is for a shop that already uses it.
+   */
+  ownerBuildsAgents: false,
   agents: {
     voice: true,
     chat: true, // the agentic runtime; catalog entry lights up in Phase 2

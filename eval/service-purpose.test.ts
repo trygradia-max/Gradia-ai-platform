@@ -39,7 +39,7 @@ it("expired proofs and a substituted conversation context fail closed",async()=>
   const decoded=JSON.parse(Buffer.from(proof!,"base64url").toString())
   decoded.context={kind:"reply",id:"different-conversation"}
   expect(await verifyServiceProof(db,message,Buffer.from(JSON.stringify(decoded)).toString("base64url"))).toBe(false)
-  clock.mockReturnValue(now+24*60*60*1000+1)
+  clock.mockReturnValue(now+14*24*60*60*1000+1)
   expect(await verifyServiceProof(db,message,proof)).toBe(false)
   expect(await evaluateCustomerSendPolicy(db,safeShop,{channel:message.channel,destination:message.destination,customerId:message.customerId,body:message.body,subject:message.subject,category:"transactional",serviceProof:proof})).toMatchObject({allowed:false,held:true})
  } finally {clock.mockRestore()}

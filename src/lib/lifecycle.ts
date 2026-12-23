@@ -14,9 +14,8 @@
  *   (<180 days) so revenue attribution (C8) keeps its meaning; after that,
  *   normal recency rules apply.
  *
- * NOT wired into vercel.json — a new cron needs founder sign-off (overnight
- * run 2026-07-08 rail). The future nightly cron should call
- * runLifecycleDerivation with the service-role client. Pre-C1-migration DBs
+ * Runs nightly inside /api/cron/reconcile (founder go-ahead 2026-12-22), with
+ * the service-role client. Pre-C1-migration DBs
  * are tolerated: the runner detects the missing `lifecycle` column and
  * no-ops with a reason instead of throwing.
  */

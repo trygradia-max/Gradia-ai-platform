@@ -162,6 +162,7 @@ async function stageEmailReminder(
     .eq("shop_id", shop.id)
     .eq("action_type", "send_email")
     .eq("payload->>appointment_id", appt.id)
+    .eq("payload->>iso_start_time", appt.scheduled_at)
     .limit(1)
   if (existingErr) throw new Error("existing reminder check failed")
   if (existing && existing.length > 0) return false
@@ -241,12 +242,10 @@ async function stageReminder(
     ? `Reminder · ${appt.service_name.trim()} tomorrow`
     : "Reminder · appointment tomorrow"
 
-  const { data: pending, error: pendingErr } = await supabase
-    .from("pending_actions")
-    .insert({
-      shop_id: appt.shop.id,
-      action_type: "send_sms",
-      payload: {
+  // Transactional, with this appointment as its proof. Without both, the send step refuses
+  // the text even after the owner approves it.
+  const payload = await servicePayload(supabase, appt.shop.id, {
+        category: "transactional",
         to_phone: appt.customer.phone,
         body: draft,
         customer_name: appt.customer.name,
@@ -255,7 +254,16 @@ async function stageReminder(
         source: "appointment_reminder",
         appointment_id: appt.id,
         iso_start_time: appt.scheduled_at,
-      },
+  })
+  // Try again next hour rather than show a card that can't be sent.
+  if (!payload.service_proof) return false
+
+  const { data: pending, error: pendingErr } = await supabase
+    .from("pending_actions")
+    .insert({
+      shop_id: appt.shop.id,
+      action_type: "send_sms",
+      payload,
       requested_by: appt.shop.owner_id,
     })
     .select("id")

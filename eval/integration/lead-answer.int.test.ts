@@ -104,9 +104,9 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("one approval answers a new website l
       expect.objectContaining({ channel: "sms", state: "no_contact" }),
       expect.objectContaining({ channel: "email", state: "yes", source: "website_form", destination: "ada.lead@example.test" }),
     ])
-    // Even with that yes, a new marketing email waits for an unsubscribe link.
+    // Even with that yes, a marketing email waits for the shop's mailing address.
     const promo = await stagePending(db, shop.shopId, shop.ownerId, "send_email", { customer_id: customerId, customer_name: "Ada Fictional", to_email: "ada.lead@example.test", subject: "Offer", body: "Fictional offer", category: "marketing", reason: null })
-    expect(await executeApproval(owner, promo, shop.shopId, { userId: shop.ownerId })).toMatchObject({ ok: false, error: expect.stringContaining("unsubscribe") })
+    expect(await executeApproval(owner, promo, shop.shopId, { userId: shop.ownerId })).toMatchObject({ ok: false, error: expect.stringContaining("mailing address") })
 
     expect((await approveLeadAnswer(command)).status).toBe("changed")
     expect(sendEmailMessage).toHaveBeenCalledTimes(1)

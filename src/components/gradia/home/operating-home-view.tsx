@@ -5,6 +5,7 @@ import { AttentionPanel } from "@/components/gradia/home/attention-panel"
 import { RecentPanel } from "@/components/gradia/home/recent-panel"
 import { AgentPanel, ChannelsPanel, MoneyPanel } from "@/components/gradia/home/side-panels"
 import { TodayPanel } from "@/components/gradia/home/today-panel"
+import { WrapUpPanel } from "@/components/gradia/home/wrap-up-panel"
 import { MetricCard, PageHeading, panelButton } from "@/components/gradia/operating-panel"
 import type { OperatingHome } from "@/lib/data/operating-home"
 import { attentionCount, formatCents, type Amount } from "@/lib/operating-home"
@@ -102,6 +103,7 @@ export function OperatingHomeView({
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-6">
           <AttentionPanel view={home.attention} />
+          {home.wrapUp && home.wrapUp.length > 0 ? <WrapUpPanel jobs={home.wrapUp} zone={home.zone} /> : null}
           <TodayPanel today={home.today} zone={home.zone} />
           <RecentPanel activity={home.activity} zone={home.zone} />
         </div>

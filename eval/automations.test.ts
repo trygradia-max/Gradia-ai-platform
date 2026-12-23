@@ -17,14 +17,14 @@ import {
 } from "@/lib/autonomy"
 
 /**
- * C5 — automation catalog locks: the 8 spec entries, the zero-behavior-
+ * C5 — automation catalog locks: the 9 entries, the zero-behavior-
  * change defaults for the pre-existing #5/#6, the money/calendar autopilot
  * floor, and source-level proof that the confirm/reminder crons kept their
  * staging machinery while consulting the catalog.
  */
 
 describe("catalog shape (spec §C5)", () => {
-  it("ships exactly the eight entries, in spec order", () => {
+  it("ships exactly the nine entries, in order", () => {
     expect(AUTOMATION_KEYS).toEqual([
       "new_lead_instant",
       "missed_call_textback",
@@ -34,6 +34,7 @@ describe("catalog shape (spec §C5)", () => {
       "appt_reminder",
       "job_completed",
       "review_request",
+      "service_due",
     ])
   })
 

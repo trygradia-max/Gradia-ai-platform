@@ -13,6 +13,7 @@
 import { runCron } from "@/lib/cron-run"
 import { closeOldPaidJobs } from "@/lib/jobs"
 import { runAutomationSweeps, type SweepStats } from "@/lib/automation-sweeps"
+import { ROUTE_SHOP_COLUMNS, type RouteShop } from "@/lib/follow-up-route"
 import { deliverLeadAlerts } from "@/lib/lead-alerts"
 import { runWhisperSuggestionSweep } from "@/lib/whisper-suggestion-sweep"
 import { createServiceClient } from "@/lib/supabase/service"
@@ -37,20 +38,17 @@ async function handle(request: Request) {
   // First, and for every shop: an owner shouldn't wait on the texting sweeps below.
   const leadAlerts = await deliverLeadAlerts(supabase)
 
-  // Only shops that can actually text; everything else has nothing to run.
+  // Shops with something to send from: a texting number, or a connected mailbox.
   const { data, error } = await supabase
     .from("shops")
-    .select("id, owner_id, name, plan, voice_addon, credit_period_start, settings")
-    .not("twilio_phone_number", "is", null)
+    .select(`id, owner_id, name, plan, voice_addon, credit_period_start, ${ROUTE_SHOP_COLUMNS}`)
+    .or("twilio_phone_number.not.is.null,aurinko_access_token_enc.not.is.null")
     .limit(500)
   if (error) {
     return Response.json({ ok: false, error: error.message }, { status: 500 })
   }
   const shops =
-    (data as Pick<
-      ShopRow,
-      "id" | "owner_id" | "name" | "plan" | "voice_addon" | "credit_period_start" | "settings"
-    >[] | null) ?? []
+    (data as unknown as (Pick<ShopRow, "owner_id" | "name" | "plan" | "voice_addon" | "credit_period_start"> & RouteShop)[] | null) ?? []
 
   const perShop: Record<string, SweepStats> = {}
   let whisperStaged = 0
@@ -60,6 +58,7 @@ async function handle(request: Request) {
     } catch (err) {
       console.error("[cron/automations] sweeps failed for", shop.id, err)
     }
+    if (!shop.twilio_phone_number) continue // Suggested texts need a number to text from.
     try {
       // C6a Whisper suggestions — metered per draft with credit pre-check
       // (fail closed inside), idempotent per suggestion ref.

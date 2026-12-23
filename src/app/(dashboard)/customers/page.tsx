@@ -13,6 +13,7 @@ import { buttonVariants } from "@/components/ui/button"
 import { listCustomersForCurrentShop } from "@/lib/data/customers"
 import { listPipelineForCurrentShop, pipelineBoardRevision } from "@/lib/data/pipeline"
 import { FEATURES } from "@/lib/features"
+import { STRINGS } from "@/lib/strings"
 import { cn } from "@/lib/utils"
 
 export const dynamic = "force-dynamic"
@@ -57,13 +58,18 @@ export default async function CustomersPage({
               New quote
             </Link>
           ) : tab === "customers" && FEATURES.customerRecovery ? (
-            <Link
-              href="/customers/recovery"
-              className={cn(buttonVariants({ size: "lg" }), "min-h-11 gap-2")}
-            >
-              <Users className="size-4" aria-hidden />
-              Import customers
-            </Link>
+            <div className="flex flex-wrap gap-2">
+              <Link href="/customers/win-back" className={cn(buttonVariants({ size: "lg", variant: "outline" }), "min-h-11")}>
+                {STRINGS.pages.winBack.link}
+              </Link>
+              <Link
+                href="/customers/recovery"
+                className={cn(buttonVariants({ size: "lg" }), "min-h-11 gap-2")}
+              >
+                <Users className="size-4" aria-hidden />
+                Import customers
+              </Link>
+            </div>
           ) : tab === "pipeline" ? (
             // The pipeline is where a first lead lands; it must be addable here, not only from Home.
             <AddLeadDialog />

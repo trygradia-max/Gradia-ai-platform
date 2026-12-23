@@ -26,7 +26,7 @@ import { loadIntakeSourceEvidence } from "@/lib/data/intake-sources"
 import { demoWorkspaceRows } from "@/lib/demo-workspace"
 import { DataExportCard } from "@/components/gradia/data-export-card"
 import { WorkingHoursCard } from "@/components/gradia/working-hours-card"
-import { getAutomationSettings } from "@/app/actions/automations"
+import { getAutomationSettings, getFollowUpReach } from "@/app/actions/automations"
 import { listPublicIntakeForms } from "@/app/actions/public-intake-forms"
 import { listPublicIntakeEvidence } from "@/app/actions/public-intake-tests"
 import { ServiceMenuCard } from "@/components/gradia/service-menu-card"
@@ -191,6 +191,7 @@ export default async function SettingsPage({
   const voiceOptions = listVoiceOptions()
   const services = await listServicesForCurrentShop()
   const automationEntries = await getAutomationSettings()
+  const followUpReach = await getFollowUpReach()
   const websiteForms = await listPublicIntakeForms(shopCtx.id)
   const websiteEvidence = await listPublicIntakeEvidence(shopCtx.id)
   const metaLeadAds = await getMetaLeadAdsState()
@@ -206,7 +207,7 @@ export default async function SettingsPage({
     { id: "starting-point", label: "Starting point" },
     { id: "services", label: "Service menu" },
     { id: "hours", label: "Working hours" },
-    { id: "automations", label: "Automations" },
+    { id: "automations", label: "Follow-ups" },
     { id: "voice", label: "Voice" },
     { id: "email", label: "Email" },
     { id: "sms", label: "SMS" },
@@ -341,7 +342,7 @@ export default async function SettingsPage({
 
         {/* C5 catalog — toggles, not a builder. */}
         <section id="automations">
-          <AutomationsCard initial={automationEntries} />
+          <AutomationsCard initial={automationEntries} reach={followUpReach} />
         </section>
 
         <section id="voice">

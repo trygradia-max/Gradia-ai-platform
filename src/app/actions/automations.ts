@@ -8,10 +8,15 @@ import {
   AUTOMATION_KEYS,
   ensureAutomationRow,
   loadAutomationConfigs,
+  turnOnFollowUps,
   type AutomationCatalogKey,
 } from "@/lib/automations"
 import { isAutomationAutopilotAllowed } from "@/lib/autonomy"
+import { cleanMailingAddress, MAILING_ADDRESS_KEY, readMailingAddress } from "@/lib/email-footer"
+import { canText, ROUTE_SHOP_COLUMNS, type RouteShop } from "@/lib/follow-up-route"
+import { hasMailCredential } from "@/lib/google-access"
 import { requireShop, requireUser } from "@/lib/shop"
+import { STRINGS } from "@/lib/strings"
 import { createClient } from "@/lib/supabase/server"
 import type { AutomationMode } from "@/lib/types/database"
 
@@ -80,6 +85,48 @@ export async function getAutomationSettings(): Promise<AutomationSettingsEntry[]
       },
     }
   })
+}
+
+export type FollowUpReach = { text: boolean; email: boolean; address: string | null }
+
+/** What can carry a follow-up today. Null when it couldn't be read. */
+export async function getFollowUpReach(): Promise<FollowUpReach | null> {
+  const shop = await requireShop()
+  const db = await createClient()
+  const { data, error } = await db.from("shops").select(`id, ${ROUTE_SHOP_COLUMNS}`).eq("id", shop.id).maybeSingle()
+  if (error || !data) return null
+  const row = data as unknown as RouteShop
+  return { text: canText(row), email: hasMailCredential(row), address: readMailingAddress(row.settings) }
+}
+
+/** Every follow-up on, each waiting for approval. */
+export async function turnOnAllFollowUps(): Promise<SaveAutomationResult> {
+  await requireUser()
+  const shop = await requireShop()
+  if (!await turnOnFollowUps(await createClient(), shop.id, { onlyNew: false })) return { ok: false, error: STRINGS.pages.followUps.failed }
+  revalidatePath("/settings")
+  revalidatePath("/setup")
+  return { ok: true }
+}
+
+export async function saveMailingAddress(raw: string): Promise<{ ok: true; address: string | null } | { ok: false; error: string }> {
+  const T = STRINGS.pages.followUps
+  await requireUser()
+  const shop = await requireShop()
+  if (typeof raw !== "string") return { ok: false, error: T.address.invalid }
+  const address = raw.trim() ? cleanMailingAddress(raw) : null
+  if (raw.trim() && !address) return { ok: false, error: T.address.invalid }
+  const db = await createClient()
+  const { data, error } = await db.from("shops").select("settings").eq("id", shop.id).single()
+  if (error || !data) return { ok: false, error: T.failed }
+  const settings = (data as { settings: Record<string, unknown> | null }).settings ?? {}
+  // Settings is one shared record: write only if nobody changed it since it was read.
+  const { data: saved, error: saveError } = await db
+    .from("shops").update({ settings: { ...settings, [MAILING_ADDRESS_KEY]: address } })
+    .eq("id", shop.id).eq("settings", JSON.stringify(settings)).select("id")
+  if (saveError || !saved?.length) return { ok: false, error: T.failed }
+  revalidatePath("/settings")
+  return { ok: true, address }
 }
 
 const saveSchema = z.object({

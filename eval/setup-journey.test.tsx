@@ -272,7 +272,7 @@ describe("path sources and dead-end links", () => {
     expect(loader).toContain('.not("result_id", "is", null)')
     // Every table read is scoped to the active shop.
     const reads = loader.split(/\.from\(/).slice(1)
-    expect(reads).toHaveLength(9)
+    expect(reads).toHaveLength(10)
     for (const read of reads) expect(read.slice(0, 320)).toMatch(/\.eq\("shop_id", (shop\.id|shopId)\)/)
   })
   it("the path panel and page view stay server-rendered with no write affordance", () => {

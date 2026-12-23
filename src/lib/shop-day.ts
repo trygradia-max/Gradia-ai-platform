@@ -210,6 +210,18 @@ export function fromZonedInputValue(value: string, zone: string): Date | null {
   return zonedTimeToInstant(date.year, date.month, date.day, hour * 60 + minute, zone)
 }
 
+/** A date and time someone gave: with its own offset it is exact, without one it is the shop's
+ *  wall clock. Never the server's. */
+export function parseShopTime(value: string, zone: string): Date | null {
+  const text = value.trim()
+  const wall = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?$/.exec(text)
+  if (wall) return fromZonedInputValue(`${wall[1]}T${wall[2]}`, zone)
+  // A date alone, or words, is not a time anyone can book.
+  if (!/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(text)) return null
+  const at = new Date(text)
+  return Number.isNaN(at.getTime()) ? null : at
+}
+
 /** "Mon, Dec 2, 6:00 PM" in the shop's zone; `withZone` adds "PST" for text that leaves the app. */
 export function formatDateTime(iso: string | Date, zone: string, options: { withZone?: boolean } = {}): string {
   return new Intl.DateTimeFormat("en-US", {

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 
+import { turnOnFollowUps } from "@/lib/automations"
 import { requireShop, requireUser } from "@/lib/shop"
 import { createClient } from "@/lib/supabase/server"
 
@@ -16,7 +17,7 @@ export type CompleteOnboardingResult =
  * owner skipped surfaces as Today-page nudges instead
  * (GRADIA_UX_ONBOARDING_SPEC Part 1).
  */
-export async function completeOnboarding(): Promise<CompleteOnboardingResult> {
+export async function completeOnboarding(options: { followUps?: boolean } = {}): Promise<CompleteOnboardingResult> {
   await requireUser()
   const shop = await requireShop()
   const supabase = await createClient()
@@ -43,6 +44,8 @@ export async function completeOnboarding(): Promise<CompleteOnboardingResult> {
   if (error) return { ok: false, error: error.message }
 
   if (!saved?.length) return { ok: false, error: "Settings changed. Refresh before continuing." }
+  // Best effort: setup is finished either way, and Setup shows whether follow-ups are on.
+  if (options.followUps === true && !await turnOnFollowUps(supabase, shop.id, { onlyNew: true })) console.error("[onboarding] follow-ups were not switched on")
   revalidatePath("/", "layout")
   return { ok: true }
 }

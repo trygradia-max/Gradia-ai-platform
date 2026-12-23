@@ -5,11 +5,15 @@ import * as React from "react"
 import { HelpTip } from "@/components/gradia/help-tip"
 import { STRINGS } from "@/lib/strings"
 import { Loader2, Zap } from "lucide-react"
+import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 
 import {
   saveAutomation,
+  saveMailingAddress,
+  turnOnAllFollowUps,
   type AutomationSettingsEntry,
+  type FollowUpReach,
 } from "@/app/actions/automations"
 import { Button } from "@/components/ui/button"
 import {
@@ -25,9 +29,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import type { AutomationMode } from "@/lib/types/database"
 import { cn } from "@/lib/utils"
+
+const T = STRINGS.pages.followUps
 
 /**
  * Automation catalog (CRM C5) — toggles, not a builder. Each entry is a
@@ -35,28 +43,79 @@ import { cn } from "@/lib/utils"
  * + run history. Autopilot always rides the same send gates as everything
  * else; money/calendar entries can't offer it at all (hard floor).
  */
-export function AutomationsCard({ initial }: { initial: AutomationSettingsEntry[] }) {
+export function AutomationsCard({ initial, reach = null }: { initial: AutomationSettingsEntry[]; reach?: FollowUpReach | null }) {
+  const router = useRouter()
+  const [busy, setBusy] = React.useState(false)
+  const carriedBy = !reach ? null : T.carriedBy[reach.text ? (reach.email ? "both" : "text") : reach.email ? "email" : "none"]
+
+  async function allOn() {
+    setBusy(true)
+    const result = await turnOnAllFollowUps().catch(() => ({ ok: false as const, error: T.failed }))
+    setBusy(false)
+    if (!result.ok) return void toast.error(result.error)
+    toast.success(T.allOnDone)
+    router.refresh()
+  }
+
   return (
     <Card className="border-border/60">
       <CardHeader>
         <CardTitle className="flex items-center gap-1.5 font-display text-lg tracking-tight">
-            Automations
-            <HelpTip label="Automations" text={STRINGS.help.settings.automations} />
+            {T.title}
+            <HelpTip label={T.title} text={STRINGS.help.settings.automations} />
           </CardTitle>
-        <p className="text-sm text-muted-foreground">
-          Eight follow-ups that run themselves. Approval mode stages every
-          message in Approvals; autopilot sends within your usual guardrails
-          (quiet hours, opt-outs, credits).
-        </p>
+        <p className="text-sm text-muted-foreground">{T.intro(initial.length)}</p>
+        {carriedBy ? <p className="text-sm text-muted-foreground">{carriedBy}</p> : null}
+        {initial.some((e) => !e.enabled) ? (
+          <Button type="button" disabled={busy} onClick={allOn} className="min-h-11 gap-1.5 self-start justify-self-start">
+            {busy ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : null}
+            {T.allOn}
+          </Button>
+        ) : null}
       </CardHeader>
       <CardContent>
+        {reach ? <MailingAddress initial={reach.address} needed={reach.email} /> : null}
         <ul className="divide-y divide-border/60">
           {initial.map((entry) => (
-            <AutomationRow key={entry.key} entry={entry} />
+            // Remounts when the saved state changes, so "Turn them all on" shows at once.
+            <AutomationRow key={`${entry.key}:${entry.enabled}:${entry.mode}`} entry={entry} />
           ))}
         </ul>
       </CardContent>
     </Card>
+  )
+}
+
+function MailingAddress({ initial, needed }: { initial: string | null; needed: boolean }) {
+  const A = T.address
+  const [value, setValue] = React.useState(initial ?? "")
+  const [saved, setSaved] = React.useState(initial ?? "")
+  const [busy, setBusy] = React.useState(false)
+  const [error, setError] = React.useState<string | null>(null)
+
+  async function save(event: React.FormEvent) {
+    event.preventDefault()
+    setBusy(true)
+    setError(null)
+    const result = await saveMailingAddress(value).catch(() => ({ ok: false as const, error: T.failed }))
+    setBusy(false)
+    if (!result.ok) return setError(result.error)
+    setValue(result.address ?? "")
+    setSaved(result.address ?? "")
+    toast.success(result.address ? A.saved : A.cleared)
+  }
+
+  return (
+    <form onSubmit={save} className="mb-4 space-y-2 border-b border-border/60 pb-4">
+      <Label htmlFor="mailing-address">{A.label}</Label>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Input id="mailing-address" autoComplete="street-address" maxLength={200} value={value} placeholder={A.placeholder} onChange={(e) => setValue(e.target.value)} aria-describedby="mailing-address-help" aria-invalid={error ? true : undefined} className="flex-1" />
+        <Button type="submit" variant="outline" disabled={busy || value.trim() === saved} className="min-h-11 sm:min-h-0">{A.save}</Button>
+      </div>
+      <p id="mailing-address-help" className="text-xs text-muted-foreground">{A.help}</p>
+      {error ? <p role="alert" className="text-xs text-status-danger-fg">{error}</p> : needed && !saved ? <p className="text-xs text-status-warning-fg">{A.missing}</p> : null}
+      <p className="text-xs text-muted-foreground">{T.consent}</p>
+    </form>
   )
 }
 

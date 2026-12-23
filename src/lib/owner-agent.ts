@@ -53,6 +53,8 @@ import { connectionStatus } from "@/lib/data/connections"
 import { draftCustomEmailForCustomer } from "@/lib/email-drafter"
 import { GRADIA_IDENTITY, GRADIA_VOICE } from "@/lib/persona"
 import { getPricing, priceUsage } from "@/lib/pricing"
+import { formatDateTime, parseShopTime, resolveTimeZone, toZonedInputValue } from "@/lib/shop-day"
+import { FEATURES } from "@/lib/features"
 import { draftCustomSmsForCustomer } from "@/lib/sms-drafter"
 import { stageOutreachPlan } from "@/lib/agent-runtime"
 import type { FreeformPlan, ServiceRow, ShopRow } from "@/lib/types/database"
@@ -775,8 +777,9 @@ export async function runOwnerTool(
       return { content: json({ error: parsed.error.issues[0]?.message ?? "Invalid input." }), isError: true }
     }
     const { customer_query, service, iso_start_time, duration_minutes } = parsed.data
-    const start = new Date(iso_start_time)
-    if (Number.isNaN(start.getTime())) {
+    const zone = resolveTimeZone(ctx.shop.timezone).zone
+    const start = parseShopTime(iso_start_time, zone)
+    if (!start) {
       return { content: json({ blocked: "That start time isn't a valid date — give a specific day and time." }), isError: false }
     }
     const matches = await resolveCustomer(ctx.supabase, ctx.shop.id, customer_query)
@@ -838,7 +841,8 @@ export async function runOwnerTool(
         staged: 1,
         who: c.name,
         service,
-        when: start.toISOString(),
+        // Said on the shop's clock, so a wrong hour is plain to the owner right here.
+        when: formatDateTime(start, zone, { withZone: true }),
         ...(availability.blocking.length > 0
           ? { conflicts: availability.blocking.map((b) => b.label) }
           : {}),
@@ -862,6 +866,12 @@ export async function runOwnerTool(
       isError: true,
     }
   }
+}
+
+/** Today on the shop's clock. Times the owner says are shop time, passed on without an offset. */
+export function shopClockNote(timezone: string | null, now: Date = new Date()): string {
+  const { zone } = resolveTimeZone(timezone)
+  return `Right now it is ${formatDateTime(now, zone, { withZone: true })} at the shop (${toZonedInputValue(now, zone)}, ${zone}). Every time the owner says is the shop's local time. For a booking, work out the date from this and pass iso_start_time as local time with no offset, like 2026-01-17T15:00 for 3 PM. Never convert it to UTC.`
 }
 
 // ---------- public entry point ----------
@@ -889,7 +899,7 @@ export async function* streamOwnerAgent(input: {
     ...OWNER_SYSTEM_BLOCKS,
     {
       type: "text" as const,
-      text: `Today is ${new Date().toISOString()} (UTC). When the owner gives a relative time like "Saturday 3pm", compute the absolute ISO 8601 datetime from this. If the timezone is ambiguous, note it so the owner can confirm in Approvals.`,
+      text: FEATURES.shopClockInChat ? shopClockNote(input.shop.timezone) : `Today is ${new Date().toISOString()} (UTC). When the owner gives a relative time like "Saturday 3pm", compute the absolute ISO 8601 datetime from this. If the timezone is ambiguous, note it so the owner can confirm in Approvals.`,
     },
   ]
   const messages: WireMessage[] = input.history.map((m) =>

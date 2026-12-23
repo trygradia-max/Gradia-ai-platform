@@ -35,8 +35,8 @@ describe("signed-out gate at the proxy", () => {
     expect(ungated).toEqual([])
   })
 
-  it("only the five intended pages are public", () => {
-    expect([...PUBLIC_PAGE_PATHS]).toEqual(["/", "/login", "/how-it-works", "/privacy", "/q/[token]"])
+  it("only the six intended pages are public", () => {
+    expect([...PUBLIC_PAGE_PATHS]).toEqual(["/", "/login", "/how-it-works", "/privacy", "/q/[token]", "/u/[token]"])
     for (const route of PUBLIC_PAGE_PATHS) expect(pathRequiresSession(route.replace(/\[[^\]]+\]/g, "x"))).toBe(false)
   })
 
