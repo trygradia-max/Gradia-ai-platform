@@ -55,8 +55,9 @@ describe("HITL floor — money & calendar actions are always human-approved", ()
     const autonomousShop = {
       settings: { autonomy: { default: "autonomous", overrides: {} } },
       plan: "active",
+      tier: "scale",
       voice_addon: true,
-    } as unknown as Pick<ShopRow, "settings" | "plan" | "voice_addon">
+    } as unknown as Pick<ShopRow, "settings" | "plan" | "tier" | "voice_addon">
 
     expect(resolveAgentMode(autonomousShop, "any-agent")).toBe("autonomous")
     for (const t of ["book_appointment", "reschedule_appointment", "cancel_appointment"] as PendingActionType[]) {
@@ -72,9 +73,9 @@ describe("autonomy resolution — safe defaults & override precedence", () => {
   // All cases here are Package 2 shops (active + voice add-on); the
   // entitlement gate itself is locked in the suite below.
   const pkg2 = (settings: unknown) =>
-    ({ settings, plan: "active", voice_addon: true }) as unknown as Pick<
+    ({ settings, plan: "active", tier: "scale", voice_addon: true }) as unknown as Pick<
       ShopRow,
-      "settings" | "plan" | "voice_addon"
+      "settings" | "plan" | "tier" | "voice_addon"
     >
 
   it("defaults to suggest (HITL) when nothing is configured", () => {
@@ -91,19 +92,19 @@ describe("autonomy resolution — safe defaults & override precedence", () => {
   })
 })
 
-describe("autonomy is gated by Package 2 (active plan + voice add-on)", () => {
-  // The trust dial is a code guardrail: autonomous mode is a Package 2
+describe("autonomy is gated by package (Scale)", () => {
+  // The trust dial is a code guardrail: autonomous mode is a Scale
   // capability, so the runtime forces "suggest" without the entitlement no
   // matter what the shop stored. Free/past_due get nothing (no free packages).
   const autonomousSettings = { autonomy: { default: "autonomous", overrides: {} } }
-  const mk = (plan: ShopRow["plan"], voice_addon: boolean) =>
-    ({ settings: autonomousSettings, plan, voice_addon }) as unknown as Pick<
+  const mk = (plan: ShopRow["plan"], voice_addon: boolean, tier: ShopRow["tier"] = "scale") =>
+    ({ settings: autonomousSettings, plan, tier, voice_addon }) as unknown as Pick<
       ShopRow,
-      "settings" | "plan" | "voice_addon"
+      "settings" | "plan" | "tier" | "voice_addon"
     >
 
   it("Core (active, no add-on) is forced to suggest even when set autonomous", () => {
-    expect(resolveAgentMode(mk("active", false), "any")).toBe("suggest")
+    expect(resolveAgentMode(mk("active", false, "core"), "any")).toBe("suggest")
   })
 
   it("free or past_due with the add-on flag is still suggest (fail-closed)", () => {
@@ -111,7 +112,8 @@ describe("autonomy is gated by Package 2 (active plan + voice add-on)", () => {
     expect(resolveAgentMode(mk("past_due", true), "any")).toBe("suggest")
   })
 
-  it("Package 2 (active + voice add-on) unlocks autonomous", () => {
+  it("only Scale unlocks autonomous", () => {
+    expect(resolveAgentMode(mk("active", true, "growth"), "any")).toBe("suggest")
     expect(resolveAgentMode(mk("active", true), "any")).toBe("autonomous")
   })
 })

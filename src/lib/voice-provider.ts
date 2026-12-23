@@ -17,6 +17,8 @@ import { randomBytes } from "node:crypto"
 
 import type { SupabaseClient } from "@supabase/supabase-js"
 
+import { normalizePhone } from "@/lib/customers"
+import { packageFor } from "@/lib/packages"
 import { allRows } from "@/lib/scale"
 import { encryptSecret, tryDecryptSecret } from "@/lib/crypto"
 import { listShopKnowledge } from "@/lib/knowledge"
@@ -26,6 +28,7 @@ import {
   createOutboundCall,
   findVoiceOption,
   importTwilioNumber,
+  setNumberRouting,
   updateAssistant,
   VAPI_TOOL_DEFINITIONS,
   VAPI_VOICE_OPTIONS,
@@ -164,9 +167,29 @@ function composeBudgetFallback(
   }
 }
 
+/**
+ * Where a call goes when every line is busy or the minutes are used up: the owner's transfer number. Never the
+ * shop's own line or its Gradia number. A shop line usually forwards to Gradia, and that would loop.
+ */
+export function overflowPhone(shop: Pick<ShopRow, "phone" | "voice_config" | "gradia_number_e164">): string | null {
+  const to = usPhone(shop.voice_config?.escalation_phone)
+  if (!to) return null
+  return [shop.phone, shop.gradia_number_e164].some((p) => usPhone(p) === to) ? null : to
+}
+
+/** Owners type "(503) 555-0142". Shops are in the US, so ten digits mean +1. */
+function usPhone(raw: string | null | undefined): string | null {
+  const digits = (raw ?? "").replace(/\D/g, "")
+  if (!raw?.trim().startsWith("+")) {
+    if (digits.length === 10) return `+1${digits}`
+    if (digits.length === 11 && digits.startsWith("1")) return `+${digits}`
+  }
+  return normalizePhone(raw)
+}
+
 export async function syncVoiceAssistant(input: {
   supabase: SupabaseClient
-  shop: VoiceShopFields & Pick<ShopRow, "voice_addon" | "voice_minutes_budget">
+  shop: VoiceShopFields & Pick<ShopRow, "voice_addon" | "voice_minutes_budget" | "tier">
   origin: string
 }): Promise<SyncAssistantResult> {
   const { supabase, shop, origin } = input
@@ -235,6 +258,12 @@ export async function syncVoiceAssistant(input: {
     if (error) {
       console.error("[voice] assistant persist failed:", error)
       return { ok: false, error: "Couldn't save the receptionist — try again." }
+    }
+    // Out of minutes: calls ring the owner instead of running up more. Otherwise the owner is the overflow line.
+    const overflow = overflowPhone(shop)
+    if (shop.vapi_phone_number_id && overflow) {
+      const stop = budget.over || !shop.voice_addon
+      await setNumberRouting(shop.vapi_phone_number_id, { assistantId: stop ? null : assistant.id, overflow })
     }
     return { ok: true, assistantId: assistant.id }
   } catch (err) {
@@ -306,6 +335,7 @@ export async function attachVoiceNumber(input: {
       twilioAuthToken: creds.authToken,
       assistantId: shop.vapi_assistant_id,
       name: `${shop.name} — Gradia`,
+      overflow: overflowPhone(shop),
     })
 
     // Belt and braces on the voice/SMS split: if the import touched the
@@ -407,7 +437,7 @@ export type VoiceBudgetState = {
  */
 export async function voiceBudgetState(
   supabase: SupabaseClient,
-  shop: Pick<ShopRow, "id" | "voice_addon" | "voice_minutes_budget">,
+  shop: Pick<ShopRow, "id" | "voice_addon" | "voice_minutes_budget" | "tier">,
   now: Date = new Date(),
   /** A caller that is about to SPEND (the test call) must not read an outage as "unused":
    *  with `failClosed` a usage-query error reports the budget as exhausted. */
@@ -452,7 +482,7 @@ export async function voiceBudgetState(
         0
       )
   const allowance =
-    (shop.voice_addon ? PLAN.VOICE_INCLUDED_MINUTES : 0) + grantedMinutes
+    (shop.voice_addon ? packageFor(shop).voiceMinutes : 0) + grantedMinutes
   const ownerCap = shop.voice_minutes_budget
   const budget =
     ownerCap != null && ownerCap > 0 ? Math.min(allowance, ownerCap) : allowance

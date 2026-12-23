@@ -7,6 +7,7 @@ import {
   creditAllowanceThisPeriod,
   creditsSpentThisPeriod,
 } from "@/lib/credits"
+import type { Tier } from "@/lib/packages"
 import { humanUnits, PLAN } from "@/lib/pricing"
 import { requireShop, requireUser } from "@/lib/shop"
 import {
@@ -15,40 +16,6 @@ import {
 import { createClient } from "@/lib/supabase/server"
 import { voiceBudgetState } from "@/lib/voice-provider"
 import type { ShopRow } from "@/lib/types/database"
-
-export type CheckoutResult =
-  | { ok: true; url: string }
-  | { ok: false; error: string }
-
-/**
- * The retired two-SKU checkout is deliberately unavailable. The replacement
- * must consume the founder-approved catalog through the still-unbuilt settlement
- * and reconciliation path; a legacy Stripe price variable cannot re-enable it.
- */
-export async function startSubscriptionCheckout(_input?: {
-  includeVoiceAddon?: boolean
-}): Promise<CheckoutResult> {
-  void _input
-  await requireUser()
-  await requireShop()
-  return {
-    ok: false,
-    error: "Founder Pilot terms are approved. Checkout remains unavailable until usage settlement, Stripe reconciliation, and release acceptance are complete.",
-  }
-}
-
-/** Retired fixed-price packs stay unavailable with the legacy catalog. */
-export async function startPackCheckout(
-  _pack: "credit" | "minute"
-): Promise<CheckoutResult> {
-  void _pack
-  await requireUser()
-  await requireShop()
-  return {
-    ok: false,
-    error: "Usage purchases remain unavailable until metering, cap enforcement, and Stripe reconciliation pass release acceptance.",
-  }
-}
 
 export type ToggleVoiceAddonResult = { ok: true } | { ok: false; error: string }
 
@@ -89,6 +56,9 @@ export async function toggleVoiceAddon(
 
 export type UsageState = {
   plan: string
+  tier: Tier
+  /** There is a Stripe customer, so the card and invoices page can open. */
+  managed: boolean
   voiceAddon: boolean
   credits: {
     used: number
@@ -121,6 +91,8 @@ export async function getUsageState(): Promise<UsageState> {
   if (!shop) {
     return {
       plan: "free",
+      tier: "core",
+      managed: false,
       voiceAddon: false,
       credits: { used: 0, allowance: 0, remaining: 0, warn: false, over: false },
       minutes: { used: 0, allowance: 0, remaining: 0, warn: false, over: false },
@@ -139,6 +111,8 @@ export async function getUsageState(): Promise<UsageState> {
 
   return {
     plan: shop.plan,
+    tier: shop.tier,
+    managed: Boolean(shop.stripe_customer_id),
     voiceAddon: shop.voice_addon,
     credits: {
       used: spent,

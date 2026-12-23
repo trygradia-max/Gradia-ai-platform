@@ -23,6 +23,8 @@
  * prompt + toolset.
  */
 
+import { STRINGS } from "@/lib/strings"
+import { packageHas } from "@/lib/packages"
 import { servicePayload } from "@/lib/service-purpose"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { z } from "zod"
@@ -562,6 +564,7 @@ export async function runOwnerTool(
   }
 
   if (block.name === "preview_outreach" || block.name === "stage_outreach") {
+    if (!packageHas(ctx.shop, "campaigns")) return { content: json({ blocked: STRINGS.packages.campaignsBlocked }), isError: false }
     const parsed = outreachSchema.safeParse(block.input)
     if (!parsed.success) {
       return {
@@ -941,6 +944,7 @@ export async function* streamOwnerAgent(input: {
 
       const result = turnResult ?? { blocks: [], stopReason: null }
       messages.push({ role: "assistant", content: result.blocks })
+      yield { type: "cost", cents: result.costCents ?? 0 }
 
       const toolUses = result.blocks.filter(
         (b): b is AnthropicToolUseBlock => b.type === "tool_use"

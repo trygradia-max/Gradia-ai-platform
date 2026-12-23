@@ -1,5 +1,7 @@
 # Founder-approved commercial catalog and margin evidence
 
+> **Superseded for selling, December 23, 2026.** Harry asked in session for packages that build on each other at an 85% margin. `src/lib/packages.ts` is now what the billing page sells: Core $199, Growth $499, Scale $999, each with everything in the one before. The margin is after direct costs only (AI, texts, calls, number, inbox, card fees), with every allowance used up. It does not cover hosting, support, pay or tax, and no shop has paid these prices yet. The Founder Pilot record below still governs the custom agent builder's sandbox checkout, which the billing page no longer shows.
+
 _Approved 2026-11-03. Catalog version `2026-11-03.v1`. This file records the
 commercial decision and its economics. It does not provision Stripe or authorize
 production billing._

@@ -1,5 +1,7 @@
 import Link from "next/link"
 
+import { packageHas } from "@/lib/packages"
+import { UpgradeNote } from "@/components/gradia/upgrade-note"
 import { SectionHeader } from "@/components/gradia/section-header"
 import { WinBackPicker } from "@/components/gradia/win-back-picker"
 import { PanelUnavailable } from "@/components/gradia/operating-panel"
@@ -31,6 +33,7 @@ export default async function WinBackPage() {
         subhead={T.subhead}
         action={<Link href="/customers?tab=customers" className={buttonVariants({ variant: "outline" })}>{T.back}</Link>}
       />
+      {shop && !packageHas(shop, "campaigns") ? <UpgradeNote feature="campaigns" /> : null}
       {!people ? (
         <PanelUnavailable title={T.unreadTitle} body={T.unreadBody} />
       ) : (

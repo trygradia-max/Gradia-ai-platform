@@ -477,6 +477,89 @@ export async function removeVoiceAddonItem(
   })
 }
 
+// ---------- Packages (core, growth, scale) ----------
+
+export type PackageSubscription = {
+  id: string
+  status: string
+  customer: string | null
+  current_period_start?: number | null
+  metadata?: { shop_id?: string } | null
+  items?: { data?: Array<{ id: string; price?: { id?: string; lookup_key?: string | null } }> }
+}
+
+/** Stripe's own current record. Every webhook reads this instead of trusting the order events arrive in. */
+export function getPackageSubscription(id: string): Promise<PackageSubscription> {
+  return stripeFetch<PackageSubscription>({ method: "GET", path: `/subscriptions/${encodeURIComponent(id)}` })
+}
+
+/** The one live price behind a lookup key. Refuses one whose amount isn't what Gradia shows. */
+export async function priceIdFor(input: { lookupKey: string; priceCents: number; monthly: boolean }): Promise<string> {
+  const found = await stripeFetch<{ data?: Array<{ id: string; unit_amount: number | null; currency: string; recurring?: { interval?: string; interval_count?: number } | null }> }>({
+    method: "GET",
+    path: "/prices",
+    body: { "lookup_keys[0]": input.lookupKey, active: true, limit: 2 },
+  })
+  const [price, extra] = found.data ?? []
+  const monthly = price?.recurring?.interval === "month" && (price.recurring.interval_count ?? 1) === 1
+  if (!price || extra || price.currency !== "usd" || price.unit_amount !== input.priceCents || (input.monthly ? !monthly : Boolean(price.recurring))) {
+    throw new StripeError(500, `Price ${input.lookupKey} is missing or doesn't match`, "price_mismatch")
+  }
+  return price.id
+}
+
+export function createPackageCheckout(input: {
+  shopId: string
+  priceId: string
+  pack?: "credit" | "minute"
+  customerId?: string | null
+  customerEmail?: string | null
+  successUrl: string
+  cancelUrl: string
+}): Promise<StripeCheckoutSession> {
+  return stripeFetch<StripeCheckoutSession>({
+    method: "POST",
+    path: "/checkout/sessions",
+    body: {
+      mode: input.pack ? "payment" : "subscription",
+      "line_items[0][price]": input.priceId,
+      "line_items[0][quantity]": 1,
+      client_reference_id: input.shopId,
+      "metadata[shop_id]": input.shopId,
+      ...(input.pack ? { "metadata[pack]": input.pack } : { "subscription_data[metadata][shop_id]": input.shopId }),
+      ...(input.customerId ? { customer: input.customerId } : { customer_email: input.customerEmail ?? undefined }),
+      success_url: input.successUrl,
+      cancel_url: input.cancelUrl,
+    },
+  })
+}
+
+/** Stripe's own page: card, invoices, cancel. With `change`, it opens on the new package and shows the amount first. */
+export function createPortalSession(input: {
+  customerId: string
+  returnUrl: string
+  change?: { subscriptionId: string; itemId: string; priceId: string }
+}): Promise<{ url: string }> {
+  const flow = "flow_data[subscription_update_confirm]"
+  return stripeFetch<{ url: string }>({
+    method: "POST",
+    path: "/billing_portal/sessions",
+    body: {
+      customer: input.customerId,
+      return_url: input.returnUrl,
+      ...(input.change
+        ? {
+            "flow_data[type]": "subscription_update_confirm",
+            [`${flow}[subscription]`]: input.change.subscriptionId,
+            [`${flow}[items][0][id]`]: input.change.itemId,
+            [`${flow}[items][0][price]`]: input.change.priceId,
+            [`${flow}[items][0][quantity]`]: 1,
+          }
+        : {}),
+    },
+  })
+}
+
 // ---------- Commercial platform billing transport (sandbox only) ----------
 
 /** Resolved, already-validated sandbox configuration. See stripe-commercial.ts. */

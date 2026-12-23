@@ -46,7 +46,7 @@ const WINDOW_UPPER_HOURS = 25
 type JoinedAppointment = AppointmentRow & {
   shop: Pick<
     ShopRow,
-    | "id" | "name" | "owner_id" | "twilio_phone_number" | "plan" | "voice_addon" | "credit_period_start" | "timezone"
+    | "id" | "name" | "owner_id" | "twilio_phone_number" | "plan" | "voice_addon" | "tier" | "credit_period_start" | "timezone"
     | "gradia_number_e164" | "a2p_status" | "a2p_verified_at" | "byo_sms_verified" | "aurinko_access_token_enc" | "settings"
   > | null
   customer: Pick<CustomerRow, "id" | "name" | "phone" | "email"> | null
@@ -78,7 +78,7 @@ async function handle(request: Request) {
     .select(
       `
         *,
-        shop:shops!inner(id, name, owner_id, twilio_phone_number, plan, voice_addon, credit_period_start, timezone,
+        shop:shops!inner(id, name, owner_id, twilio_phone_number, plan, tier, voice_addon, credit_period_start, timezone,
           gradia_number_e164, a2p_status, a2p_verified_at, byo_sms_verified, aurinko_access_token_enc, settings),
         customer:customers(id, name, phone, email)
       `

@@ -40,7 +40,7 @@ const HOUR_MS = 60 * 60 * 1000
 type JoinedAppointment = AppointmentRow & {
   shop: Pick<
     ShopRow,
-    "id" | "name" | "owner_id" | "twilio_phone_number" | "plan" | "voice_addon" | "credit_period_start" | "timezone"
+    "id" | "name" | "owner_id" | "twilio_phone_number" | "plan" | "voice_addon" | "tier" | "credit_period_start" | "timezone"
   > | null
   customer: Pick<CustomerRow, "id" | "name" | "phone"> | null
 }
@@ -74,7 +74,7 @@ async function handle(request: Request) {
     .select(
       `
         *,
-        shop:shops!inner(id, name, owner_id, twilio_phone_number, plan, voice_addon, credit_period_start, timezone),
+        shop:shops!inner(id, name, owner_id, twilio_phone_number, plan, tier, voice_addon, credit_period_start, timezone),
         customer:customers(id, name, phone)
       `
     )

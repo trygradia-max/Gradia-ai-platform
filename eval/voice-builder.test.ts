@@ -112,7 +112,7 @@ describe("voiceLaunchGate — number, assistant, test call, no shortcuts", () =>
   })
 })
 
-describe("minute allowance — 60 included + packs; warn 80%, fail closed 100%", () => {
+describe("minute allowance — the package plus packs; warn 80%, fail closed 100%", () => {
   /** usage_events minutes + credit_grants minute packs, table-aware. */
   function ledgerWith(minutes: number, packMinutes = 0): SupabaseClient {
     return {
@@ -146,14 +146,15 @@ describe("minute allowance — 60 included + packs; warn 80%, fail closed 100%",
     voice_addon = true
   ) => ({
     id: "shop-1",
+    tier: "growth" as const, // 150 minutes
     voice_addon,
     voice_minutes_budget,
   })
 
-  it("the add-on includes 60 minutes; under 80%: quiet", async () => {
+  it("Growth includes 150 minutes; under 80%: quiet", async () => {
     const state = await voiceBudgetState(ledgerWith(40), budgetShop(null))
     expect(state).toMatchObject({
-      budget: 60,
+      budget: 150,
       warn: false,
       over: false,
       usedMinutes: 40,
@@ -161,18 +162,18 @@ describe("minute allowance — 60 included + packs; warn 80%, fail closed 100%",
   })
 
   it("exactly 80% of the allowance: warn, not over", async () => {
-    const state = await voiceBudgetState(ledgerWith(48), budgetShop(null))
+    const state = await voiceBudgetState(ledgerWith(120), budgetShop(null))
     expect(state).toMatchObject({ warn: true, over: false })
   })
 
   it("at/over 100%: fail closed (take-a-message fallback on the NEXT call)", async () => {
-    expect(await voiceBudgetState(ledgerWith(60), budgetShop(null))).toMatchObject({ over: true })
-    expect(await voiceBudgetState(ledgerWith(75), budgetShop(null))).toMatchObject({ over: true })
+    expect(await voiceBudgetState(ledgerWith(150), budgetShop(null))).toMatchObject({ over: true })
+    expect(await voiceBudgetState(ledgerWith(175), budgetShop(null))).toMatchObject({ over: true })
   })
 
-  it("a $10 minute pack extends the allowance by 40", async () => {
-    const state = await voiceBudgetState(ledgerWith(70, 40), budgetShop(null))
-    expect(state).toMatchObject({ budget: 100, over: false })
+  it("a minute pack extends the allowance", async () => {
+    const state = await voiceBudgetState(ledgerWith(160, 50), budgetShop(null))
+    expect(state).toMatchObject({ budget: 200, over: false })
   })
 
   it("an owner cap below the allowance wins", async () => {
@@ -180,7 +181,7 @@ describe("minute allowance — 60 included + packs; warn 80%, fail closed 100%",
     expect(state).toMatchObject({ budget: 30, over: true })
   })
 
-  it("no voice add-on: zero allowance — voice is volume-gated off", async () => {
+  it("no receptionist in the package: zero allowance — voice is volume-gated off", async () => {
     const state = await voiceBudgetState(ledgerWith(0), budgetShop(null, false))
     expect(state).toMatchObject({ budget: 0, over: true })
   })

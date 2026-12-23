@@ -23,7 +23,7 @@ import { servicePayload } from "@/lib/service-purpose"
 import type { SupabaseClient } from "@supabase/supabase-js"
 
 import { isAutomationAutopilotAllowed } from "@/lib/autonomy"
-import { hasPackage2 } from "@/lib/entitlements"
+import { hasAutopilot } from "@/lib/entitlements"
 import { precheckCredits, type ShopCreditFields } from "@/lib/credits"
 import { recordInteraction } from "@/lib/memory"
 import { isUniqueViolation } from "@/lib/provider-events"
@@ -310,7 +310,7 @@ export async function catalogGateFor(
  */
 export async function afterCatalogStage(
   supabase: SupabaseClient,
-  shop: Pick<ShopRow, "id" | "owner_id" | "plan" | "voice_addon" | "credit_period_start">,
+  shop: Pick<ShopRow, "id" | "owner_id" | "plan" | "voice_addon" | "tier" | "credit_period_start">,
   config: AutomationConfig,
   pendingId: string,
   ref: { customerId: string | null; triggerRef: string }
@@ -351,7 +351,7 @@ export async function afterCatalogStage(
   }
 
   let autopilot = config.mode === "autopilot" && isAutomationAutopilotAllowed(config.key)
-  if (autopilot && !hasPackage2(shop)) autopilot = false
+  if (autopilot && !hasAutopilot(shop)) autopilot = false
   if (autopilot) {
     const credit = await precheckCredits(supabase, shop as ShopCreditFields, 1)
     if (!credit.ok) autopilot = false
@@ -413,7 +413,7 @@ export type AutomationRunOutcome =
  */
 export async function runAutomationForTarget(
   supabase: SupabaseClient,
-  shop: Pick<ShopRow, "id" | "owner_id" | "name" | "plan" | "voice_addon" | "credit_period_start">,
+  shop: Pick<ShopRow, "id" | "owner_id" | "name" | "plan" | "voice_addon" | "tier" | "credit_period_start">,
   config: AutomationConfig,
   target: AutomationTarget
 ): Promise<AutomationRunOutcome> {
@@ -528,7 +528,7 @@ export async function runAutomationForTarget(
   // The floor + entitlement + credit gates decide whether autopilot may fire.
   // The autopilot switch was offered for texts, so an email always waits.
   let autopilot = !byEmail && config.mode === "autopilot" && isAutomationAutopilotAllowed(config.key)
-  if (autopilot && !hasPackage2(shop)) {
+  if (autopilot && !hasAutopilot(shop)) {
     autopilot = false // Core shops stay approve-first — degrade, don't drop.
   }
   if (autopilot) {

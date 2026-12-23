@@ -9,9 +9,7 @@ import {
   getPricing,
   humanUnits,
   marginCents,
-  PLAN,
   priceUsage,
-  rolloverCredits,
   smsSegments,
   type Pricing,
 } from "@/lib/pricing"
@@ -133,12 +131,13 @@ describe("pricing config load — DB rows win, failure falls back safely", () =>
 describe("pre-check before vendor call — the allowance prevents the spend", () => {
   const shop = {
     id: "shop-1",
-    plan: "active" as const, // 1,200 included
+    plan: "active" as const,
+    tier: "core" as const, // 4,000 included
     credit_period_start: "2026-06-01T00:00:00Z",
   }
 
   it("blocks when the priced cost exceeds remaining credits", async () => {
-    const supabase = mockLedger([{ credits: 1100 }])
+    const supabase = mockLedger([{ credits: 3900 }])
     const cost = priceUsage(FIXTURE, "number_monthly").credits // 300
     const check = await precheckCredits(supabase, shop, cost)
     expect(check.ok).toBe(false)
@@ -149,7 +148,7 @@ describe("pre-check before vendor call — the allowance prevents the spend", ()
   })
 
   it("allows when the cost fits, reporting what remains", async () => {
-    const supabase = mockLedger([{ credits: 300 }])
+    const supabase = mockLedger([{ credits: 3100 }])
     const check = await precheckCredits(supabase, shop, 300)
     expect(check).toEqual({ ok: true, remaining: 900 })
   })
@@ -182,21 +181,7 @@ describe("plan structure helpers", () => {
     expect(humanUnits({ creditsRemaining: 100 }).calls).toBeNull()
   })
 
-  it("rollover: up to 25% of unused INCLUDED credits, never more", () => {
-    // barely used → capped at 25% of 1200 = 300
-    expect(rolloverCredits({ includedCredits: 1200, spentCredits: 100 })).toBe(300)
-    // mostly used → whatever's left
-    expect(rolloverCredits({ includedCredits: 1200, spentCredits: 1100 })).toBe(100)
-    // fully used / overspent → nothing rolls
-    expect(rolloverCredits({ includedCredits: 1200, spentCredits: 1200 })).toBe(0)
-    expect(rolloverCredits({ includedCredits: 1200, spentCredits: 5000 })).toBe(0)
-  })
-
-  it("locked SKU numbers match the pricing doc", () => {
-    expect(PLAN.CORE_INCLUDED_CREDITS).toBe(1200)
-    expect(PLAN.VOICE_INCLUDED_MINUTES).toBe(60)
-    expect(PLAN.CREDIT_PACK).toEqual({ credits: 950, priceCents: 1000 })
-    expect(PLAN.MINUTE_PACK).toEqual({ minutes: 40, priceCents: 1000 })
+  it("the credit prices the margin is worked out from", () => {
     expect(DEFAULT_PRICING.sms_segment.retail_cents).toBe(4)
     expect(DEFAULT_PRICING.bi_answer.retail_cents).toBe(7)
     expect(DEFAULT_PRICING.agentic_plan.retail_cents).toBe(10)

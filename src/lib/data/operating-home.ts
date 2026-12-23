@@ -97,7 +97,7 @@ export async function loadOperatingHome(now: Date = new Date()): Promise<Operati
     "shop",
     db
       .from("shops")
-      .select("timezone, settings, plan, voice_addon, voice_live, simulation_mode")
+      .select("timezone, settings, plan, tier, voice_addon, voice_live, simulation_mode")
       .eq("id", shop.id)
       .maybeSingle()
   )

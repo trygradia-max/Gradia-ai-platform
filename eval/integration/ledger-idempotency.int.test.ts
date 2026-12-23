@@ -160,6 +160,7 @@ describe.skipIf(!INTEGRATION)("ledger idempotency [integration]", () => {
       owner_id: seed.ownerId,
       name: "Integration Test Shop",
       plan: "active" as const,
+      tier: "scale" as const,
       voice_addon: false,
       credit_period_start: new Date().toISOString(),
     }

@@ -64,6 +64,8 @@ describe("service-role importer inventory (sweep visibility)", () => {
   // (trusted server-side shop resolution; no bare-id mutations; forShop
   // where it fits) and add the file here in the same PR.
   const REVIEWED_IMPORTERS = new Set([
+    // Gradia-wide spend totals and alert bookkeeping. Reads no shop's customers and writes no shop row.
+    "src/lib/platform-limits.ts",
     "src/app/actions/a2p.ts",
     // Commercial billing (PR C, sandbox only). The shop and actor are resolved
     // server-side from the signed-in session (requireShop/requireUser), never from

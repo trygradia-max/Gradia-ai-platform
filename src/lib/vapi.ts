@@ -422,6 +422,7 @@ export async function importTwilioNumber(input: {
   twilioAuthToken: string
   assistantId: string
   name: string
+  overflow?: string | null
 }): Promise<{ phoneNumberId: string }> {
   const raw = await vapiFetch<{ id?: string }>({
     method: "POST",
@@ -434,12 +435,25 @@ export async function importTwilioNumber(input: {
       assistantId: input.assistantId,
       name: input.name,
       smsEnabled: false,
+      ...(input.overflow ? { fallbackDestination: { type: "number", number: input.overflow } } : {}),
     },
   })
   if (!raw.id) {
     throw new VapiApiError(500, "Vapi did not return a phone-number id")
   }
   return { phoneNumberId: raw.id }
+}
+
+/**
+ * Who answers a number, and who gets the call when the assistant can't: every line is busy, or the assistant is
+ * taken off because the shop's minutes are used up.
+ */
+export async function setNumberRouting(phoneNumberId: string, input: { assistantId: string | null; overflow: string }): Promise<void> {
+  await vapiFetch<unknown>({
+    method: "PATCH",
+    path: `/phone-number/${encodeURIComponent(phoneNumberId)}`,
+    body: { assistantId: input.assistantId, fallbackDestination: { type: "number", number: input.overflow } },
+  })
 }
 
 export async function deletePhoneNumber(phoneNumberId: string): Promise<void> {

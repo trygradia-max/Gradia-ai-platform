@@ -13,6 +13,7 @@
  * stored setting or prompt can grant a capability the plan didn't buy.
  */
 
+import { packageHas } from "@/lib/packages"
 import type { ShopRow } from "@/lib/types/database"
 
 /**
@@ -32,4 +33,14 @@ export function hasPackage2(
   shop: Pick<ShopRow, "plan" | "voice_addon">
 ): boolean {
   return isPaid(shop) && shop.voice_addon === true
+}
+
+/**
+ * Work that runs without a yes each time. Packages (2026-12-23) keep it for Scale; Growth has the receptionist
+ * and still approves. The database checks `voice_addon` for automatic work as its own floor.
+ */
+export function hasAutopilot(
+  shop: Pick<ShopRow, "plan" | "voice_addon" | "tier">
+): boolean {
+  return hasPackage2(shop) && packageHas(shop, "autopilot")
 }

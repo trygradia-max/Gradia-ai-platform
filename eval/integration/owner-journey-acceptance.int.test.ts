@@ -40,7 +40,7 @@ import {
   runAgentRevisionEvaluation, saveAgentDefinitionRevision,
 } from "@/app/actions/agent-definitions"
 import { approveFromDashboard, rejectFromDashboard } from "@/app/actions/approvals"
-import { startSubscriptionCheckout } from "@/app/actions/billing"
+import { choosePackage } from "@/app/actions/packages"
 import { getCommercialBillingState, requestFounderPilotCheckoutAction } from "@/app/actions/commercial-billing"
 import { activatePolicyDraft, savePolicyDraft } from "@/app/actions/control-center"
 import { getLeadDetail } from "@/app/actions/pipeline"
@@ -331,7 +331,7 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("owner journey release acceptance", {
   stage("[billing-blocked] with billing not set up or not paid, nothing is charged, no Checkout opens, and activation is refused", async () => {
     expect(await getCommercialBillingState()).toMatchObject({ state: "unconfigured", eligibleToActivate: false, checkoutUrl: null })
     expect(await requestFounderPilotCheckoutAction("agents")).toMatchObject({ eligibleToActivate: false, checkoutUrl: null })
-    expect((await startSubscriptionCheckout()).ok).toBe(false)
+    expect((await choosePackage("core")).ok).toBe(false)
     const activate = () => activateAgentDefinitionRevision({ agentId, revision, expectedHash: hash, expectedPointer: null })
     expect((await activate()).ok).toBe(false)
 

@@ -1,7 +1,9 @@
 import { MessageSquareText, PhoneCall } from "lucide-react"
 
 import type { UsageState } from "@/app/actions/billing"
-import { Button } from "@/components/ui/button"
+import { buttonVariants } from "@/components/ui/button"
+import { nextTier, PACKAGES, type Tier } from "@/lib/packages"
+import { STRINGS } from "@/lib/strings"
 import { cn } from "@/lib/utils"
 
 function Bar({ used, total, warn }: { used: number; total: number; warn: boolean }) {
@@ -16,6 +18,16 @@ function Bar({ used, total, warn }: { used: number; total: number; warn: boolean
         style={{ width: `${pct}%` }}
       />
     </div>
+  )
+}
+
+/** At 80% the next package is one tap away; on the biggest one, extra credits and minutes are. */
+function NextStep({ tier }: { tier: Tier }) {
+  const next = nextTier(tier)
+  return (
+    <a href={next ? `#${next}` : "#packages-heading"} className={buttonVariants({ variant: "outline", size: "sm" })}>
+      {next ? STRINGS.packages.moveTo(PACKAGES[next].name) : STRINGS.packages.packs}
+    </a>
   )
 }
 
@@ -37,7 +49,7 @@ export function UsageMeters({ usage }: { usage: UsageState }) {
           <p className="text-sm text-foreground">
             ~{usage.human.texts} texts left
             <span className="ml-1.5 text-xs text-muted-foreground">
-              ({usage.credits.remaining} of {usage.credits.allowance} credits)
+              ({usage.credits.remaining.toLocaleString("en-US")} of {usage.credits.allowance.toLocaleString("en-US")} credits)
             </span>
           </p>
         </div>
@@ -53,15 +65,7 @@ export function UsageMeters({ usage }: { usage: UsageState }) {
                 ? "Out of credits — sending is paused until you top up or the month resets."
                 : "Running low — keep the follow-ups going?"}
             </p>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled
-              className="gap-1.5"
-            >
-              Contact Gradia to add capacity
-            </Button>
+            <NextStep tier={usage.tier} />
           </div>
         ) : null}
       </div>
@@ -90,18 +94,10 @@ export function UsageMeters({ usage }: { usage: UsageState }) {
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-status-warning/25 bg-status-warning-bg px-3 py-2">
               <p className="text-xs text-foreground">
                 {usage.minutes.over
-                  ? "Out of minutes — the receptionist takes messages until you top up or the month resets."
+                  ? "Out of minutes — calls ring your phone until you top up or the month resets."
                   : "Call volume's up — don't let the receptionist go quiet."}
               </p>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled
-                className="gap-1.5"
-              >
-                Contact Gradia to add minutes
-              </Button>
+              <NextStep tier={usage.tier} />
             </div>
           ) : null}
         </div>

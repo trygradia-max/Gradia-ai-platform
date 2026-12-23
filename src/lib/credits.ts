@@ -13,10 +13,12 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js"
 
+import { STRINGS } from "@/lib/strings"
+import { platformStopped } from "@/lib/platform-limits"
+import { packageFor } from "@/lib/packages"
 import { allRows } from "@/lib/scale"
 import { isPaid } from "@/lib/entitlements"
 import { FEATURES } from "@/lib/features"
-import { PLAN } from "@/lib/pricing"
 import { isUniqueViolation } from "@/lib/provider-events"
 import { createServiceClient } from "@/lib/supabase/service"
 import type { ShopRow, UsageEventKind } from "@/lib/types/database"
@@ -36,7 +38,7 @@ export function creditsFor(kind: UsageEventKind, quantity = 1): number {
   return (CREDIT_COST[kind] ?? 0) * Math.max(0, Math.round(quantity))
 }
 
-export type ShopCreditFields = Pick<ShopRow, "id" | "plan" | "credit_period_start">
+export type ShopCreditFields = Pick<ShopRow, "id" | "plan" | "tier" | "credit_period_start">
 
 /**
  * The ledger write goes through the service role: usage_events RLS is
@@ -132,8 +134,9 @@ export async function creditsSpentThisPeriod(
       .range(from, to)
   )
   if (error) {
+    // Unknown spend is treated as all of it: a limit that can't be read has to hold.
     console.error("[credits] spend query failed:", error)
-    return 0
+    return Infinity
   }
   return ((data as { credits: number }[] | null) ?? []).reduce(
     (sum, r) => sum + (r.credits ?? 0),
@@ -163,15 +166,15 @@ export async function creditsGrantedThisPeriod(
 
 /**
  * The shop's credit allowance this period (GRADIA_PRICING.md):
- * plan-included credits (Core = 1,200 while the subscription is active)
- * plus pack purchases and rollover grants since credit_period_start.
+ * what the package includes while the subscription is active, plus packs
+ * bought since credit_period_start. Unused credits do not roll over.
  * The cap IS the allowance; fail closed past it.
  */
 export async function creditAllowanceThisPeriod(
   supabase: SupabaseClient,
   shop: ShopCreditFields
 ): Promise<number> {
-  const included = shop.plan === "active" ? PLAN.CORE_INCLUDED_CREDITS : 0
+  const included = isPaid(shop) ? packageFor(shop).credits : 0
   return included + (await creditsGrantedThisPeriod(supabase, shop))
 }
 
@@ -240,7 +243,7 @@ export async function loadShopCreditFields(
 ): Promise<ShopCreditFields | null> {
   const { data, error } = await supabase
     .from("shops")
-    .select("id, plan, credit_period_start")
+    .select("id, plan, tier, credit_period_start")
     .eq("id", shopId)
     .maybeSingle()
   if (error || !data) return null
@@ -308,12 +311,10 @@ export async function checkFeatureAccess(
     }
   }
   if (await isOverCreditLimit(supabase, shop)) {
-    return {
-      ok: false,
-      status: 402,
-      reason:
-        "You're out of credits for this period. Add a credit pack ($10 / 950 credits) in Billing to switch everything back on.",
-    }
+    return { ok: false, status: 402, reason: STRINGS.packages.outOfCredits }
+  }
+  if (await platformStopped()) {
+    return { ok: false, status: 503, reason: STRINGS.packages.platformStopped }
   }
   return { ok: true }
 }

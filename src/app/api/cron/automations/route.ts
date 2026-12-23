@@ -10,6 +10,7 @@
  * can never double-send or bypass anything.
  */
 
+import { checkPlatformLimits } from "@/lib/platform-limits"
 import { allRows, eachLimit, rotate } from "@/lib/scale"
 import { runCron } from "@/lib/cron-run"
 import { closeOldPaidJobs } from "@/lib/jobs"
@@ -36,6 +37,12 @@ async function handle(request: Request) {
 
   const supabase = createServiceClient()
 
+  // The shared accounts, before any new spending. A failed check never stops the shops.
+  const limits = await checkPlatformLimits(supabase).catch((err: unknown) => {
+    console.error("[cron/automations] platform limits failed:", err)
+    return null
+  })
+
   // First, and for every shop: an owner shouldn't wait on the texting sweeps below.
   const leadAlerts = await deliverLeadAlerts(supabase)
 
@@ -43,7 +50,7 @@ async function handle(request: Request) {
   const { data, error } = await allRows((from, to) =>
     supabase
       .from("shops")
-      .select(`id, owner_id, name, plan, voice_addon, credit_period_start, ${ROUTE_SHOP_COLUMNS}`)
+      .select(`id, owner_id, name, plan, tier, voice_addon, credit_period_start, ${ROUTE_SHOP_COLUMNS}`)
       .or("twilio_phone_number.not.is.null,aurinko_access_token_enc.not.is.null")
       .order("id")
       .range(from, to)
@@ -52,7 +59,7 @@ async function handle(request: Request) {
     return Response.json({ ok: false, error: error.message }, { status: 500 })
   }
   const shops =
-    (data as unknown as (Pick<ShopRow, "owner_id" | "name" | "plan" | "voice_addon" | "credit_period_start"> & RouteShop)[] | null) ?? []
+    (data as unknown as (Pick<ShopRow, "owner_id" | "name" | "plan" | "voice_addon" | "tier" | "credit_period_start"> & RouteShop)[] | null) ?? []
 
   const perShop: Record<string, SweepStats> = {}
   let whisperStaged = 0
@@ -81,6 +88,7 @@ async function handle(request: Request) {
     ok: true,
     shops: shops.length,
     waiting,
+    limits: limits?.readings.map((r) => ({ kind: r.kind, percent: Math.round((r.used / r.limit) * 100) })) ?? "unread",
     closed: closed.closed,
     whisperStaged,
     leadAlerts,

@@ -31,7 +31,7 @@ import type { QuoteRow, ShopRow } from "@/lib/types/database"
 
 type SweepShop = Pick<
   ShopRow,
-  "id" | "owner_id" | "name" | "plan" | "voice_addon" | "credit_period_start"
+  "id" | "owner_id" | "name" | "plan" | "voice_addon" | "tier" | "credit_period_start"
 > & RouteShop
 
 const DAY_MS = 86_400_000

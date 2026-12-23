@@ -123,7 +123,7 @@ describe("business impact from recorded rows only", () => {
   })
 })
 
-const shop = (over: Partial<HomeShop> = {}): HomeShop => ({ timezone: ZONE, settings: {}, plan: "active", voice_addon: true, voice_live: false, simulation_mode: false, ...over })
+const shop = (over: Partial<HomeShop> = {}): HomeShop => ({ timezone: ZONE, settings: {}, plan: "active", tier: "scale", voice_addon: true, voice_live: false, simulation_mode: false, ...over })
 
 describe("agent status never claims more than the settings prove", () => {
   it("reports approval-first only when every widening switch was read", () => {
@@ -132,7 +132,7 @@ describe("agent status never claims more than the settings prove", () => {
     expect(customerActionPermission(shop(), 1)).toBe("some_automatic")
     expect(customerActionPermission(shop({ settings: { autonomy: { overrides: { send_sms: "autonomous" } } } }), 0)).toBe("some_automatic")
     // The entitlement floor in code still forces suggest.
-    expect(customerActionPermission(shop({ voice_addon: false, settings: { autonomy: { default: "autonomous" } } }), 0)).toBe("approval_required")
+    expect(customerActionPermission(shop({ tier: "growth", settings: { autonomy: { default: "autonomous" } } }), 0)).toBe("approval_required")
   })
   it("a call switch is on only with passing checks, and never 'answering'", () => {
     const calls = (state: "ready" | "action_needed") => ({ channel: "calls" as const, state, reasons: [], message: "" })

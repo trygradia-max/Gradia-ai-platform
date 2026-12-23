@@ -76,7 +76,7 @@ describe("2026-10-09 token and first-slice locks", () => {
     expect(feed).toContain('aria-pressed={filter === f}')
   })
 
-  it("Team and Settings keep presentation wrappers with truthful pilot billing copy", () => {
+  it("Team and Settings keep presentation wrappers with billing copy from strings", () => {
     const team = read("src/app/team/page.tsx")
     const panel = read("src/app/team/team-panel.tsx")
     const delivery = read("src/app/team/delivery-reviews/page.tsx")
@@ -93,8 +93,8 @@ describe("2026-10-09 token and first-slice locks", () => {
     expect(settings).not.toContain("text-muted-foreground/70")
     expect(control).toContain("SkipLink")
     expect(control).toContain("StatusPill")
-    // Copy lives in strings.ts; the page reads commercial state from the server action.
-    expect(billing).toContain("getCommercialBillingState")
+    // Copy lives in strings.ts; the page reads the package from the server action.
+    expect(billing).toContain("getUsageState")
     expect(billing).toContain("STRINGS.pages.billing")
     expect(billing).not.toContain("From $20/month")
     expect(billing).not.toContain("+$29")

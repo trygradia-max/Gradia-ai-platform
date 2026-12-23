@@ -94,6 +94,7 @@ export type SmsGate =
 type ShopTelephonyFields = Pick<
   ShopRow,
   | "id"
+  | "tier"
   | "name"
   | "twilio_subaccount_sid"
   | "twilio_subaccount_token_enc"

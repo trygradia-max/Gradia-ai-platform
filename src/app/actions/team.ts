@@ -1,12 +1,15 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import type { ShopRow } from "@/lib/types/database"
+import { packageHas } from "@/lib/packages"
 import { configuredAppOrigin } from "@/lib/app-origin"
 import { managerNotificationConfig, sendManagerNotification } from "@/lib/notification-email-provider"
 import { checkRateLimit } from "@/lib/rate-limit"
 import { STRINGS } from "@/lib/strings"
 import { createClient } from "@/lib/supabase/server"
 import {
+  APPROVAL_GRANTS,
   canTeamCommand,
   teamCommandSchema,
   type TeamWorkspace,
@@ -68,6 +71,10 @@ export async function runTeamCommand(input: unknown): Promise<TeamResult> {
         message: "Your current membership does not permit this action.",
       }
     shopName = workspace.name
+    if ((c.operation === "invite" || c.operation === "member") && c.capabilities.some((x) => APPROVAL_GRANTS.includes(x))) {
+      const { data: shop } = await db.from("shops").select("plan, tier").eq("id", c.shopId).maybeSingle()
+      if (!shop || !packageHas(shop as Pick<ShopRow, "plan" | "tier">, "manager_approvals")) return { ok: false, message: STRINGS.packages.managerApprovals }
+    }
   }
   // Database RPCs lock the shop, recheck permissions and commit audit atomically.
   const result =
@@ -117,7 +124,7 @@ export async function runTeamCommand(input: unknown): Promise<TeamResult> {
   if (result.error)
     return {
       ok: false,
-      message:
+      message: result.error.details === "seat_limit" ? STRINGS.packages.seatLimit :
         "No changes saved. Access, invitation or record state may have changed. Refresh and check with the owner.",
     }
   revalidatePath("/team")

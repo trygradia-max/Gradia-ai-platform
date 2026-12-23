@@ -53,7 +53,7 @@ async function handle(request: Request) {
     .from("shops")
     .select("*")
     .not("vapi_assistant_id", "is", null)
-    .or("vapi_stale.eq.true,and(voice_live.eq.true,voice_minutes_budget.not.is.null)")
+    .or("vapi_stale.eq.true,voice_live.eq.true")
   if (error) {
     console.error("[cron/voice-sync] shop query failed:", error)
     return Response.json({ ok: false, error: error.message }, { status: 500 })
