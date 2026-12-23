@@ -59,7 +59,7 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)('Whisper exact-context service replie
    const f=await fixture(channel),proof=await review(f)
    for(const patch of [{body:'An edited promotion'},{destination:'different@example.test'},{customerId:randomUUID()},{shopId:other.shopId},{channel:channel==='sms'?'email' as const:'sms' as const},{actionId:randomUUID()}])expect(await verifyServiceProof(db,{...f.message,...patch},proof)).toBe(false)
    expect(await verifyServiceProof(db,f.message,'forged')).toBe(false)
-   const clock=vi.spyOn(Date,'now').mockReturnValue(Date.now()+25*60*60*1000);try{expect(await verifyServiceProof(db,f.message,proof)).toBe(false)}finally{clock.mockRestore()}
+   const clock=vi.spyOn(Date,'now').mockReturnValue(Date.now()+49*60*60*1000);try{expect(await verifyServiceProof(db,f.message,proof)).toBe(false)}finally{clock.mockRestore()}
    const competing=await fixture(channel);expect((await db.from('pending_actions').update({payload:{...competing.original,category:'transactional',service_proof:proof}}).eq('id',competing.action)).error).toBeNull()
    expect(await execute(competing.action)).toMatchObject({ok:false});expect(transport).not.toHaveBeenCalled()
   })

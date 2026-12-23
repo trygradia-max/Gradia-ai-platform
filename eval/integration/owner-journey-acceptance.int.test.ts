@@ -260,14 +260,14 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("owner journey release acceptance", {
     expect(setup.test.state).toBe("not_ready")
     expect(setup.live.calls).not.toBe("on")
     expect(setup.unknown).toBe(0)
-    // The path to a first lead reads real rows (agents, leads, approvals) and every read succeeds: hours are not
-    // saved yet, so it starts at shop setup and claims nothing ahead (no agent, test, activation or proof).
+    // The path to a first lead reads real rows (follow-ups, leads, approvals) and every read succeeds: hours are not
+    // saved yet, so it starts at shop setup and claims nothing ahead. No agent has to be built.
     const facts = await loadSetupJourneyFacts()
-    expect(facts.agents).toMatchObject({ status: "ok", canManage: true, focus: null })
+    expect(facts.followUps).toEqual({ on: 2, total: 9, chosen: false })
     expect(facts.proof).toMatchObject({ realLeads: 0, proven: false })
     const path = buildSetupJourney(setup, facts)
     expect(path.current).toBe("shop")
-    expect(path.stages.map((s) => s.state)).toEqual(["needs_you", "not_yet", "not_yet", "not_yet", "not_yet"])
+    expect(path.stages.map((s) => [s.id, s.state])).toEqual([["shop", "needs_you"], ["follow_ups", "not_yet"], ["prove", "not_yet"]])
     const home = await loadOperatingHome()
     expect(home.channels && Object.values(home.channels).map((c) => c.state)).toEqual(["unavailable", "unavailable", "unavailable", "unavailable"])
     expect(home.today).toMatchObject({ total: 0 })

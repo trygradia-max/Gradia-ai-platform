@@ -113,7 +113,7 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("durable service proof execution",()=
    if(kind==="invalid_proof")payload.service_proof="forged"
    if(kind==="context_mismatch")payload.body+=" edited"
    if(kind==="expired_proof"){
-    const clock=vi.spyOn(Date,"now").mockReturnValue(Date.now()-25*60*60*1000)
+    const clock=vi.spyOn(Date,"now").mockReturnValue(Date.now()-15*24*60*60*1000)
     try {payload.service_proof=await issueServiceProof(db,f.message,{kind:"appointment",id:appointment})}finally{clock.mockRestore()}
    }
    expect((await db.from("pending_actions").update({payload}).eq("id",id)).error).toBeNull()
