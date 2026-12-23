@@ -17,6 +17,11 @@ export const MCP_READ_REQUIREMENTS: Record<string, readonly ReadRequirement[]> =
   active_leads: [{ operation: "crm.read" }],
   customer_detail: [{ operation: "crm.read" }],
   customer_timeline: [{ operation: "history.read" }],
+  daily_brief: [{ operation: "crm.read" }, { operation: "availability.read" }],
+  find_person: [{ operation: "crm.read" }],
+  customer_file: [{ operation: "crm.read" }, { operation: "history.read" }],
+  list_leads: [{ operation: "crm.read" }],
+  job_results: [{ operation: "crm.read" }],
 }
 const contextSchema = z.object({ shopId: z.string().uuid(), ownerId: z.string().uuid(), tokenId: z.string().uuid() })
 export const MCP_READ_DENIED = "This read is unavailable under current workspace authority."
