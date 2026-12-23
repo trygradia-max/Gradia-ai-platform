@@ -1,9 +1,11 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { creditStop } from "@/lib/credits"
 import { PACKAGES } from "@/lib/packages"
 import { STRINGS } from "@/lib/strings"
 import { INTEGRATION_WITH_SESSION, cleanup, ownerSessionClient, seedShop, serviceClient, type Seeded } from "./_db"
+
+vi.mock("@/lib/supabase/service", async () => ({ createServiceClient: (await import("./_db")).serviceClient }))
 
 const PASSWORD = "Synthetic-password-123!"
 

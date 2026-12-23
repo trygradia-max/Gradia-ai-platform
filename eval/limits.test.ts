@@ -46,7 +46,7 @@ describe("the hard stop", () => {
     expect(await creditStop(session, "s")).toBe(T.platformStopped)
     h.halted = false
     h.down = true
-    expect(await creditStop(session, "s")).toBe(T.outOfCredits)
+    expect(await creditStop(session, "s")).toBe(T.limitUnreadable)
     h.shop = null
     expect(await creditStop(session, "s")).toBe(T.limitUnreadable)
   })

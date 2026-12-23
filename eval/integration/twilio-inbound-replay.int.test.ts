@@ -64,6 +64,7 @@ vi.mock("@/lib/supabase/service", async () => {
             return (table: string) => {
               if (table === "usage_events" && meterFault.active) {
                 return {
+                  select: (columns: string) => target.from(table).select(columns),
                   insert: () =>
                     Promise.resolve({
                       data: null,

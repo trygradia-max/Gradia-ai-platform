@@ -262,7 +262,9 @@ export async function creditStop(fallback: SupabaseClient, shopId: string, cost 
   if (!shop) return STRINGS.packages.limitUnreadable
   if (!isPaid(shop)) return STRINGS.packages.inactive
   if (await platformStopped()) return STRINGS.packages.platformStopped
-  return cost > (await remainingCredits(db, shop)) ? STRINGS.packages.outOfCredits : null
+  const spent = await creditsSpentThisPeriod(db, shop)
+  if (!Number.isFinite(spent)) return STRINGS.packages.limitUnreadable
+  return cost > (await creditAllowanceThisPeriod(db, shop)) - spent ? STRINGS.packages.outOfCredits : null
 }
 
 export type FeatureAccess =
