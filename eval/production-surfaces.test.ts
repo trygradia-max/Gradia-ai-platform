@@ -22,9 +22,6 @@ const ENV_EXAMPLE = readFileSync(".env.example", "utf8")
 describe("env documentation (.env.example)", () => {
   const REQUIRED_NAMES = [
     // The five audit-flagged vars (P0-010 scope item 1):
-    "STRIPE_PRICE_VOICE_ADDON",
-    "STRIPE_PRICE_CREDIT_PACK",
-    "STRIPE_PRICE_MINUTE_PACK",
     "STRIPE_API_BASE",
     "GLOBAL_DAILY_COST_CEILING_CENTS",
     // Long-documented criticals that must never drop out:

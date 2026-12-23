@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
   mode: "approval",
 }))
 vi.mock("@/lib/cron-run", () => ({ runCron: (_n: string, request: Request, handle: (r: Request) => Promise<Response>) => handle(request) }))
+vi.mock("@/lib/credits", async (original) => ({ ...(await original<typeof import("@/lib/credits")>()), creditStop: vi.fn(async () => null), recordUsage: vi.fn() }))
 vi.mock("@/lib/sms-drafter", () => ({ draftAppointmentReminderSms: async () => "Text draft" }))
 vi.mock("@/lib/service-purpose", () => ({ servicePayload: async (_db: unknown, _shop: string, p: Record<string, unknown>) => ({ ...p, service_proof: "proof" }) }))
 vi.mock("@/lib/automations", async (original) => ({

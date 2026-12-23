@@ -10,7 +10,7 @@ import {
 import { parseAgentConfig } from "@/lib/agent-config-schema"
 import { planAgentFromProblem } from "@/lib/agent-planner"
 import { listAgentRunsForShop } from "@/lib/agent-runs"
-import { recordUsage } from "@/lib/credits"
+import { creditStop, recordUsage } from "@/lib/credits"
 import { getPricing, priceUsage } from "@/lib/pricing"
 import { runCustomAgent, type AgentRunOutcome } from "@/lib/agent-runtime"
 import {
@@ -37,11 +37,13 @@ export type PlanAgentResult =
 export async function planAgent(problem: string): Promise<PlanAgentResult> {
   await requireUser()
   const shop = await requireShop()
+  const supabase = await createClient()
+  const priced = priceUsage(await getPricing(supabase), "agentic_plan", 1)
+  const stopped = await creditStop(supabase, shop.id, priced.credits)
+  if (stopped) return { ok: false, error: stopped }
   const result = await planAgentFromProblem(problem)
   if (result.ok) {
     // Locked menu: 10 credits per agentic-mode plan.
-    const supabase = await createClient()
-    const priced = priceUsage(await getPricing(supabase), "agentic_plan", 1)
     await recordUsage(supabase, shop.id, "agentic_plan", {
       credits: priced.credits,
       wholesaleCost: priced.wholesale_cost,
@@ -89,6 +91,8 @@ export async function previewCustomAgentPlan(
     .single()
   const shop = data as ShopRow | null
   if (!shop) return { ok: false, error: "Shop not found." }
+  const stopped = await creditStop(supabase, shop.id)
+  if (stopped) return { ok: false, error: stopped }
   try {
     const preview = await previewFreeformPlan(supabase, shop, config.freeform)
     return { ok: true, preview }
@@ -151,7 +155,7 @@ export async function saveCustomAgent(input: {
     .single()
 
   if (error || !data) {
-    return { ok: false, error: error?.message ?? "Couldn't save the agent." }
+    return { ok: false, error: error?.message ?? "Couldn't save the custom job." }
   }
 
   revalidatePath("/agents")
@@ -206,7 +210,7 @@ export async function runCustomAgentNow(
     .eq("shop_id", shop.id)
     .single()
   if (error || !data) {
-    return { ok: false, error: error?.message ?? "Agent not found." }
+    return { ok: false, error: error?.message ?? "Custom job not found." }
   }
 
   const outcome = await runCustomAgent(supabase, data as CustomAgentRow)

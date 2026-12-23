@@ -39,7 +39,7 @@ import {
   type AurinkoMessage,
 } from "@/lib/aurinko"
 import { continueConversation } from "@/lib/conversation-agent/run"
-import { recordUsage } from "@/lib/credits"
+import { creditStop, recordUsage } from "@/lib/credits"
 import { findCustomerByChannel, findOrCreateCustomer } from "@/lib/customers"
 import { classifyEmail, type EmailClassification } from "@/lib/email-classifier"
 import { draftEmailReply } from "@/lib/email-drafter"
@@ -253,6 +253,8 @@ async function handleMessage(
     )
     return false
   }
+  // Out of credits or no package: the message is saved and shows in Conversations, but nothing reads or answers it.
+  if (await creditStop(supabase, shop.id)) return false
 
   // The boundary never throws; an unexpected crash is also a hold, never an
   // inquiry (the old catch-and-treat-as-inquiry path is gone).

@@ -4,10 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 vi.mock("server-only", () => ({}))
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }) }))
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
-const mail = vi.hoisted(() => ({ config: vi.fn(), send: vi.fn(), limit: vi.fn(), rpc: vi.fn() }))
+const mail = vi.hoisted(() => ({ people: 1, config: vi.fn(), send: vi.fn(), limit: vi.fn(), rpc: vi.fn() }))
 vi.mock("@/lib/notification-email-provider", () => ({ managerNotificationConfig: mail.config, sendManagerNotification: mail.send }))
 vi.mock("@/lib/rate-limit", async (original) => ({ ...(await original<typeof import("@/lib/rate-limit")>()), checkRateLimit: mail.limit }))
-vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ auth: { getUser: async () => ({ data: { user: { id: "owner" } }, error: null }) }, rpc: mail.rpc }) }))
+vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ auth: { getUser: async () => ({ data: { user: { id: "owner" } }, error: null }) }, rpc: mail.rpc, from: (table: string) => { const q: Record<string, unknown> = {}; for (const m of ["select", "eq"]) q[m] = () => q; q.maybeSingle = async () => ({ data: { plan: "active", tier: "core" }, error: null }); q.then = (r: (v: unknown) => unknown) => r({ count: table === "shop_memberships" ? mail.people : 0, error: null }); return q } }) }))
 
 import { runTeamCommand } from "@/app/actions/team"
 import { accessFrom, TeamPanel, type TeamData } from "@/app/team/team-panel"
@@ -281,7 +281,7 @@ describe("team", () => {
     expect([g.today, g.upcoming, g.earlier].map((l) => l.map((x) => x.id))).toEqual([["done-today", "late-today"], ["later"], ["stuck"]])
   })
   const data = (): TeamData => ({
-    zone: "America/Los_Angeles",
+    zone: "America/Los_Angeles", seats: 3,
     members: [{ id: ID(2), user_id: ID(3), display_name: "Olive", role: "owner", active: true, capabilities: [] }, { id: ID(4), user_id: ID(5), display_name: "Tess", role: "staff", active: true, capabilities: [] }],
     customers: [], assignments: [{ id: ID(6), member_id: ID(4), customer_id: null, appointment_id: ID(7) }], invitations: [], audit: [], notes: [],
     jobs: [{ id: ID(7), customer_id: ID(8), customer: { name: "Sam Carter", phone: "+15035550142" }, service_name: "Tint", scheduled_at: new Date().toISOString(), status: "checked_in", vehicle: "2018 Ford F-150" }],
@@ -319,6 +319,12 @@ describe("team", () => {
       expect(sent.body).toContain(`https://app.example.com/join#${token}`)
       expect(sent.body).toContain("Hi Tess Bcc: x,")
       expect(sent.subject).not.toMatch(/[\r\n]/)
+    })
+    it("says the package is full before any invitation goes out", async () => {
+      mail.people = 3
+      expect(await invite()).toEqual({ ok: false, message: STRINGS.packages.seatLimit })
+      expect(mail.rpc).not.toHaveBeenCalledWith("team_invite", expect.anything())
+      mail.people = 1
     })
     it.each([
       ["the sender isn't set up", () => mail.config.mockReturnValue(null)],

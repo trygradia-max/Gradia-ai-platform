@@ -50,11 +50,11 @@ function sameInstant(left: string, right: string): boolean {
 export function WhisperWorkspaceUnavailable() {
   return (
     <div className={shell}>
-      <h1 className="font-display text-2xl text-foreground">Whisper conversations</h1>
+      <h1 className="font-display text-2xl text-foreground">Conversations</h1>
       <p role="alert" className="max-w-prose text-sm">
-        Conversation workspace unavailable.{" "}
+        This shop is unavailable.{" "}
         <Link href="/team" className={textLink}>
-          Your workspaces
+          Your shops
         </Link>
       </p>
     </div>
@@ -69,7 +69,7 @@ function WorkspaceNav({
   shopId: string
 }) {
   return (
-    <nav aria-label="Conversation workspaces">
+    <nav aria-label="Your shops">
       <ul className="flex flex-wrap gap-2">
         {shops.map((shop) => {
           const current = shop.id === shopId
@@ -195,7 +195,7 @@ export function WhisperConversationList({
         <SkipLink href="#whisper-messages">Skip to open conversation</SkipLink>
       ) : null}
       <Link href="/team" className={textLink}>
-        Your workspaces
+        Your shops
       </Link>
       <header className="space-y-2">
         <p className="label-eyebrow text-muted-foreground">Whisper</p>
@@ -204,7 +204,7 @@ export function WhisperConversationList({
           tabIndex={-1}
           className="rounded-sm font-display text-2xl text-balance text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
-          Whisper conversations
+          Conversations
         </Heading>
         <p className="max-w-prose text-sm text-muted-foreground">
           Stored SMS, email and call history. Opening a thread does not send, mark it

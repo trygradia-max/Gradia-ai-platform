@@ -35,7 +35,7 @@ export default async function IntakePage({
   const db = await createClient()
   const params = await searchParams
   const workspaces = await db.rpc("team_workspaces")
-  if (workspaces.error) throw new Error("Workspace access could not be verified.")
+  if (workspaces.error) throw new Error("Shop access could not be verified.")
   const allowed = ((workspaces.data ?? []) as TeamWorkspace[]).filter(
     (w) => w.role === "owner" || (w.role === "manager" && w.capabilities.includes("crm.read"))
   )
@@ -57,7 +57,7 @@ export default async function IntakePage({
           description="Owner access or a manager CRM-read grant is required. Revoked and staff memberships cannot open intake or qualification."
           action={
             <Link href="/team" className={workspaceLink}>
-              Back to your workspaces
+              Back to your shops
             </Link>
           }
         />
@@ -94,7 +94,7 @@ export default async function IntakePage({
   return (
     <TeamChrome>
       <Link href="/team" className={workspaceLink}>
-        Your workspaces
+        Your shops
       </Link>
       <SectionHeader
         level={1}
@@ -102,7 +102,7 @@ export default async function IntakePage({
         title={`${workspace.name} · Intake review`}
         subhead="Unresolved submissions wait for an identity link. Linked intake can be qualified below. Viewing does not create a customer, record consent, send a message, or start nurture."
       />
-      <nav aria-label="Intake workspaces" className="flex flex-wrap gap-4">
+      <nav aria-label="Intake shops" className="flex flex-wrap gap-4">
         {allowed.map((w) => (
           <Link
             key={w.id}

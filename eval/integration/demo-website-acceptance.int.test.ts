@@ -44,7 +44,7 @@ vi.mock("@/lib/memory", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/memory")>()),
   recordInteraction: vi.fn(async () => ({ ok: true as const, id: randomUUID(), embedded: false })),
 }))
-vi.mock("@/lib/credits", () => ({ recordUsage: vi.fn() }))
+vi.mock("@/lib/credits", () => ({ creditStop: vi.fn(async () => null), recordUsage: vi.fn() }))
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
 // The public route runs as the service role, exactly as in production.
 vi.mock("@/lib/supabase/service", async () => {

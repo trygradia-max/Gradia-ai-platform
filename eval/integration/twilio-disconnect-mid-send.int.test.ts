@@ -22,7 +22,7 @@ vi.mock("@/lib/memory", async (original) => ({
   ...(await original<typeof import("@/lib/memory")>()),
   recordInteraction: vi.fn(async () => ({ ok: true as const, id: randomUUID(), embedded: false })),
 }))
-vi.mock("@/lib/credits", () => ({ recordUsage: vi.fn() }))
+vi.mock("@/lib/credits", () => ({ creditStop: vi.fn(async () => null), recordUsage: vi.fn() }))
 vi.mock("@/lib/pricing", async (original) => ({
   ...(await original<typeof import("@/lib/pricing")>()),
   getPricing: vi.fn(),

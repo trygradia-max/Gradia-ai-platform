@@ -179,7 +179,7 @@ describe("setup steps", () => {
   it("doesn't offer an import the plan would refuse", () => {
     render(<CustomersStep canImport={false} onBack={noop} onContinue={noop} />)
     expect(screen.queryByText("Drop your file here")).toBeNull()
-    expect(screen.getByText(/starts once your plan is active/)).toBeTruthy()
+    expect(screen.getByText(/starts once your package is active/)).toBeTruthy()
     cleanup()
     render(<CustomersStep canImport onBack={noop} onContinue={noop} />)
     expect(screen.getByText("Drop your file here")).toBeTruthy()

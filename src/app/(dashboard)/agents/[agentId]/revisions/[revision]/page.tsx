@@ -32,7 +32,7 @@ export default async function RevisionPage({ params }: { params: Promise<{ agent
     <div className="mx-auto w-full max-w-5xl space-y-8">
       <header className="space-y-3">
         <Link href={`/agents/${agentId}`} className="inline-flex min-h-11 items-center text-sm text-muted-foreground underline-offset-2 hover:text-foreground hover:underline sm:min-h-8">
-          ← {detail.status === "ok" ? detail.data.name : "Agent"}
+          ← {detail.status === "ok" ? detail.data.name : "Custom job"}
         </Link>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-2">

@@ -208,7 +208,6 @@ describe("structural locks: no owner-session writer of the server-written voice 
   it("only the reviewed trusted writers update these columns", () => {
     const writers = files.filter(f => updates(read(f)).some(u => VOICE.test(u))).map(f => f.replace(/\\/g, "/")).sort()
     expect(writers).toEqual([
-      "src/app/api/stripe/webhook/route.ts",
       "src/lib/voice-live.ts",
       "src/lib/voice-provider.ts",
     ])

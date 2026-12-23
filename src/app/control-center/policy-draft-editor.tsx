@@ -37,10 +37,10 @@ export function PolicyDraftEditor({ shopId, revision, initial, activeRevision }:
     <p className="text-sm text-muted-foreground">Applies to queued lead creation, notes, SMS/email, quotes and booking changes. Other controls remain planning-only. Messages with an unverified purpose use the strictest rule for their channel; unknown conditions use the strictest configured limit. Calendar and quote actions still require approval. Activation does not connect providers or remove release restrictions.</p>
     <fieldset disabled={pending} className="space-y-4">
       <section className="rounded-md bg-card p-4 ring-1 ring-border">
-        <h2 className="font-medium">Workspace · draft revision {currentRevision}</h2>
+        <h2 className="font-medium">Shop · draft revision {currentRevision}</h2>
         <label className="flex gap-2 py-3 text-sm"><input type="checkbox" checked={draft.enabled} onChange={e => setDraft({ ...draft, enabled: e.target.checked })} />Enable business automation in this draft</label>
         <ModeField label="Default for inherited operations" value={draft.workspaceDefault} onChange={value => setDraft({ ...draft, workspaceDefault: value })} />
-        <ModeField label="Maximum workspace mode" value={draft.workspaceCeiling} inherit={false} onChange={value => value && setDraft({ ...draft, workspaceCeiling: value })} />
+        <ModeField label="Maximum shop mode" value={draft.workspaceCeiling} inherit={false} onChange={value => value && setDraft({ ...draft, workspaceCeiling: value })} />
         <ModeField label="Current location ceiling" value={draft.locationCeiling} onChange={value => setDraft({ ...draft, locationCeiling: value })} />
       </section>
       <section className="rounded-md bg-card p-4 ring-1 ring-border"><h2 className="font-medium">Connector ceilings</h2>

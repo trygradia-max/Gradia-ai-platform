@@ -21,7 +21,7 @@ export function ManagerNotificationSettings({initial,leadAlerts=false}:{initial:
    <label className="block" htmlFor="manager-email-timezone">Timezone</label>
    <input id="manager-email-timezone" className="rounded border p-2" value={values.timezone} disabled={pending||submitted} onChange={e=>setValues({...values,timezone:e.target.value})}/>
    {hours.map(([key,label])=><div key={key}><label htmlFor={`manager-${key}`}>{label} (0–23)</label><input id={`manager-${key}`} type="number" min={0} max={23} className="ml-2 w-20 rounded border p-2" value={values[key]} disabled={pending||submitted} onChange={e=>setValues({...values,[key]:Number(e.target.value)})}/></div>)}
-   <p>Equal start/end disables quiet hours. Digests wait until the chosen hour and outside quiet hours. Only new handoffs after initial setup are eligible. Notifications contain a workspace link, not customer message content.</p>
+   <p>Equal start/end disables quiet hours. Digests wait until the chosen hour and outside quiet hours. Only new handoffs after initial setup are eligible. Notifications contain a shop link, not customer message content.</p>
    <button type="submit" className="rounded border px-4 py-2" disabled={pending||submitted}>Save notification preferences</button>
    {message&&<p role="status">{message}</p>}
    {submitted&&<p>Refresh to inspect saved preferences before another change.</p>}

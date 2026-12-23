@@ -82,7 +82,7 @@ export async function rejectDelegatedMessage(
     owner_approval_required: "Only the shop owner can decide this kind of action.",
     review_changed: "This changed or is being edited. Refresh and review it again.",
     delivery_review_required: "Sending was already attempted for this message. Use delivery review instead of rejecting it.",
-    location_unavailable: "The workspace location could not be verified.",
+    location_unavailable: "The shop location could not be verified.",
   }
   return { ok: false, message: reasons[String(data?.denied)] ?? "Rejection not confirmed. Refresh and check the queue before trying again." }
 }

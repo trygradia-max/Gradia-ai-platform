@@ -31,7 +31,7 @@ vi.mock("@/lib/knowledge", () => ({
   formatKnowledgeForPrompt: (m: Array<{ source_name: string; content: string }>) =>
     m.map((x) => `[${x.source_name}]\n${x.content}`).join("\n\n---\n\n"),
 }))
-vi.mock("@/lib/credits", () => ({ recordUsage: vi.fn(async () => "written") }))
+vi.mock("@/lib/credits", () => ({ creditStop: vi.fn(async () => null), recordUsage: vi.fn(async () => "written") }))
 vi.mock("@/lib/pricing", () => ({
   getPricing: vi.fn(async () => ({})),
   priceUsage: vi.fn(() => ({ wholesale_cost: 1, retail_cost: 0 })),

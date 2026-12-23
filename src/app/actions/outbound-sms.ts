@@ -7,6 +7,8 @@ import { revalidatePath } from "next/cache"
 import { z } from "zod"
 
 import { recordInteraction } from "@/lib/memory"
+import { creditStop, recordUsage } from "@/lib/credits"
+import { getPricing, priceUsage, smsSegments } from "@/lib/pricing"
 import { requireShop, requireUser } from "@/lib/shop"
 import { createClient } from "@/lib/supabase/server"
 import { smsGateForShop } from "@/lib/telephony-provider"
@@ -158,6 +160,11 @@ export async function sendOperatorSms(
   })
   if (!policy.allowed) return { ok: false, error: policy.reason }
 
+  const segments = smsSegments(parsed.data.body)
+  const priced = priceUsage(await getPricing(supabase), "sms_segment", segments)
+  const stopped = await creditStop(supabase, shop.id, priced.credits)
+  if (stopped) return { ok: false, error: stopped }
+
   const execution = context.service_proof ? await claimServiceExecution(supabase,{shopId:shop.id,customerId:policy.customerId,channel:"sms",destination:policy.destination,body:parsed.data.body},context.service_proof,false) : null
   if (execution && !execution.ok) return {ok:false,error:execution.reason}
 
@@ -181,6 +188,9 @@ export async function sendOperatorSms(
   }
 
   await completeServiceExecution(supabase, shop.id, execution)
+  await recordUsage(supabase, shop.id, "sms_segment", {
+    quantity: segments, credits: priced.credits, wholesaleCost: priced.wholesale_cost, retailCost: priced.retail_cost, vendorRef: sendResult.messageSid,
+  })
   await recordInteraction(supabase, {
     shopId: shop.id,
     customerId: policy.customerId,

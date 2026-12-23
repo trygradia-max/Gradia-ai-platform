@@ -16,6 +16,7 @@ import { CommandBar } from "@/components/gradia/command-bar"
 import { MobileComposer } from "@/components/gradia/mobile-composer"
 import { PageTitle } from "@/components/gradia/page-title"
 import { SetupProgressPill } from "@/components/gradia/setup-progress-pill"
+import { LimitNotice } from "@/components/gradia/limit-notice"
 import { UsagePill } from "@/components/gradia/usage-pill"
 import { countOpenApprovalsForCurrentShop } from "@/lib/data/pending-actions"
 import { getOptionalShop, listShopsForCurrentUser } from "@/lib/shop"
@@ -114,6 +115,7 @@ export async function AppShell({
             </a>
           </div>
         </header>
+        <LimitNotice />
         {/* Extra bottom padding on small screens so the fixed composer never
             covers the last card. Flush inbox pages scroll inside their panes
             from the lg breakpoint up. */}

@@ -24,7 +24,7 @@ export async function loadInboxIndex(
   const n = Number(pageParam ?? 1)
   const page = Number.isSafeInteger(n) && n > 0 && n < 100000 ? n : 1
   const workspaces = await db.rpc("team_workspaces")
-  if (workspaces.error) throw new Error("Workspace access could not be verified.")
+  if (workspaces.error) throw new Error("Shop access could not be verified.")
   const shops = ((workspaces.data ?? []) as TeamWorkspace[]).map((shop) => ({
     id: shop.id,
     name: shop.name,

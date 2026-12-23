@@ -11,7 +11,7 @@ export async function savePolicyDraft(input: unknown): Promise<{ ok: true; revis
   if (!parsed.success) return { ok: false, error: "Check the policy modes and scopes before saving." }
   await requireUser()
   const shop = await requireShop()
-  if (shop.id !== parsed.data.shopId) return { ok: false, error: "This workspace is not available." }
+  if (shop.id !== parsed.data.shopId) return { ok: false, error: "This shop is not available." }
   const db = await createClient()
   const { data, error } = await db.rpc("save_control_policy_draft", {
     p_shop: shop.id,
@@ -30,7 +30,7 @@ export async function activatePolicyDraft(input: unknown): Promise<{ ok: true; r
   if (!parsed.success) return { ok: false, error: "Reload and review the saved revision before activating." }
   await requireUser()
   const shop = await requireShop()
-  if (shop.id !== parsed.data.shopId) return { ok: false, error: "This workspace is not available." }
+  if (shop.id !== parsed.data.shopId) return { ok: false, error: "This shop is not available." }
   const db = await createClient()
   const { data, error } = await db.rpc("activate_control_policy", { p_shop: shop.id, p_revision: parsed.data.revision, p_expected_active: parsed.data.expectedActive })
   if (error || data !== parsed.data.revision) return { ok: false, error: "Activation could not be confirmed. Reload to check the active revision and your owner access." }

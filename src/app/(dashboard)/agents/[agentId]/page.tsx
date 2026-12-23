@@ -12,7 +12,7 @@ export default async function AgentDetailPage({ params }: { params: Promise<{ ag
   if (!agentId) return <DtoStateNotice kind="invalid" />
   const detail = await getAgentDetail(agentId)
   const state = pageStateFor(detail)
-  if (state) return <DtoStateNotice kind={state} retryHref={`/agents/${agentId}`} what="this agent" />
+  if (state) return <DtoStateNotice kind={state} retryHref={`/agents/${agentId}`} what="this custom job" />
   if (detail.status !== "ok") return <DtoStateNotice kind="unavailable" retryHref={`/agents/${agentId}`} />
   return <AgentDetailView detail={detail.data} />
 }

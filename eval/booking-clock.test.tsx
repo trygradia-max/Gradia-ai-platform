@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 const mocks = vi.hoisted(() => ({ db: null as unknown, prompts: [] as string[], template: "" }))
 vi.mock("server-only", () => ({}))
 vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("not found") }, useRouter: () => ({}), unstable_rethrow: () => {} }))
+vi.mock("@/lib/credits", async (original) => ({ ...(await original<typeof import("@/lib/credits")>()), creditStop: vi.fn(async () => null), recordUsage: vi.fn() }))
 vi.mock("@/lib/shop", () => ({ requireShop: async () => ({ id: "shop-a", name: "Shine Co" }) }))
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => mocks.db }))
 vi.mock("@/lib/supabase/service", () => ({ createServiceClient: () => mocks.db }))

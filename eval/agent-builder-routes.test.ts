@@ -137,7 +137,7 @@ describe("/agents (home)", () => {
     const html = await render(AgentsPage())
     expect(html).not.toContain('href="/agents/build"')
     expect(html).not.toContain("Add a custom job")
-    expect(html).toContain("Only the workspace owner can create or activate agents")
+    expect(html).toContain("Only the shop owner can create or activate custom jobs")
     expect(html).toContain("Quote follow-up")
   })
 
@@ -167,16 +167,16 @@ describe("/agents/build", () => {
   it("awaits promise searchParams and starts with a bounded name for an owner", async () => {
     actions.getAgentsHome.mockResolvedValue(ok(home()))
     const html = await render(page({}))
-    expect(html).toContain("Create a Gradia agent")
-    expect(html).toContain("Agent name")
+    expect(html).toContain("Create a custom job")
+    expect(html).toContain("Custom job name")
     expect(actions.getBuilderResume).not.toHaveBeenCalled()
   })
 
   it("a non-owner cannot start a new agent", async () => {
     actions.getAgentsHome.mockResolvedValue(ok(home({ role: "staff", canManage: false })))
     const html = await render(page({}))
-    expect(html).toContain("Only the workspace owner can create agents")
-    expect(html).not.toContain("Agent name")
+    expect(html).toContain("Only the shop owner can create custom jobs")
+    expect(html).not.toContain("Custom job name")
   })
 
   it.each([["not-a-uuid"], ["../../etc/passwd"], [""], [`${agentId}x`], [["a", "b"]]])("rejects the malformed agent param %j without reading tenant data", async (agent) => {
@@ -201,7 +201,7 @@ describe("/agents/build", () => {
   it("falls back to the Job step for an unknown step", async () => {
     actions.getBuilderResume.mockResolvedValue(ok(resume({ latestRevision: null, eligibility: null })))
     const html = await render(page({ agent: agentId, step: "hacked" }))
-    expect(html).toContain("Say what this agent is for")
+    expect(html).toContain("Say what this custom job is for")
     expect(html).toContain("No revision saved yet")
   })
 
@@ -238,7 +238,7 @@ describe("/agents/build", () => {
     actions.getBuilderResume.mockResolvedValue(ok(resume({ role: "manager", canEdit: false, editBlockedReason: "owner_required" })))
     actions.getAgentRevision.mockResolvedValue(ok(revisionDto()))
     const html = await render(page({ agent: agentId, step: "job" }))
-    expect(html).toContain("Only the workspace owner can edit or activate agents")
+    expect(html).toContain("Only the shop owner can edit or activate custom jobs")
     expect(html).toContain("<fieldset disabled")
     expect(html).not.toMatch(/>Save<\/button>/)
   })
@@ -246,7 +246,7 @@ describe("/agents/build", () => {
   it("explains an enabled legacy agent must be turned off first", async () => {
     actions.getBuilderResume.mockResolvedValue(ok(resume({ governance: "legacy_unversioned", lifecycle: "legacy_unversioned", canEdit: false, editBlockedReason: "legacy_agent_enabled", latestRevision: null, eligibility: null })))
     const html = await render(page({ agent: agentId }))
-    expect(html).toContain("legacy agent and it is turned on")
+    expect(html).toContain("legacy custom job and it is turned on")
   })
 
   it("forbidden, not-found and unavailable agents get intentional states", async () => {
@@ -313,7 +313,7 @@ describe("/agents/[agentId]", () => {
     expect(html).toContain(`href="/agents/${agentId}/revisions/2"`)
     expect(html).toContain(`href="/agents/${agentId}/revisions/1"`)
     expect(html).toContain("Continue in builder")
-    expect(html).not.toContain("Pause agent")
+    expect(html).not.toContain("Pause custom job")
     expect(html).toContain("can&#x27;t be deleted")
   })
 
@@ -321,18 +321,18 @@ describe("/agents/[agentId]", () => {
     actions.getAgentDetail.mockResolvedValue(ok(detail({ lifecycle: "active", enabled: true, activeRevision: revisionDto({ ...ref(2), isActive: true, lifecycle: "active" }) })))
     const html = await render(page(agentId))
     expect(html).toContain("Active definition: revision 2")
-    expect(html).toContain("Pause agent")
-    expect(html).toContain("Block agent")
+    expect(html).toContain("Pause custom job")
+    expect(html).toContain("Block custom job")
     expect(html).toContain("Superseded")
   })
 
   it("a manager sees the agent but no pause, block or edit controls", async () => {
     actions.getAgentDetail.mockResolvedValue(ok(detail({ role: "manager", canManage: false, lifecycle: "active", enabled: true, activeRevision: revisionDto({ isActive: true }) })))
     const html = await render(page(agentId))
-    expect(html).not.toContain("Pause agent")
-    expect(html).not.toContain("Block agent")
+    expect(html).not.toContain("Pause custom job")
+    expect(html).not.toContain("Block custom job")
     expect(html).not.toContain("Continue in builder")
-    expect(html).toContain("Only the workspace owner can edit or activate")
+    expect(html).toContain("Only the shop owner can edit or activate")
   })
 
   it.each([["paused"], ["blocked"]] as const)("shows the %s reason and says resume is a fresh activation", async (lifecycle) => {
@@ -340,15 +340,15 @@ describe("/agents/[agentId]", () => {
     const html = await render(page(agentId))
     expect(html).toContain("Customer complaint under review")
     expect(html).toContain("activate a revision again")
-    expect(html).not.toContain("Resume agent")
+    expect(html).not.toContain("Resume custom job")
   })
 
   it("explains a legacy agent honestly, including the enabled case", async () => {
     actions.getAgentDetail.mockResolvedValue(ok(detail({ governance: "legacy_unversioned", lifecycle: "legacy_unversioned", enabled: true, revisions: [] })))
     const html = await render(page(agentId))
-    expect(html).toContain("This is a legacy agent")
+    expect(html).toContain("This is a legacy custom job")
     expect(html).toContain("turned on")
-    expect(html).toContain("Define this agent")
+    expect(html).toContain("Define this custom job")
   })
 
   it("forbidden / not found / unavailable are intentional states", async () => {

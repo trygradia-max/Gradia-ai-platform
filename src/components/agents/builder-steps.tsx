@@ -163,8 +163,8 @@ export function JobStep({ form, setForm, errors, disabled }: StepProps) {
   })
   return (
     <div className="space-y-5">
-      <StepIntro title="Job">Say what this agent is for, how you will know it worked, and when it must stop. Gradia, not this text, controls what the agent is allowed to do.</StepIntro>
-      <FormField id="job-playbook" label="Operational playbook" hint="A reviewed playbook is the only way an activated agent can run code. Custom keeps this definition configuration-only.">
+      <StepIntro title="Job">Say what this custom job is for, how you will know it worked, and when it must stop. Gradia, not this text, controls what the custom job is allowed to do.</StepIntro>
+      <FormField id="job-playbook" label="Operational playbook" hint="A reviewed playbook is the only way an activated custom job can run code. Custom keeps this definition configuration-only.">
         <select className={selectClass} value={form.playbook?.id ?? "custom"} disabled={disabled} onChange={(event) => selectPlaybook(event.target.value)}>
           <option value="custom">Custom configuration (does not execute yet)</option>
           <option value="missed-lead-follow-up-v1">Missed-lead follow-up · approval drafts only</option>
@@ -211,7 +211,7 @@ export function JobStep({ form, setForm, errors, disabled }: StepProps) {
       <ListEditor
         idBase="job-stop"
         label="Stop conditions"
-        hint={`${JOB_BOUNDS.stops.minItems}–${JOB_BOUNDS.stops.maxItems} situations where the agent must stop and hand off.`}
+        hint={`${JOB_BOUNDS.stops.minItems}–${JOB_BOUNDS.stops.maxItems} situations where the custom job must stop and hand off.`}
         items={form.job.stopConditions}
         onChange={(next) => set({ stopConditions: next })}
         bounds={JOB_BOUNDS.stops}
@@ -262,7 +262,7 @@ export function KnowledgeStep({
 
   return (
     <div className="space-y-5">
-      <StepIntro title="Knowledge">Choose reviewed, published knowledge this agent may read. Drafts and revoked sources can&apos;t be selected as current.</StepIntro>
+      <StepIntro title="Knowledge">Choose reviewed, published knowledge this custom job may read. Drafts and revoked sources can&apos;t be selected as current.</StepIntro>
 
       {catalog === null ? (
         <div role="alert" className="rounded-md bg-status-warning-bg px-3 py-2 text-sm text-status-warning-fg">
@@ -330,7 +330,7 @@ export function KnowledgeStep({
 
       <fieldset className="space-y-3">
         <legend className="text-sm font-medium text-foreground">Context choices</legend>
-        <p className="text-xs text-muted-foreground">These choose what the agent can look at. They are not consent from a customer and not permission to act.</p>
+        <p className="text-xs text-muted-foreground">These choose what the custom job can look at. They are not consent from a customer and not permission to act.</p>
         <label className="flex min-h-11 items-start gap-3 text-sm">
           <input type="checkbox" className="mt-1 size-5 sm:size-4" disabled={disabled} checked={form.knowledge.includeShopKnowledge} onChange={(e) => setForm((f) => ({ ...f, knowledge: { ...f.knowledge, includeShopKnowledge: e.target.checked } }))} />
           <span>
@@ -345,7 +345,7 @@ export function KnowledgeStep({
             <span className="block text-xs text-muted-foreground">Reviewed notes about the person it is helping.</span>
           </span>
         </label>
-        <FormField id="kn-max" label="Results per lookup" hint={`${MAX_RESULTS_BOUNDS.min}–${MAX_RESULTS_BOUNDS.max}. More results use more of the agent's budget.`} error={errors["knowledge.maxResultsPerQuery"]}>
+        <FormField id="kn-max" label="Results per lookup" hint={`${MAX_RESULTS_BOUNDS.min}–${MAX_RESULTS_BOUNDS.max}. More results use more of the custom job's budget.`} error={errors["knowledge.maxResultsPerQuery"]}>
           <Input inputMode="numeric" value={form.knowledge.maxResultsPerQuery} disabled={disabled} onChange={(e) => setForm((f) => ({ ...f, knowledge: { ...f.knowledge, maxResultsPerQuery: e.target.value } }))} className="min-h-11 max-w-32 sm:min-h-8" />
         </FormField>
       </fieldset>
@@ -383,7 +383,7 @@ export function ToolsStep({
 
   return (
     <div className="space-y-5">
-      <StepIntro title="Tools">Choose what this agent may do and the highest level you will allow. Control Center decides what is actually permitted, and it can only lower these choices.</StepIntro>
+      <StepIntro title="Tools">Choose what this custom job may do and the highest level you will allow. Control Center decides what is actually permitted, and it can only lower these choices.</StepIntro>
       <p className="text-xs text-muted-foreground">
         Your choice is a <strong>requested maximum</strong>. What Gradia confirms is shown separately once you save.{" "}
         <GuardedLink href="/control-center" className="underline underline-offset-2">
@@ -501,15 +501,15 @@ export function LimitsStep({ form, setForm, errors, disabled }: StepProps) {
   )
   return (
     <div className="space-y-5">
-      <StepIntro title="Limits">Budgets cap how much an agent may attempt. They keep cost and risk bounded; they don&apos;t guarantee a good outcome.</StepIntro>
+      <StepIntro title="Limits">Budgets cap how much a custom job may attempt. They keep cost and risk bounded; they don&apos;t guarantee a good outcome.</StepIntro>
       <div className="grid gap-5 sm:grid-cols-2">
         {row("maximumStepsPerRun", "Steps per run", "Most actions in one run")}
         {row("maximumRuntimeSeconds", "Seconds per run", "Longest a run may take")}
         {row("maximumCreditsPerRun", "Credits per run", "Most usage a single run may consume")}
         {row("maximumRunsPerDay", "Runs per day", "Most runs in a day")}
       </div>
-      <p className="text-sm text-muted-foreground">Only one run happens at a time for each agent.</p>
-      <FormField id="routing" label="Model choice" hint="Cost-aware uses the least expensive option that clears the quality bar. This doesn't change what the agent is allowed to do.">
+      <p className="text-sm text-muted-foreground">Only one run happens at a time for each custom job.</p>
+      <FormField id="routing" label="Model choice" hint="Cost-aware uses the least expensive option that clears the quality bar. This doesn't change what the custom job is allowed to do.">
         <select className={selectClass} value={form.routing.strategy} disabled={disabled} onChange={(e) => setForm((f) => ({ ...f, routing: { ...f.routing, strategy: e.target.value as FormState["routing"]["strategy"] } }))}>
           <option value="cost_aware">Prefer lower cost</option>
           <option value="quality_first">Prefer best quality</option>
@@ -549,7 +549,7 @@ export function ScheduleStep({ form, setForm, errors, disabled }: StepProps) {
 
   return (
     <div className="space-y-5">
-      <StepIntro title="Schedule">Choose when this agent may start. A schedule never skips readiness, customer consent, approvals or production holds.</StepIntro>
+      <StepIntro title="Schedule">Choose when this custom job may start. A schedule never skips readiness, customer consent, approvals or production holds.</StepIntro>
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium text-foreground">Starts</legend>
         {(
@@ -634,9 +634,9 @@ function describeScheduleFromForm(form: FormState): string {
 
 
 const EVAL_ERROR_COPY: Record<string, string> = {
-  forbidden: "Only the workspace owner can run a test.",
+  forbidden: "Only the shop owner can run a test.",
   unavailable: "Gradia couldn't run the test right now. Nothing was recorded. Try again in a moment.",
-  agent_not_found: "This agent could not be found.",
+  agent_not_found: "This custom job could not be found.",
   revision_not_found: "This revision could not be found. Save it first.",
   invalid_definition: "This revision's saved definition could not be read, so it was not tested.",
 }
@@ -689,18 +689,18 @@ export function TestStep({
 
   return (
     <div className="space-y-5">
-      <StepIntro title="Test">Before an agent goes live, Gradia checks this exact saved revision. A test never sends, books or changes a record, and never calls a model.</StepIntro>
+      <StepIntro title="Test">Before a custom job goes live, Gradia checks this exact saved revision. A test never sends, books or changes a record, and never calls a model.</StepIntro>
       <div className="space-y-2 rounded-md bg-muted px-4 py-3 text-sm">
         <p className="font-medium text-foreground">Governance checks, not an answer-quality score</p>
         <p className="text-muted-foreground">
-          Gradia runs fixed safety and rule checks against this revision&apos;s tools, limits and stop conditions using Gradia&apos;s own policy engine. The result is saved as evidence for this revision only. It says nothing about how well the agent writes.
+          Gradia runs fixed safety and rule checks against this revision&apos;s tools, limits and stop conditions using Gradia&apos;s own policy engine. The result is saved as evidence for this revision only. It says nothing about how well the custom job writes.
         </p>
         <div className="flex flex-wrap items-center gap-3 pt-1">
           <Button type="button" className="min-h-11 sm:min-h-8" disabled={disabled} onClick={run}>
             {pending ? "Running checks…" : savedRevision ? `Run checks on revision ${savedRevision}` : "Save a revision first"}
           </Button>
           {hasUnsavedChanges ? <span className="text-xs text-muted-foreground">You have unsaved edits. Save them as a revision before testing.</span> : null}
-          {!canRun && savedRevision !== null ? <span className="text-xs text-muted-foreground">Only the workspace owner can run a test.</span> : null}
+          {!canRun && savedRevision !== null ? <span className="text-xs text-muted-foreground">Only the shop owner can run a test.</span> : null}
         </div>
         {message ? (
           <div role="status" aria-live="polite" className={message.tone === "good" ? "text-status-success-fg" : "text-status-danger-fg"}>

@@ -41,7 +41,7 @@ vi.mock("@/lib/memory", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/memory")>()),
   recordInteraction: vi.fn(async () => ({ ok: true as const, id: randomUUID(), embedded: false })),
 }))
-vi.mock("@/lib/credits", () => ({ recordUsage: vi.fn() }))
+vi.mock("@/lib/credits", () => ({ creditStop: vi.fn(async () => null), recordUsage: vi.fn() }))
 
 /** Whose session the server action runs as. */
 let session: { client: SupabaseClient; seed: Seeded }

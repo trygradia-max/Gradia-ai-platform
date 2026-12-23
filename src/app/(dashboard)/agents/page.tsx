@@ -23,7 +23,7 @@ export default async function AgentsPage() {
     getBaselineStartingPoint().catch(() => ({ status: "unavailable" }) as const),
     createClient().then((db) => db.from("shops").select("plan, tier").eq("id", ctx.id).maybeSingle()),
   ])
-  if (home.status === "forbidden") return <DtoStateNotice kind="forbidden" what="Gradia agents" />
-  if (home.status === "unavailable") return <DtoStateNotice kind="unavailable" retryHref="/agents" what="your agents" />
+  if (home.status === "forbidden") return <DtoStateNotice kind="forbidden" what="custom jobs" />
+  if (home.status === "unavailable") return <DtoStateNotice kind="unavailable" retryHref="/agents" what="your custom jobs" />
   return <AgentsHomeView home={home.data} crew={<CrewGrid shop={shop.data as Pick<ShopRow, "plan" | "tier"> | null} />} notice={<StartingPointAgentsNotice dto={startingPoint} />} />
 }

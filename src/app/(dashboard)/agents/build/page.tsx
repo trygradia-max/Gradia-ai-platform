@@ -34,18 +34,18 @@ export default async function AgentBuildPage({
   if (!agentId) {
     const home = await getAgentsHome()
     const state = pageStateFor(home)
-    if (state) return <DtoStateNotice kind={state} retryHref="/agents/build" what="Gradia agents" />
+    if (state) return <DtoStateNotice kind={state} retryHref="/agents/build" what="custom jobs" />
     if (home.status !== "ok") return <DtoStateNotice kind="unavailable" retryHref="/agents/build" />
     return (
       <div className="mx-auto w-full max-w-xl space-y-6">
-        <SectionHeader level={1} eyebrow="Gradia Agents" title="Create a Gradia agent" subhead="Name it first. You'll describe the job, choose what it may read and do, set limits and test it in seven short steps." />
+        <SectionHeader level={1} eyebrow="Gradia Crew" title="Create a custom job" subhead="Name it first. You'll describe the job, choose what it may read and do, set limits and test it in seven short steps." />
         {home.data.canManage ? (
           <NewAgentForm />
         ) : (
           <div role="note" className="space-y-3 rounded-md bg-muted px-4 py-3 text-sm">
-            <p>Only the workspace owner can create agents. You can review the ones that exist.</p>
+            <p>Only the shop owner can create custom jobs. You can review the ones that exist.</p>
             <Link href="/agents" className={cn(buttonVariants({ variant: "outline" }), "min-h-11")}>
-              Back to agents
+              Back to custom jobs
             </Link>
           </div>
         )}
@@ -56,7 +56,7 @@ export default async function AgentBuildPage({
   const retryHref = `/agents/build?agent=${agentId}&step=${step}`
   const resume = await getBuilderResume(agentId)
   const state = pageStateFor(resume)
-  if (state) return <DtoStateNotice kind={state} retryHref={retryHref} what="this agent" />
+  if (state) return <DtoStateNotice kind={state} retryHref={retryHref} what="this custom job" />
   if (resume.status !== "ok") return <DtoStateNotice kind="unavailable" retryHref={retryHref} />
 
   const latest = resume.data.latestRevision

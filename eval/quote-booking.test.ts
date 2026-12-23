@@ -19,6 +19,7 @@ import { draftBookingConfirmationSms } from "@/lib/sms-drafter"
  * eval/integration/quote-acceptance.int.test.ts.
  */
 
+vi.mock("@/lib/credits", async (original) => ({ ...(await original<typeof import("@/lib/credits")>()), creditStop: vi.fn(async () => null), recordUsage: vi.fn() }))
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
 vi.mock("@/lib/pipeline", () => ({
   moveLeadToStage: vi.fn(async () => true),

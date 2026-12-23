@@ -230,7 +230,7 @@ describe("Whisper conversation list presentation", () => {
     expect(open).toContain('aria-label="Conversation list"')
     expect(open).toContain('aria-label="Open conversation"')
     expect(open).toContain("Thread body")
-    expect(open).toContain("Whisper conversations")
+    expect(open).toContain("Conversations")
     expect(closed).not.toContain("hidden lg:flex")
     expect(closed).toContain('aria-label="Conversation"')
     expect(closed).not.toContain('aria-label="Open conversation"')
@@ -238,7 +238,7 @@ describe("Whisper conversation list presentation", () => {
 
   it("states when the workspace itself is unavailable", () => {
     const html = renderToStaticMarkup(createElement(WhisperWorkspaceUnavailable))
-    expect(html).toContain("Conversation workspace unavailable.")
+    expect(html).toContain("This shop is unavailable.")
     expect(html).toContain('href="/team"')
     expect(html).toContain('role="alert"')
   })
@@ -372,7 +372,7 @@ describe("Whisper loading and server boundaries", () => {
     const css = readFileSync("src/app/globals.css", "utf8")
     expect(index).toContain('db.rpc("list_whisper_threads"')
     expect(index).toContain("p_offset: (page - 1) * 20")
-    expect(index).toContain("Workspace access could not be verified.")
+    expect(index).toContain("Shop access could not be verified.")
     expect(list).toContain("loadInboxIndex")
     expect(list).toContain("FEATURES.askGradiaPage && active?.id === shop.id")
     expect(list).toContain("does not send SMS, email or call anyone.")

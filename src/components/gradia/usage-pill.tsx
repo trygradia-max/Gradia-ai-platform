@@ -1,7 +1,7 @@
 import Link from "next/link"
 import { unstable_rethrow } from "next/navigation"
 
-import { getUsageState } from "@/app/actions/billing"
+import { loadUsage } from "@/lib/data/usage"
 import { cn } from "@/lib/utils"
 
 /**
@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils"
 export async function UsagePill() {
   let usage
   try {
-    usage = await getUsageState()
+    usage = await loadUsage()
   } catch (err) {
     // `getUsageState` can reach `requireShop`, whose redirect is framework control flow.
     // Preserve that redirect; only genuine usage-read failures are best-effort here.

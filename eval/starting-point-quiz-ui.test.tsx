@@ -34,7 +34,7 @@ describe("intro", () => {
   it("explains the purpose in operator language without promising results or suggesting numbers", () => {
     mount(seed())
     const text = document.body.textContent ?? ""
-    expect(text).toContain("Gradia is the AI operations system for automotive service businesses")
+    expect(text).toContain("Gradia runs the front office for automotive shops")
     expect(text).toContain("establishes where your shop starts")
     expect(text).toContain("measure operational change honestly over time")
     expect(text).toContain("I’m not sure” is always a fine answer")
@@ -120,7 +120,7 @@ describe("a question page", () => {
     actions.saveBaselineDraft.mockReturnValueOnce(new Promise((r) => { finish = r }))
     await user.click(button(/save and continue/i))
     expect(await screen.findByText("Saving…")).toBeTruthy()
-    expect(screen.queryByText(/saved to your workspace/i)).toBeNull()
+    expect(screen.queryByText(/saved to your shop/i)).toBeNull()
     finish({ ok: true, data: { draftVersion: 1 } })
     await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: "Inquiries and calls" })).toBeTruthy())
 
@@ -150,7 +150,7 @@ describe("a question page", () => {
     await user.type(screen.getByRole("textbox", { name: /service bays or mobile crews/i }), "2")
     await user.click(button(/save and continue/i))
     expect(await screen.findByText(/couldn’t save your answers/i)).toBeTruthy()
-    expect(screen.queryByText(/saved to your workspace at/i)).toBeNull()
+    expect(screen.queryByText(/saved to your shop at/i)).toBeNull()
     expect(screen.getByRole("heading", { level: 2, name: "Your team" })).toBeTruthy()
     expect((screen.getByRole("textbox", { name: /service bays or mobile crews/i }) as HTMLInputElement).value).toBe("2")
   })

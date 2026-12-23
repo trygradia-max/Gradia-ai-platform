@@ -18,7 +18,7 @@ export default async function AgentBuildPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight">
-            Build a new agent
+            Build a new custom job
           </h1>
           <p className="text-sm text-muted-foreground">
             Tell us a problem. We&apos;ll plan a workflow you can save and

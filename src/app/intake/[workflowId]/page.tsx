@@ -88,7 +88,7 @@ export default async function IntakeHistoryPage({
     Number.isSafeInteger(page) && page > 0 && page < 100000 ? (page - 1) * 20 : -1
   const db = await createClient()
   const workspaces = await db.rpc("team_workspaces")
-  if (workspaces.error) throw new Error("Workspace access could not be verified.")
+  if (workspaces.error) throw new Error("Shop access could not be verified.")
   const allowed = ((workspaces.data ?? []) as TeamWorkspace[]).filter(
     (workspace) =>
       workspace.role === "owner" ||
@@ -109,7 +109,7 @@ export default async function IntakeHistoryPage({
           description="Owner access or a manager CRM-read grant is required. Revoked and staff memberships cannot open qualification."
           action={
             <Link href="/team" className={backLink}>
-              Back to your workspaces
+              Back to your shops
             </Link>
           }
         />

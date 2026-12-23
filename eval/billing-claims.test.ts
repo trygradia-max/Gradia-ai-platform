@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest"
 
 const customerPricingSurfaces = [
   "src/app/billing/page.tsx",
-  "src/components/gradia/billing-subscribe.tsx",
   "src/components/gradia/package-picker.tsx",
   "src/components/gradia/upgrade-note.tsx",
   "src/components/gradia/usage-meters.tsx",
@@ -47,5 +46,10 @@ describe("customer-facing billing claims", () => {
     expect(source).not.toContain("addVoiceAddonItem")
     const buying = readFileSync(resolve(process.cwd(), "src/app/actions/packages.ts"), "utf8")
     expect(buying.match(/FEATURES\.checkout/g)?.length).toBeGreaterThanOrEqual(2)
+  })
+
+  it("owner copy uses one set of words: shop, package, custom job, Gradia crew", () => {
+    const source = readFileSync(resolve(process.cwd(), "src/lib/strings.ts"), "utf8").replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "")
+    expect(source).not.toMatch(/\bworkspace\b|Gradia Agents?\b|\b[Vv]oice minutes\b|\btop up\b/)
   })
 })

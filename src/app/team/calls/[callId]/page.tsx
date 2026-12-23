@@ -24,14 +24,14 @@ export default async function TeamCallReviewPage({ params, searchParams }: { par
   await requireUser()
   const db = await createClient()
   const workspaces = await db.rpc("team_workspaces")
-  if (workspaces.error) throw new Error("Workspace access could not be verified.")
+  if (workspaces.error) throw new Error("Shop access could not be verified.")
   const workspace = pickReviewWorkspace((workspaces.data ?? []) as TeamWorkspace[], (await searchParams).shop)
   const s = STRINGS.pages.callReview
   if (!workspace) {
     return (
       <TeamChrome className="space-y-4">
         <EmptyState title={s.forbiddenTitle} description={s.forbiddenBody} />
-        <Link href="/team" className={link}>Back to your workspaces</Link>
+        <Link href="/team" className={link}>Back to your shops</Link>
       </TeamChrome>
     )
   }

@@ -20,7 +20,7 @@ vi.mock("@/lib/twilio", async original => ({ ...await original<typeof import("@/
 vi.mock("@/lib/aurinko", async original => ({ ...await original<typeof import("@/lib/aurinko")>(), getAccessTokenForShop: vi.fn(async () => "synthetic-token"), sendEmailMessage: vi.fn(async () => ({ id: "synthetic-email" })) }))
 vi.mock("@/lib/sms-drafter", async original => ({ ...await original<typeof import("@/lib/sms-drafter")>(), draftAppointmentReminderSms: async () => "Fictional reminder" }))
 vi.mock("@/lib/memory", async original => ({ ...await original<typeof import("@/lib/memory")>(), recordInteraction: vi.fn(async () => ({ ok: true as const, id: randomUUID(), embedded: false })) }))
-vi.mock("@/lib/credits", () => ({ recordUsage: vi.fn(), precheckCredits: vi.fn(async () => ({ ok: true })) }))
+vi.mock("@/lib/credits", () => ({ creditStop: vi.fn(async () => null), recordUsage: vi.fn(), precheckCredits: vi.fn(async () => ({ ok: true })) }))
 vi.mock("@/lib/pricing", async original => ({ ...await original<typeof import("@/lib/pricing")>(), getPricing: vi.fn(), priceUsage: () => ({ credits: 0, wholesale_cost: 0, retail_cost: 0 }) }))
 vi.mock("@/lib/supabase/service", async () => ({ createServiceClient: (await import("./_db")).serviceClient }))
 import { GET as reminderCron } from "@/app/api/cron/reminders/route"

@@ -176,7 +176,7 @@ export function activationBlockedMessage(code: ActivationBlockCode): string {
     case "agent_not_found":
       return "Agent not found."
     case "owner_required":
-      return "Only the workspace owner can turn on an agent."
+      return "Only the shop owner can turn on a custom job."
     default:
       return "Billing needs attention before this agent can be turned on."
   }

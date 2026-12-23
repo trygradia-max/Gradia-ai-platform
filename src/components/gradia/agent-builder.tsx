@@ -328,7 +328,7 @@ export function AgentBuilder() {
                 {saving ? (
                   <Loader2 className="size-4 animate-spin" aria-hidden />
                 ) : null}
-                Save this agent
+                Save this custom job
               </Button>
             </div>
           </CardContent>

@@ -73,7 +73,7 @@ vi.mock("@/lib/knowledge", () => ({
   searchShopKnowledge: vi.fn(async () => []),
   formatKnowledgeForPrompt: vi.fn(() => ""),
 }))
-vi.mock("@/lib/credits", () => ({
+vi.mock("@/lib/credits", () => ({ creditStop: vi.fn(async () => null),
   recordUsage: vi.fn(async () => "written"),
 }))
 vi.mock("@/lib/pricing", () => ({

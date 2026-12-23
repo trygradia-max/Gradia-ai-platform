@@ -3897,3 +3897,15 @@ PR #201 (the crew branding) merged and promoted (`539e82e`), build rule back to 
 
 [AI: claude-code] [DATE: 2026-12-23] [AREA: brand] [STATUS: done — awaiting founder review]
 Leftovers found in that live check, on `claude/brand-leftovers-20261223`: messages still quoting the retired "+$29/mo" voice add-on and "$10 / 950 credits" pack, and the old "receptionist" names in channel, agent and error text. A test now fails if a retired price returns. Left alone on purpose: the assistant's own tool text (`bi-tools.ts`) and `persona.ts` need an eval run first, and the privacy notice keeps its plain wording.
+
+[AI: claude-code] [DATE: 2026-12-23] [AREA: release] [STATUS: done — the founder said yes in session]
+PR #202 merged and promoted (`9cbd248`); build rule back to "Don't build anything". Undo: promote `539e82e`.
+
+[AI: claude-code] [DATE: 2026-12-23] [AREA: limits] [STATUS: done — awaiting founder review]
+Hard limits on `claude/limits-20261223`. Harry asked in session for user limits, hard blocks when credits run out, matching names everywhere and the old packs gone.
+Found: approving a text or email never checked credits; texts an owner sent directly were neither checked nor counted; shops without a package still had incoming messages read by AI at Gradia's cost; the daily spending stop covered only some paths; any subscription checkout carrying a shop id could activate that shop.
+Now `creditStop` guards every paid path before money or a customer's approval is spent, and `eval/limits.test.ts` fails if a new paid caller has no stop. Out of credits: nothing is sent or answered by AI, incoming texts and emails are still saved, website and Facebook leads still arrive. Out of minutes: the next call rings the transfer number. Seats: an invite past the limit is refused. A banner on every page warns at 80% and says what stopped.
+Known limits: things running at the same instant can go slightly past zero; a batch of custom jobs is checked once at its start; a live call isn't cut off (10-minute cap); while out of credits a new text or email shows in Conversations without a lead card.
+Removed: the old subscription, $10 pack and add-on code and the `STRIPE_PRICE_*` settings.
+Names: screens now say shop, package, call minutes, custom job and Gradia Crew. Code identifiers, database names, prompts, tool text and the privacy notice are unchanged. No migration, no env change, no prompt or model change.
+Stripe (live), same day: archived "Gradia Credit Pack" $10 and "Gradia Minute Pack" $10, which nothing used (no subscriptions, no payment links). Undo: open the product, menu, Unarchive. The old Core $99, Pro $149 and Operator $249 plans are still active, waiting on the founder.

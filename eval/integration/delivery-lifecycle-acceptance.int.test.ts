@@ -36,7 +36,7 @@ vi.mock("@/lib/embeddings", () => ({
 vi.mock("@/lib/sms-classifier", () => ({ classifySms: vi.fn(async () => ({ status: "ok" as const, invoked: true as const, durationMs: 1, value: { is_lead: false, customer_name: "", vehicle: "", service: "", summary: "" } })) }))
 vi.mock("@/lib/sms-drafter", async original => ({ ...await original<typeof import("@/lib/sms-drafter")>(), draftSmsReply: vi.fn(async () => ({ status: "held" as const, reason: "provider_failure" as const, reasons: ["provider_failure" as const], invoked: true, durationMs: 1 })) }))
 vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: vi.fn(async () => ({ allowed: true })) }))
-vi.mock("@/lib/credits", async original => ({ ...await original<typeof import("@/lib/credits")>(), recordUsage: vi.fn() }))
+vi.mock("@/lib/credits", async original => ({ ...await original<typeof import("@/lib/credits")>(), creditStop: async () => null, recordUsage: vi.fn() }))
 vi.mock("@/lib/pricing", async original => ({ ...await original<typeof import("@/lib/pricing")>(), getPricing: vi.fn(), priceUsage: () => ({ credits: 0, wholesale_cost: 0, retail_cost: 0 }) }))
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }))
 import { stageQualificationQuestion } from "@/app/actions/lead-qualification"

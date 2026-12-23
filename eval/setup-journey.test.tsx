@@ -96,7 +96,7 @@ describe("path to a first lead: the five owner states", () => {
   it("shop set up, no agent: create the Gradia Agent; an unsaved agent resumes its builder", () => {
     const none = journey(SET_UP, { agents: agents(null), proof: NO_PROOF })
     expect(none.current).toBe("configure")
-    expect(none.next).toEqual({ label: "Create your Gradia Agent", href: "/agents/build" })
+    expect(none.next).toEqual({ label: "Create your custom job", href: "/agents/build" })
     const unsaved = journey(SET_UP, { agents: agents(agent()), proof: NO_PROOF })
     expect(unsaved.stages[1].detail).toBe("Missed lead follow-up has no saved definition yet")
     expect(unsaved.next).toEqual({ label: "Continue building", href: `/agents/build?agent=${ID}` })
@@ -153,7 +153,7 @@ describe("path to a first lead: truthfulness", () => {
   it("unreadable sources are unknown, never done and never the owner's fault", () => {
     const j = journey(SET_UP, { agents: { status: "unavailable" }, proof: { realLeads: null, proven: null, waiting: null } })
     expect(states(j)).toEqual({ shop: "done", configure: "unknown", test: "unknown", activate: "unknown", prove: "unknown" })
-    expect(j.next).toEqual({ label: "Open Gradia Agents", href: "/agents" })
+    expect(j.next).toEqual({ label: "Open Gradia Crew", href: "/agents" })
     expect(j.stages[1].body).toBe("This could not be read just now. Nothing is assumed done or missing.")
     expect(j.summary).toContain("Nothing is assumed done.")
     // A failed builder read for the followed agent is unknown, not untested.
@@ -170,7 +170,7 @@ describe("path to a first lead: truthfulness", () => {
     const paused = agent({ lifecycle: "paused", activeRevision: ref(2), latestRevision: ref(2) })
     const j = journey(SET_UP, { agents: agents(paused), proof: NO_PROOF })
     expect(j.stages[3]).toMatchObject({ state: "attention", detail: "Paused. Nothing runs until it is activated again" })
-    expect(j.next).toEqual({ label: "Open the agent", href: `/agents/${ID}` })
+    expect(j.next).toEqual({ label: "Open the custom job", href: `/agents/${ID}` })
     const blocked = agent({ lifecycle: "blocked", activeRevision: ref(2), latestRevision: ref(2) })
     expect(journey(SET_UP, { agents: agents(blocked), proof: NO_PROOF }).stages[3].detail).toBe("Blocked. Nothing runs until the hold is cleared")
   })
@@ -178,8 +178,8 @@ describe("path to a first lead: truthfulness", () => {
   it("a non-owner is never sent into an owner-only builder action", () => {
     for (const facts of [agents(null, null, false), agents(configured, "incomplete", false), agents(configured, "complete", false)]) {
       const j = journey(SET_UP, { agents: facts, proof: NO_PROOF })
-      expect(j.next).toEqual({ label: "Open Gradia Agents", href: "/agents" })
-      expect(j.stages.find((s) => s.id === j.current)?.body).toBe("Only the workspace owner can configure, test or activate the Gradia Agent.")
+      expect(j.next).toEqual({ label: "Open Gradia Crew", href: "/agents" })
+      expect(j.stages.find((s) => s.id === j.current)?.body).toBe("Only the shop owner can configure, test or activate a custom job.")
     }
   })
 

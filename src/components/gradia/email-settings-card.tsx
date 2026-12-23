@@ -46,7 +46,7 @@ const CALLBACK_MESSAGES: Record<CallbackStatus, { kind: "success" | "error"; tex
   state_mismatch: { kind: "error", text: "Security check failed — please try again." },
   token_exchange_failed: { kind: "error", text: "Couldn't finish connecting Google — try again in a minute." },
   account_fetch_failed: { kind: "error", text: "Connected but couldn't read your account. Try disconnecting and again." },
-  subscription_failed: { kind: "error", text: "Connected but couldn't subscribe to new mail. Try disconnecting and again." },
+  subscription_failed: { kind: "error", text: "Connected, but new mail isn't coming in yet. Try disconnecting and again." },
   save_failed: { kind: "error", text: "Couldn't save the connection. Check the server logs." },
 }
 

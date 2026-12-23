@@ -104,7 +104,7 @@ export function AppSidebar({
       </SidebarHeader>
 
       <SidebarContent className="px-4 group-data-[collapsible=icon]:px-2">
-        <nav aria-label="Workspace">
+        <nav aria-label="Shop">
           <SidebarMenu className="gap-1">
             {nav.map((item) => (
               <NavRow
