@@ -22,8 +22,8 @@ import { revalidatePath } from "next/cache"
 
 import { dispatchAgentEvent } from "@/lib/agent-events"
 import { sendOpsAlert } from "@/lib/alerts"
-import { creditsSpentThisPeriod } from "@/lib/credits"
-import { PLAN, rolloverCredits } from "@/lib/pricing"
+import { PACKS } from "@/lib/packages"
+import { syncPackageSubscription } from "@/lib/plan-billing"
 import {
   getSubscriptionItems,
   verifyStripeSignature,
@@ -75,6 +75,7 @@ type StripeCheckoutSessionObj = {
   client_reference_id?: string | null
   subscription?: string | null
   mode?: string | null
+  payment_status?: string | null
   metadata?: { shop_id?: string } | null
 }
 
@@ -111,8 +112,22 @@ function planFromSubStatus(status: string | undefined | null): ShopPlan {
   }
 }
 
+/** Null when the subscription isn't one of the packages, so the older handling below still applies. */
+async function syncPackage(supabase: SupabaseClient, subscriptionId: string): Promise<Response | null> {
+  try {
+    const result = await syncPackageSubscription(supabase, subscriptionId)
+    if (result === "not_a_package") return null
+    if (result === "failed") return Response.json({ ok: false }, { status: 500 })
+    revalidatePath("/billing")
+    return Response.json({ ok: true, package: result })
+  } catch (err) {
+    console.error("[stripe webhook] package sync failed:", err)
+    return Response.json({ ok: false }, { status: 500 })
+  }
+}
+
 /**
- * Subscription lifecycle for the $20/mo Gradia plan. These are PLATFORM
+ * Subscription lifecycle from before packages. These are PLATFORM
  * events (no `account` envelope), distinct from the Connect invoice/charge
  * events below. The shop is resolved by client_reference_id (checkout) or
  * stripe_subscription_id (updates).
@@ -132,7 +147,15 @@ async function handleSubscriptionEvent(
 
   const supabase = createServiceClient()
 
-  if (eventType === "checkout.session.completed") {
+  // Packages: Stripe's current record decides, never the event. A read that fails is retried by Stripe.
+  const object = event.data?.object as { id?: string; mode?: string | null; subscription?: string | null } | undefined
+  const packageSub = eventType.startsWith("checkout.session.") ? (object?.mode === "subscription" ? object.subscription : null) : object?.id
+  if (packageSub) {
+    const result = await syncPackage(supabase, packageSub)
+    if (result) return result
+  }
+
+  if (eventType.startsWith("checkout.session.")) {
     const session = event.data?.object as StripeCheckoutSessionObj | undefined
     if (session?.mode === "payment") {
       return handlePackPurchase(supabase, session, event.id ?? null)
@@ -238,11 +261,13 @@ async function handlePackPurchase(
   if (!shopId || (pack !== "credit" && pack !== "minute")) {
     return Response.json({ ok: true, ignored: "not a pack purchase" })
   }
+  // Some ways to pay finish later. Nothing is granted until the money is in.
+  if (session.payment_status !== "paid") return Response.json({ ok: true, ignored: "not paid yet" })
   const { error } = await supabase.from("credit_grants").insert({
     shop_id: shopId,
     kind: pack === "credit" ? "credit_pack" : "minute_pack",
-    credits: pack === "credit" ? PLAN.CREDIT_PACK.credits : 0,
-    minutes: pack === "minute" ? PLAN.MINUTE_PACK.minutes : 0,
+    credits: PACKS[pack].credits,
+    minutes: PACKS[pack].minutes,
     stripe_ref: session.id ?? eventId,
   })
   if (error) {
@@ -259,9 +284,8 @@ async function handlePackPurchase(
 
 /**
  * Platform subscription renewal (invoice.paid, no Connect account
- * envelope): advance the credit period and apply rollover — up to 25% of
- * unused INCLUDED credits carry one month (as a grant in the NEW period).
- * Idempotent via the invoice id on the grant's stripe_ref.
+ * envelope) that predates packages: advance the credit period. Unused
+ * credits do not roll over.
  */
 async function handlePlatformRenewal(
   supabase: SupabaseClient,
@@ -271,6 +295,8 @@ async function handlePlatformRenewal(
   if (!subId || !invoice.id) {
     return Response.json({ ok: true, ignored: "no platform subscription" })
   }
+  const packaged = await syncPackage(supabase, subId)
+  if (packaged) return packaged
   const { data } = await supabase
     .from("shops")
     .select("id, plan, credit_period_start")
@@ -280,12 +306,6 @@ async function handlePlatformRenewal(
     (data as Pick<ShopRow, "id" | "plan" | "credit_period_start"> | null) ??
     null
   if (!shop) return Response.json({ ok: true, ignored: "no shop for sub" })
-
-  const spent = await creditsSpentThisPeriod(supabase, shop)
-  const rollover = rolloverCredits({
-    includedCredits: PLAN.CORE_INCLUDED_CREDITS,
-    spentCredits: spent,
-  })
 
   const now = new Date().toISOString()
   const { error: periodError } = await supabase
@@ -297,20 +317,8 @@ async function handlePlatformRenewal(
     return Response.json({ ok: false }, { status: 500 })
   }
 
-  if (rollover > 0) {
-    const { error } = await supabase.from("credit_grants").insert({
-      shop_id: shop.id,
-      kind: "rollover",
-      credits: rollover,
-      minutes: 0,
-      stripe_ref: invoice.id,
-    })
-    if (error && (error as { code?: string }).code !== "23505") {
-      console.error("[stripe webhook] rollover grant failed:", error)
-    }
-  }
   revalidatePath("/billing")
-  return Response.json({ ok: true, rollover })
+  return Response.json({ ok: true })
 }
 
 export async function POST(request: Request) {
@@ -335,6 +343,8 @@ export async function POST(request: Request) {
 
   if (
     eventType === "checkout.session.completed" ||
+    eventType === "checkout.session.async_payment_succeeded" ||
+    eventType === "customer.subscription.created" ||
     eventType === "customer.subscription.updated" ||
     eventType === "customer.subscription.deleted"
   ) {

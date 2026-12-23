@@ -6,6 +6,8 @@ import { describe, expect, it } from "vitest"
 const customerPricingSurfaces = [
   "src/app/billing/page.tsx",
   "src/components/gradia/billing-subscribe.tsx",
+  "src/components/gradia/package-picker.tsx",
+  "src/components/gradia/upgrade-note.tsx",
   "src/components/gradia/usage-meters.tsx",
   "src/components/gradia/commercial-billing-panel.tsx",
   "src/components/gradia/founder-pilot-terms.tsx",
@@ -27,7 +29,7 @@ describe("customer-facing billing claims", () => {
     }
   })
 
-  it("cannot call the retired checkout, pack, or add-on purchase adapters", () => {
+  it("cannot call the retired checkout or add-on, and buying is behind the switch", () => {
     const source = readFileSync(
       resolve(process.cwd(), "src/app/actions/billing.ts"),
       "utf8"
@@ -35,7 +37,7 @@ describe("customer-facing billing claims", () => {
     expect(source).not.toContain("createSubscriptionCheckoutSession")
     expect(source).not.toContain("createPackCheckoutSession")
     expect(source).not.toContain("addVoiceAddonItem")
-    expect(source).toContain("Founder Pilot terms are approved")
-    expect(source).toContain("Checkout remains unavailable")
+    const buying = readFileSync(resolve(process.cwd(), "src/app/actions/packages.ts"), "utf8")
+    expect(buying.match(/FEATURES\.checkout/g)?.length).toBeGreaterThanOrEqual(2)
   })
 })

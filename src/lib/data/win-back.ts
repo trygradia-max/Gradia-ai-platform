@@ -1,3 +1,4 @@
+import type { ShopRow } from "@/lib/types/database"
 import "server-only"
 
 import type { SupabaseClient } from "@supabase/supabase-js"
@@ -20,7 +21,7 @@ export type QuietCustomer = {
   route: Route | null
   why: QuietReason | null
 }
-export type WinBackShop = RouteShop & { name: string; owner_id: string; timezone: string | null }
+export type WinBackShop = RouteShop & { name: string; owner_id: string; timezone: string | null; plan: ShopRow["plan"]; tier: ShopRow["tier"] }
 
 type Row = {
   id: string; name: string | null; phone: string | null; email: string | null; do_not_contact: boolean; sms_opted_out_at: string | null
@@ -28,7 +29,7 @@ type Row = {
 }
 
 export async function loadWinBackShop(db: SupabaseClient, shopId: string): Promise<WinBackShop | null> {
-  const { data, error } = await db.from("shops").select(`id, name, owner_id, timezone, ${ROUTE_SHOP_COLUMNS}`).eq("id", shopId).maybeSingle()
+  const { data, error } = await db.from("shops").select(`id, name, owner_id, timezone, plan, tier, ${ROUTE_SHOP_COLUMNS}`).eq("id", shopId).maybeSingle()
   return error ? null : (data as unknown as WinBackShop | null)
 }
 

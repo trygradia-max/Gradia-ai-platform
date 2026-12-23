@@ -105,12 +105,12 @@ function makeDb(shop: Row = {}): Db {
   return {
     shops: [
       {
-        id: "shop-a", owner_id: "user-a", plan: "active", voice_addon: true, voice_minutes_budget: null,
+        id: "shop-a", owner_id: "user-a", plan: "active", tier: "growth", voice_addon: true, voice_minutes_budget: null,
         vapi_assistant_id: "asst_1", vapi_phone_number_id: "pn_1", vapi_stale: false,
         gradia_number_e164: "+16175550999", phone: "+19005550100", voice_test_called_at: null,
         voice_config: { escalation_phone: "+19005550101" }, ...shop,
       },
-      { id: "shop-b", owner_id: "user-b", plan: "active", voice_addon: true, voice_minutes_budget: null,
+      { id: "shop-b", owner_id: "user-b", plan: "active", tier: "growth", voice_addon: true, voice_minutes_budget: null,
         vapi_assistant_id: "asst_b", vapi_phone_number_id: "pn_b", vapi_stale: false, gradia_number_e164: "+16175550888" },
     ],
     usage_events: [], credit_grants: [], voice_test_call_attempts: [],
@@ -259,13 +259,13 @@ describe("entitlement and readiness", () => {
 
 describe("voice minute budget", () => {
   const month = "2026-11-03T00:00:00Z"
-  it("refuses once the month's allowance (60 included) is used", async () => {
-    db.usage_events.push({ shop_id: "shop-a", kind: "voice_minute", quantity: 60, created_at: month })
+  it("refuses once the month's allowance (150 included) is used", async () => {
+    db.usage_events.push({ shop_id: "shop-a", kind: "voice_minute", quantity: 150, created_at: month })
     await refused("budget_exhausted")
   })
   it("a purchased minute pack extends the allowance", async () => {
-    db.usage_events.push({ shop_id: "shop-a", kind: "voice_minute", quantity: 60, created_at: month })
-    db.credit_grants.push({ shop_id: "shop-a", minutes: 40, created_at: month })
+    db.usage_events.push({ shop_id: "shop-a", kind: "voice_minute", quantity: 150, created_at: month })
+    db.credit_grants.push({ shop_id: "shop-a", minutes: 50, created_at: month })
     expect(await run()).toEqual({ ok: true })
   })
   it("honours the owner's lower cap", async () => {
@@ -380,7 +380,7 @@ describe("recheck after the claim", () => {
     raced(() => { db.shops[0].voice_addon = false }, "not_entitled"))
   it("catches the plan going past_due", () => raced(() => { db.shops[0].plan = "past_due" }, "not_entitled"))
   it("catches the budget being exhausted", () =>
-    raced(() => { db.usage_events.push({ shop_id: "shop-a", kind: "voice_minute", quantity: 60, created_at: "2026-11-12T11:59:00Z" }) }, "budget_exhausted"))
+    raced(() => { db.usage_events.push({ shop_id: "shop-a", kind: "voice_minute", quantity: 150, created_at: "2026-11-12T11:59:00Z" }) }, "budget_exhausted"))
   it("catches the assistant going stale", () => raced(() => { db.shops[0].vapi_stale = true }, "stale"))
   it("catches the verified phone being removed", () => raced(() => { db.authUsers["user-a"] = authUser({ phone_confirmed_at: null }) }, "no_verified_phone"))
   it("catches the verified phone changing to another number", () =>

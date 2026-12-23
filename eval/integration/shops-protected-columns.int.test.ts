@@ -36,6 +36,8 @@ const iso = (offsetMs = 0) => new Date(Date.now() + offsetMs).toISOString()
 type Case = { col: string; server: () => unknown; forged: () => unknown; cleared?: unknown }
 const CASES: Case[] = [
   { col: "plan", server: () => "active", forged: () => "past_due", cleared: undefined },
+  { col: "tier", server: () => "growth", forged: () => "scale" },
+  { col: "stripe_customer_id", server: () => "cus_" + rnd(), forged: () => "cus_" + rnd(), cleared: null },
   { col: "voice_addon", server: () => true, forged: () => false },
   { col: "voice_addon_ended_at", server: () => iso(-1000), forged: () => iso(9999), cleared: null },
   { col: "stripe_subscription_id", server: () => "sub_" + rnd(), forged: () => "sub_" + rnd(), cleared: null },
@@ -58,7 +60,7 @@ const CASES: Case[] = [
 ]
 /** Server-written columns the owner may not even set from their default (vapi_stale is special-cased below). */
 const FORGE_FROM_DEFAULT: Record<string, unknown> = {
-  plan: "active", voice_addon: true, voice_addon_ended_at: iso(), stripe_subscription_id: "sub_forged",
+  plan: "active", tier: "scale", stripe_customer_id: "cus_forged", voice_addon: true, voice_addon_ended_at: iso(), stripe_subscription_id: "sub_forged",
   credit_period_start: iso(86_400_000), stripe_account_id: "acct_forged", stripe_charges_enabled: true,
   voice_minutes_budget: 5, gradia_number_e164: "+15550000001", gradia_number_sid: "PNforged",
   twilio_subaccount_sid: "ACforged", twilio_subaccount_token_enc: "enc:forged",
@@ -78,7 +80,7 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("shops protected columns are server-w
     expect((await db.from("shops").update(patch).eq("id", id)).error).toBeNull()
   /** Reset every protected column on shop A to its default, as service_role. */
   const resetA = () => serverSet({
-    plan: "free", voice_addon: false, voice_addon_ended_at: null, stripe_subscription_id: null,
+    plan: "free", tier: "core", stripe_customer_id: null, voice_addon: false, voice_addon_ended_at: null, stripe_subscription_id: null,
     stripe_account_id: null, stripe_charges_enabled: false, vapi_stale: false, voice_minutes_budget: null,
     gradia_number_e164: null, gradia_number_sid: null, twilio_subaccount_sid: null,
     twilio_subaccount_token_enc: null, number_purchase_claim: null, number_purchase_claimed_at: null,
@@ -196,7 +198,7 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("shops protected columns are server-w
       const ins = await session.from("shops").insert({ name: "Second Location", owner_id: user.ownerId, location: "Fictional City", phone: "+15551230000", settings: { onboarding_done: false } }).select("*").single()
       expect(ins.error).toBeNull()
       expect(ins.data).toMatchObject({
-        plan: "free", voice_addon: false, voice_addon_ended_at: null, stripe_subscription_id: null, stripe_account_id: null,
+        plan: "free", tier: "core", stripe_customer_id: null, voice_addon: false, voice_addon_ended_at: null, stripe_subscription_id: null, stripe_account_id: null,
         stripe_charges_enabled: false, vapi_stale: false, voice_minutes_budget: null, gradia_number_e164: null,
         gradia_number_sid: null, twilio_subaccount_sid: null, twilio_subaccount_token_enc: null,
         number_purchase_claim: null, number_purchase_claimed_at: null, credit_limit: 1000,

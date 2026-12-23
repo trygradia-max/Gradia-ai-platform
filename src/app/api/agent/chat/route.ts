@@ -13,7 +13,7 @@ import { appendMessage, ensureConversation } from "@/lib/data/bi-conversations"
 import { streamOwnerAgent } from "@/lib/owner-agent"
 import type { ChatMessage } from "@/lib/bi-agent"
 import type { AgentEvent } from "@/lib/bi-agent"
-import { getPricing, priceUsage } from "@/lib/pricing"
+import { creditsForCost, getPricing, priceUsage } from "@/lib/pricing"
 import { checkRateLimit } from "@/lib/rate-limit"
 import { requireShop, requireUser } from "@/lib/shop"
 import { createClient } from "@/lib/supabase/server"
@@ -139,6 +139,7 @@ export async function POST(request: Request) {
         encoder.encode(sseLine({ type: "conversation_id", id: conversationId }))
       )
       let assistantText = ""
+      let costCents = 0
       try {
         for await (const event of streamOwnerAgent({
           supabase,
@@ -146,6 +147,10 @@ export async function POST(request: Request) {
           ownerId: user.id,
           history,
         })) {
+          if (event.type === "cost") {
+            costCents += event.cents
+            continue
+          }
           if (event.type === "text_delta") assistantText += event.text
           controller.enqueue(encoder.encode(sseLine(event)))
         }
@@ -162,8 +167,9 @@ export async function POST(request: Request) {
           // themselves meter on approval. Errored/empty turns aren't metered.
           const priced = priceUsage(await getPricing(supabase), "bi_answer", 1)
           await recordUsage(supabase, shop.id, "bi_answer", {
-            credits: priced.credits,
-            wholesaleCost: priced.wholesale_cost,
+            // Longer answers cost more, so they use more credits. The margin holds either way.
+            credits: creditsForCost(costCents, priced.credits),
+            wholesaleCost: Math.max(costCents, priced.wholesale_cost),
             retailCost: priced.retail_cost,
             refId: conversationId,
           })

@@ -1,7 +1,7 @@
 import { readAutonomy } from "@/lib/autonomy"
 import { proposalNote, readQuoteProposal } from "@/lib/proposal-view"
 import type { ChannelReadiness } from "@/lib/channel-readiness"
-import { hasPackage2 } from "@/lib/entitlements"
+import { hasAutopilot } from "@/lib/entitlements"
 import type { OperationsQueueItem } from "@/lib/operations-queue"
 import type { OperationsQueuePage } from "@/lib/operations-queue-reader"
 import { formatShortDate, formatTime, inWindow, type Window } from "@/lib/shop-day"
@@ -365,7 +365,7 @@ export function formatCents(cents: number): string {
 
 // ---------- Agent ----------
 
-export type HomeShop = Pick<ShopRow, "timezone" | "settings" | "plan" | "voice_addon" | "voice_live" | "simulation_mode">
+export type HomeShop = Pick<ShopRow, "timezone" | "settings" | "plan" | "voice_addon" | "tier" | "voice_live" | "simulation_mode">
 
 /**
  * What Gradia may do without asking, from the settings the executor reads.
@@ -377,7 +377,7 @@ export type PermissionView = "approval_required" | "some_automatic" | "unknown"
 export function customerActionPermission(shop: HomeShop, autopilot: number | null): PermissionView {
   const cfg = readAutonomy(shop)
   const widened =
-    hasPackage2(shop) &&
+    hasAutopilot(shop) &&
     (cfg.default === "autonomous" || Object.values(cfg.overrides).includes("autonomous"))
   if (widened || (autopilot ?? 0) > 0) return "some_automatic"
   return autopilot === null ? "unknown" : "approval_required"

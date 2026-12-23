@@ -30,7 +30,8 @@ export const DEFAULT_PRICING: Pricing = {
   voice_minute: { wholesale_cents: 12, retail_cents: 25 },
   sms_segment: { wholesale_cents: 1.2, retail_cents: 4 },
   email_send: { wholesale_cents: 0.3, retail_cents: 1 },
-  outreach_draft: { wholesale_cents: 0.3, retail_cents: 1 },
+  // Two model calls: the writer and the second-opinion checker.
+  outreach_draft: { wholesale_cents: 0.8, retail_cents: 3 },
   // ~1.5¢ blended with prompt caching on the system + tool prefix
   // (bi-agent.ts SYSTEM_BLOCKS + buildToolDefinitions, 2026-06-15). First
   // call in a 5-min window writes the cache (~1.25× the prefix); subsequent
@@ -45,27 +46,18 @@ export const DEFAULT_PRICING: Pricing = {
   inbound_classify: { wholesale_cents: 0.2, retail_cents: 0 },
 }
 
-/**
- * SKU structure (GRADIA_PRICING.md). Unit PRICES live in pricing_config;
- * plan STRUCTURE lives here because changing it requires matching Stripe
- * price changes (a deploy) regardless. Two SKUs, volume-gated never
- * feature-gated; the credit and minute meters never cross.
- */
+/** What isn't a price. Packages, allowances and packs live in `packages.ts`. */
 export const PLAN = {
-  /** Gradia Core — $20/mo. */
-  CORE_PRICE_CENTS: 2000,
-  CORE_INCLUDED_CREDITS: 1200,
-  /** Voice Receptionist add-on — +$29/mo, number folded in. */
-  VOICE_PRICE_CENTS: 2900,
-  VOICE_INCLUDED_MINUTES: 60,
-  /** Top-up packs — same margin as base. */
-  CREDIT_PACK: { credits: 950, priceCents: 1000 },
-  MINUTE_PACK: { minutes: 40, priceCents: 1000 },
-  /** Up to 25% of unused INCLUDED credits roll one month. */
-  ROLLOVER_MAX_FRACTION: 0.25,
-  /** Offer packs + warn at 80% usage. */
+  /** Warn, and offer the next package, at 80% used. */
   WARN_FRACTION: 0.8,
 } as const
+
+/** At most this much provider cost sits behind one credit, so an answer that costs more uses more credits. */
+const COST_PER_CREDIT_CENTS = 0.3
+/** Credits for one AI answer: what it really cost, and never less than the listed price. */
+export function creditsForCost(costCents: number, listedCredits: number): number {
+  return Math.max(listedCredits, Math.ceil(costCents / COST_PER_CREDIT_CENTS))
+}
 
 /** Human-units framing (copy rule: never bare credits as the headline). */
 export function humanUnits(input: {
@@ -96,19 +88,6 @@ export function smsSegments(body: string): number {
   if (len <= 0) return 1
   if (len <= 160) return 1
   return Math.ceil(len / 153)
-}
-
-/** Monthly rollover: up to 25% of unused INCLUDED credits (packs don't
- *  roll). Pure — webhook applies it at renewal. */
-export function rolloverCredits(input: {
-  includedCredits: number
-  spentCredits: number
-}): number {
-  const unused = Math.max(0, input.includedCredits - input.spentCredits)
-  return Math.min(
-    unused,
-    Math.floor(input.includedCredits * PLAN.ROLLOVER_MAX_FRACTION)
-  )
 }
 
 const PRICING_KEYS = Object.keys(DEFAULT_PRICING) as PricingKey[]

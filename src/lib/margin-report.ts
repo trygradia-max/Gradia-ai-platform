@@ -12,6 +12,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js"
 
+import { packageFor } from "@/lib/packages"
 import { allRows } from "@/lib/scale"
 import { PLAN } from "@/lib/pricing"
 import type { UsageEventKind } from "@/lib/types/database"
@@ -191,23 +192,21 @@ export async function buildMarginReport(
         .order("id")
         .range(from, to)
     ),
-    allRows((from, to) => supabase.from("shops").select("id, name, plan, voice_addon").order("id").range(from, to)),
+    allRows((from, to) => supabase.from("shops").select("id, name, plan, tier").order("id").range(from, to)),
   ])
   if (error) throw new Error(`usage query failed: ${error.message}`)
 
   const meta = new Map<string, ShopMeta>(
     (
       (shopRows as
-        | { id: string; name: string; plan: string; voice_addon: boolean }[]
+        | { id: string; name: string; plan: string; tier: string }[]
         | null) ?? []
     ).map((s) => [
       s.id,
       {
         name: s.name,
         planRevenueCents:
-          s.plan === "active"
-            ? PLAN.CORE_PRICE_CENTS + (s.voice_addon ? PLAN.VOICE_PRICE_CENTS : 0)
-            : 0,
+          s.plan === "active" ? packageFor(s).priceCents : 0,
       },
     ])
   )

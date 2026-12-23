@@ -46,6 +46,9 @@ export type ShopRow = {
   stripe_account_id: string | null
   stripe_charges_enabled: boolean
   plan: ShopPlan
+  /** Which package: core, growth or scale. Set only by the server, from Stripe. */
+  tier: "core" | "growth" | "scale"
+  stripe_customer_id: string | null
   stripe_subscription_id: string | null
   credit_limit: number
   credit_period_start: string

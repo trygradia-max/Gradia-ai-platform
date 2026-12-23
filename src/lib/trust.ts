@@ -12,7 +12,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 
 import { isAutonomyAllowed, resolveAgentMode } from "@/lib/autonomy"
-import { hasPackage2 } from "@/lib/entitlements"
+import { hasAutopilot } from "@/lib/entitlements"
 import type { PendingActionType, ShopRow } from "@/lib/types/database"
 
 export type ApprovalResolution =
@@ -109,10 +109,10 @@ export type AutonomyRecommendation = {
  * the shop has Package 2 (autonomy is a paid capability).
  */
 export function getAutonomyRecommendations(
-  shop: Pick<ShopRow, "settings" | "plan" | "voice_addon">,
+  shop: Pick<ShopRow, "settings" | "plan" | "voice_addon" | "tier">,
   stats: ActionTrust[]
 ): AutonomyRecommendation[] {
-  if (!hasPackage2(shop)) return []
+  if (!hasAutopilot(shop)) return []
   return stats
     .filter((s) => isAutonomyAllowed(s.actionType))
     .filter((s) => s.decisions >= MIN_DECISIONS)

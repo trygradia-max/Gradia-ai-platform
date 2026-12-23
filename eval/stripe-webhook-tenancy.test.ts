@@ -38,6 +38,8 @@ function builder(table: string, op: string, values?: Record<string, unknown>) {
     },
     async maybeSingle() {
       calls.push({ table, op, filters })
+      if (table === "shops" && filters.id === "shop-minted")
+        return { data: { id: "shop-minted", plan: "free", tier: "core", voice_addon: false, voice_live: false, stripe_subscription_id: null, credit_period_start: "2026-12-01T00:00:00Z" }, error: null }
       return { data: null, error: null }
     },
     then(resolve: (v: { data: null; error: null }) => void) {
@@ -59,6 +61,10 @@ vi.mock("@/lib/stripe", async (importOriginal) => {
     verifyStripeSignature: vi.fn(() => true),
     getSubscriptionItems: vi.fn(async () => []),
     voiceAddonPriceId: vi.fn(() => null),
+    getPackageSubscription: vi.fn(async (id: string) => ({
+      id, status: "active", customer: "cus_1", current_period_start: 1_798_000_000, metadata: { shop_id: "shop-minted" },
+      items: { data: [{ id: "si_1", price: { id: "price_1", lookup_key: "gradia_growth_2026_12" } }] },
+    })),
   }
 })
 // CLEANUP-001: payment notices ride the P0-012 ops alert seam (SEV-3).

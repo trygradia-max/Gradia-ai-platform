@@ -13,7 +13,7 @@
  * autonomous mode (and the ActivityEvent render) lands in Chunk 3.
  */
 
-import { hasPackage2 } from "@/lib/entitlements"
+import { hasAutopilot } from "@/lib/entitlements"
 import type { PendingActionType, ShopRow } from "@/lib/types/database"
 
 export type AutonomyMode = "suggest" | "autonomous"
@@ -86,10 +86,10 @@ export function readAutonomy(
  * Package 2 autonomous agent can never auto-book/charge.
  */
 export function resolveAgentMode(
-  shop: Pick<ShopRow, "settings" | "plan" | "voice_addon"> | null,
+  shop: Pick<ShopRow, "settings" | "plan" | "voice_addon" | "tier"> | null,
   agentKey: string
 ): AutonomyMode {
-  if (!shop || !hasPackage2(shop)) return "suggest"
+  if (!shop || !hasAutopilot(shop)) return "suggest"
   const cfg = readAutonomy(shop)
   return cfg.overrides[agentKey] ?? cfg.default
 }

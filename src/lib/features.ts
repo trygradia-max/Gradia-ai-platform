@@ -49,6 +49,10 @@ export const FEATURES = {
   get superAgent(): boolean {
     return process.env.GRADIA_SUPER_AGENT?.trim() === "true"
   },
+  /** Whether an owner can buy or change a package. Exact "true" only, so real cards wait for the founder's yes. */
+  get checkout(): boolean {
+    return process.env.GRADIA_CHECKOUT?.trim() === "true"
+  },
   /** Letting a shop connect its own AI. Gradia is built in and ready to use, so it is hidden. */
   ownAssistant: false,
   /**

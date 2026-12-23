@@ -37,7 +37,7 @@ import {
   ensureConversation,
 } from "@/lib/data/bi-conversations"
 import { checkRateLimit } from "@/lib/rate-limit"
-import { getPricing, priceUsage } from "@/lib/pricing"
+import { creditsForCost, getPricing, priceUsage } from "@/lib/pricing"
 import { requireShop, requireUser } from "@/lib/shop"
 import { createClient } from "@/lib/supabase/server"
 
@@ -181,6 +181,7 @@ export async function POST(request: Request) {
       )
 
       let assistantText = ""
+      let costCents = 0
 
       try {
         for await (const event of streamBiAgent({
@@ -188,6 +189,10 @@ export async function POST(request: Request) {
           shopId: shop.id,
           history,
         })) {
+          if (event.type === "cost") {
+            costCents += event.cents
+            continue
+          }
           if (event.type === "text_delta") assistantText += event.text
           controller.enqueue(encoder.encode(sseLine(event)))
         }
@@ -204,8 +209,9 @@ export async function POST(request: Request) {
           // Errored/empty turns are never metered (trust rule).
           const priced = priceUsage(await getPricing(supabase), "bi_answer", 1)
           await recordUsage(supabase, shop.id, "bi_answer", {
-            credits: priced.credits,
-            wholesaleCost: priced.wholesale_cost,
+            // Longer answers cost more, so they use more credits. The margin holds either way.
+            credits: creditsForCost(costCents, priced.credits),
+            wholesaleCost: Math.max(costCents, priced.wholesale_cost),
             retailCost: priced.retail_cost,
             refId: conversationId,
           })

@@ -108,6 +108,8 @@ export type AgentEvent =
   | { type: "text_delta"; text: string }
   | { type: "tool_start"; name: string }
   | { type: "tool_end"; name: string; ok: boolean }
+  /** For the ledger only. The routes keep it and never send it to the browser. */
+  | { type: "cost"; cents: number }
   | { type: "done" }
   | { type: "error"; message: string }
 
@@ -145,12 +147,24 @@ export type StreamTurnResult = {
   blocks: AnthropicContentBlock[]
   /** From the final message_delta event. */
   stopReason: string | null
+  /** What this turn cost us, in cents, from the token counts the provider reports. */
+  costCents?: number
+}
+
+type TokenUsage = { input_tokens?: number; cache_creation_input_tokens?: number; cache_read_input_tokens?: number; output_tokens?: number }
+/** Cents per token. An unknown model is costed as the dearest, so a swap can only overstate cost. */
+function turnCostCents(u: TokenUsage): number {
+  const [input, output] = MODEL.includes("haiku") ? [1, 5] : MODEL.includes("sonnet") ? [3, 15] : MODEL.includes("opus") ? [5, 25] : [10, 50]
+  const dollarsPerMillion =
+    (u.input_tokens ?? 0) * input + (u.cache_creation_input_tokens ?? 0) * input * 1.25 + (u.cache_read_input_tokens ?? 0) * input * 0.1 + (u.output_tokens ?? 0) * output
+  return dollarsPerMillion / 10_000
 }
 
 type StreamingState = {
   blocks: AnthropicContentBlock[]
   /** Per-index assembly buffer for tool_use inputs (JSON arrives in shards). */
   partialJson: Record<number, string>
+  usage: TokenUsage
 }
 
 /**
@@ -196,7 +210,7 @@ export async function* streamOneTurn(
     throw new Error(res.status === 429 || res.status >= 500 ? STRINGS.errors.aiBusy : STRINGS.errors.aiUnavailable)
   }
 
-  const state: StreamingState = { blocks: [], partialJson: {} }
+  const state: StreamingState = { blocks: [], partialJson: {}, usage: {} }
   let stopReason: string | null = null
 
   const reader = res.body.getReader()
@@ -251,11 +265,13 @@ export async function* streamOneTurn(
     }
   }
 
-  return { blocks: state.blocks, stopReason }
+  return { blocks: state.blocks, stopReason, costCents: turnCostCents(state.usage) }
 }
 
 type AnthropicStreamEvent = {
   type: string
+  message?: { usage?: TokenUsage }
+  usage?: TokenUsage
   index?: number
   content_block?: AnthropicContentBlock
   delta?: {
@@ -301,12 +317,17 @@ function applyStreamEvent(
       }
       return { events }
     }
+    case "message_start": {
+      Object.assign(state.usage, evt.message?.usage)
+      return { events }
+    }
     case "message_delta": {
+      Object.assign(state.usage, evt.usage)
       const stopReason = evt.delta?.stop_reason ?? null
       return { events, stopReason }
     }
     default:
-      // message_start, content_block_stop, message_stop, ping — no-op for us.
+      // content_block_stop, message_stop, ping — no-op for us.
       return { events }
   }
 }
@@ -371,6 +392,7 @@ export async function* streamBiAgent(input: {
 
       const result = turnResult ?? { blocks: [], stopReason: null }
       messages.push({ role: "assistant", content: result.blocks })
+      yield { type: "cost", cents: result.costCents ?? 0 }
 
       const toolUses = result.blocks.filter(
         (b): b is AnthropicToolUseBlock => b.type === "tool_use"
