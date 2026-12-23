@@ -55,7 +55,7 @@ export function AutonomyOffers({
             }
           >
             <Sparkles className="mr-1.5 size-4" aria-hidden />
-            Turn on autopilot
+            Turn on Autopilot
           </Button>
         </div>
       ))}

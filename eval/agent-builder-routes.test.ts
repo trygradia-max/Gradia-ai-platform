@@ -29,6 +29,8 @@ const actions = vi.hoisted(() => ({
 vi.mock("@/app/actions/agent-definitions", () => actions)
 const baseline = vi.hoisted(() => ({ getBaselineStartingPoint: vi.fn() }))
 vi.mock("@/app/actions/onboarding-baseline", () => baseline)
+vi.mock("@/lib/shop", () => ({ requireShop: async () => ({ id: "shop-1", name: "Shop" }) }))
+vi.mock("@/lib/supabase/server", () => ({ createClient: async () => { const q: Record<string, unknown> = {}; for (const m of ["from", "select", "eq"]) q[m] = () => q; q.maybeSingle = async () => ({ data: { plan: "active", tier: "core" }, error: null }); return q } }))
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
 }))
@@ -95,8 +97,8 @@ describe("/agents (home)", () => {
     actions.getAgentsHome.mockResolvedValue(ok(home({ agents: [{ ...home().agents[0], lifecycle: "active", enabled: true, activeRevision: ref(1), lastConfirmedRun: { runId: "r", finishedAt: "2026-11-08T12:00:00.000Z" } }], activeAgentCount: 1 })))
     const html = await render(AgentsPage())
     expect(actions.getAgentsHome).toHaveBeenCalledTimes(1)
-    expect(html).toContain("Your Gradia agents")
-    expect(html).toContain("Create Gradia agent")
+    expect(html).toContain("Meet your crew.")
+    expect(html).toContain("Add a custom job")
     expect(html).toContain(`href="/agents/${agentId}"`)
     expect(html).toContain(`href="/agents/${agentId}/revisions/1"`)
     expect(html).toContain(`href="/agents/${agentId}/revisions/2"`)
@@ -107,10 +109,12 @@ describe("/agents (home)", () => {
     expect(html).not.toContain("No confirmed run yet")
   })
 
-  it("never shows the planned public tiers or prices as purchasable", async () => {
+  it("names the package a crew member comes with, and never a price", async () => {
     actions.getAgentsHome.mockResolvedValue(ok(home()))
     const html = await render(AgentsPage())
-    expect(html).not.toMatch(/Core|Growth|Scale|\$\d|per month|\/month/)
+    expect(html).toContain("Part of Growth")
+    expect(html).toContain('href="/billing#scale"')
+    expect(html).not.toMatch(/\$\d|per month|\/month/)
   })
 
   it("a null review count is 'Unavailable', never zero; no run is 'No confirmed run yet' only on a successful read", async () => {
@@ -124,7 +128,7 @@ describe("/agents (home)", () => {
   it("renders a written empty state with a create path for the owner", async () => {
     actions.getAgentsHome.mockResolvedValue(ok(home({ agents: [] })))
     const html = await render(AgentsPage())
-    expect(html).toContain("No Gradia agents yet")
+    expect(html).toContain("No custom jobs yet")
     expect(html).toContain('href="/agents/build"')
   })
 
@@ -132,7 +136,7 @@ describe("/agents (home)", () => {
     actions.getAgentsHome.mockResolvedValue(ok(home({ role: "manager", canManage: false })))
     const html = await render(AgentsPage())
     expect(html).not.toContain('href="/agents/build"')
-    expect(html).not.toContain("Create Gradia agent")
+    expect(html).not.toContain("Add a custom job")
     expect(html).toContain("Only the workspace owner can create or activate agents")
     expect(html).toContain("Quote follow-up")
   })
@@ -141,13 +145,13 @@ describe("/agents (home)", () => {
     actions.getAgentsHome.mockResolvedValue({ status: "forbidden" })
     const forbidden = await render(AgentsPage())
     expect(forbidden).toContain("don&#x27;t have access")
-    expect(forbidden).not.toContain("No Gradia agents yet")
+    expect(forbidden).not.toContain("No custom jobs yet")
     actions.getAgentsHome.mockResolvedValue({ status: "unavailable", reason: "agents" })
     const unavailable = await render(AgentsPage())
     expect(unavailable).toContain("couldn&#x27;t load this right now")
     expect(unavailable).toContain('href="/agents"')
     expect(unavailable).toContain("Try again")
-    expect(unavailable).not.toContain("No Gradia agents yet")
+    expect(unavailable).not.toContain("No custom jobs yet")
   })
 
   it("states the bounded runtime limitation", async () => {

@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/sidebar"
 import { ShopSwitcher } from "@/components/gradia/shop-switcher"
 import type { ShopContext } from "@/lib/shop"
+import { STRINGS } from "@/lib/strings"
 import { cn } from "@/lib/utils"
 
 type NavItem = {
@@ -52,7 +53,7 @@ const nav: NavItem[] = [
   { href: "/conversations", label: "Conversations", icon: MessagesSquare },
   { href: "/customers", label: "Customers", icon: Contact },
   { href: "/calendar", label: "Calendar", icon: CalendarDays },
-  { href: "/agents", label: "Gradia Agents", icon: Bot },
+  { href: "/agents", label: STRINGS.crew.nav, icon: Bot },
 ]
 
 const pinnedNav: NavItem[] = [

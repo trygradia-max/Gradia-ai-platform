@@ -55,7 +55,7 @@ export function AgentDetailView({ detail }: { detail: AgentDetailDto }) {
           <p className="font-medium text-foreground">This is a legacy agent.</p>
           <p className="text-muted-foreground">
             It was created before saved revisions, so it has no definition to review here. To govern it, save a first revision in the builder.{" "}
-            {detail.enabled ? "It is currently turned on: turn it off from the Receptionist page first, then save its first revision." : "It is turned off, so you can start now."}
+            {detail.enabled ? "It is currently turned on: turn it off from What Gradia runs first, then save its first revision." : "It is turned off, so you can start now."}
           </p>
         </section>
       ) : null}
@@ -116,7 +116,7 @@ export function AgentDetailView({ detail }: { detail: AgentDetailDto }) {
 
       <Section id="manage" title="Removing this agent">
         <p className="text-sm text-muted-foreground">
-          {governed ? "Agents with saved revisions can't be deleted, because their history is kept. Pause or block them instead." : "Legacy agents can be managed from the Receptionist page."}
+          {governed ? "Agents with saved revisions can't be deleted, because their history is kept. Pause or block them instead." : "Legacy agents can be managed from What Gradia runs."}
         </p>
       </Section>
 
@@ -124,7 +124,7 @@ export function AgentDetailView({ detail }: { detail: AgentDetailDto }) {
         <p className="text-sm text-muted-foreground">
           Run history lives in the existing agent activity view.{" "}
           <Link href="/receptionist" className="underline underline-offset-2">
-            Open Receptionist and channel agents
+            Open What Gradia runs
           </Link>
           .
         </p>

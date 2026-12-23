@@ -47,7 +47,7 @@ export function AgentModeControl({
       }
       toast.success(
         next === "autonomous"
-          ? "On autopilot — we'll act and log it."
+          ? "On Autopilot — we'll act and log it."
           : "Back to suggest — we'll ask first."
       )
     })

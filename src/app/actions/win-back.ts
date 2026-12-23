@@ -32,7 +32,7 @@ export async function prepareWinBack(input: z.input<typeof schema>): Promise<Pre
   const shop = await loadWinBackShop(db, shopCtx.id)
   const people = shop && await loadQuietCustomers(db, shop, parsed.data.customerIds)
   if (!shop || !people) return { ok: false, error: T.failed }
-  if (!packageHas(shop, "campaigns")) return { ok: false, error: STRINGS.packages.upgradeTitle(PACKAGES[cheapestWith("campaigns")].name) }
+  if (!packageHas(shop, "campaigns")) return { ok: false, error: STRINGS.packages.upgradeTitle(PACKAGES[cheapestWith("campaigns")].name, STRINGS.packages.features.campaigns.name) }
 
   const campaignId = randomUUID()
   const cards = people.filter((p) => p.route).map((p) => ({

@@ -17,7 +17,7 @@ import { MotionCard } from "@/components/gradia/motion/motion-card"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { chatLines } from "@/lib/chat-text"
-import { STRINGS } from "@/lib/strings"
+import { CREW, STRINGS } from "@/lib/strings"
 import { cn } from "@/lib/utils"
 
 type Message = {
@@ -68,7 +68,7 @@ const PREPARES = new Set(["stage_outreach", "draft_reply", "add_note", "create_l
 const GREETING: Message = {
   role: "assistant",
   content:
-    "Hey — ask us about our leads, customers, schedule, or anything that's come through. We'll dig through what we have and give you the straight answer.",
+    "Ask about any lead, job or dollar in the shop, or tell us what needs doing. We'll get it ready for your yes.",
 }
 
 const TOOL_LABELS: Record<string, string> = {
@@ -387,7 +387,7 @@ export function BiChat({
     >
       <div className="flex items-center justify-between gap-2 border-b border-border/40 px-4 py-2.5 sm:px-6">
         <div className="flex items-center gap-2">
-          <p className="label-eyebrow text-muted-foreground">Chat</p>
+          <p className="label-eyebrow text-muted-foreground">{CREW.manager.name}</p>
           {pending ? (
             <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
               <TypingDots />
@@ -460,6 +460,8 @@ export function BiChat({
         onSubmit={handleSubmit}
       >
         <Textarea
+          // The pop-up box is ready to type in; a full page never steals focus.
+          autoFocus={resetHref === null}
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => {

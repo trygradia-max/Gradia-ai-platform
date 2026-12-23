@@ -184,8 +184,8 @@ export function SmsSettingsCard({
         </div>
         <div className="flex-1">
           <CardTitle className="flex items-center gap-1.5 text-base font-medium">
-            SMS receptionist
-            <HelpTip label="SMS receptionist" text={STRINGS.help.settings.sms} />
+            Texting
+            <HelpTip label="Texting" text={STRINGS.help.settings.sms} />
           </CardTitle>
           <p className="text-sm text-muted-foreground">
             Pick an area code, get a number, every text becomes an

@@ -11,12 +11,12 @@ const T = STRINGS.packages
 export function UpgradeNote({ feature }: { feature: Feature }) {
   const { name, tier } = PACKAGES[cheapestWith(feature)]
   return (
-    <section aria-label={T.upgradeTitle(name)} className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-card p-4 shadow-sm">
+    <section aria-label={T.upgradeTitle(name, T.features[feature].name)} className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-card p-4 shadow-sm">
       <div className="flex min-w-0 items-start gap-3">
         <Lock className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
         <div className="min-w-0">
-          <p className="text-sm font-medium text-foreground">{T.upgradeTitle(name)}</p>
-          <p className="text-sm text-muted-foreground">{T.features[feature]}</p>
+          <p className="text-sm font-medium text-foreground">{T.upgradeTitle(name, T.features[feature].name)}</p>
+          <p className="text-sm text-muted-foreground">{T.features[feature].does}</p>
         </div>
       </div>
       <Link href={`/billing#${tier}`} className={buttonVariants({ variant: "outline" })}>{T.upgradeAction(name)}</Link>

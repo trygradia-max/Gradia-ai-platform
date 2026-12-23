@@ -252,7 +252,7 @@ describe("Setup page with the path", () => {
     // The voice checklist is still there, below, and says it does not block the lead path.
     expect(out).toContain("Setup details")
     expect(out).toContain("do not block your first lead")
-    expect(out).toContain("Phone receptionist")
+    expect(out).toContain("Front Desk")
     expect(out).not.toMatch(/Delivered|Answering calls|Founder Pilot|\$\d/)
   })
 })

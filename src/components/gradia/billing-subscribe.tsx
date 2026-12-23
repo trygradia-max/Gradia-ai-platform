@@ -22,7 +22,7 @@ export function VoiceAddonToggle({ active }: { active: boolean }) {
       return
     }
     toast.success(
-      "Voice receptionist removed — it stops at the next call; your number stays reserved for 30 days."
+      "Front Desk removed — it stops at the next call; your number stays reserved for 30 days."
     )
     window.location.reload()
   }
@@ -40,7 +40,7 @@ export function VoiceAddonToggle({ active }: { active: boolean }) {
       ) : (
         <Phone className="size-4" aria-hidden />
       )}
-      {active ? "Remove voice receptionist" : "Contact Gradia to add voice"}
+      {active ? "Remove Front Desk" : "Contact Gradia to add voice"}
     </Button>
   )
 }

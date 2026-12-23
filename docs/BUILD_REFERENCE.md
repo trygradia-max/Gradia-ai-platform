@@ -23,8 +23,12 @@ Core object: the **lead** (a person who reached out). A lead becomes a
 ## 1. Non-negotiable design language
 
 **Voice & copy — narrator vs character (spec §8-A3).** UI chrome is the
-NARRATOR: third person, plain, specific, brief — "your receptionist" /
-"Gradia", never "the AI" (Language Pack §1). Numbers over adjectives
+NARRATOR: third person, plain, specific, brief — "Gradia" or a crew name,
+never "the AI", "assistant" or "bot" (Language Pack §1). **The Gradia crew
+(founder, 2026-12-23):** Gradia Manager, Lead Desk, Follow-Up, Front Desk,
+Comeback, Keyholders, Autopilot. Names and promises live only in `CREW` in
+`strings.ts`. Each line says what the shop gets, in one breath, and claims
+only what the product does today. "Receptionist" is retired from the UI. Numbers over adjectives
 ("Handled 12 calls", never "Great day!"). No exclamation marks except
 first-ever success moments; no emoji. Anything the agent itself authored
 (chat bubbles, outbound previews, transcripts) is the CHARACTER and keeps
@@ -69,7 +73,7 @@ calm: skeletons on every async load, never spinners for page loads.
 
 ## 2. Navigation (final IA — spec §8-A4)
 Sidebar exactly: **Home · Approvals (badge = pending count) · Activity ·
-Conversations · Customers · Receptionist** — pinned bottom: **Numbers &
+Conversations · Customers · Calendar · Gradia Crew** — pinned bottom: **Numbers &
 Billing · Settings**. Consolidations: agent/agents/agents-build →
 Receptionist; chat (Ask Gradia) → Conversations; leads + recovery →
 Customers; schedule's home is decided in the Layer 2 plan. Activity's

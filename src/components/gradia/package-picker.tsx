@@ -43,18 +43,21 @@ export function PackagePicker({ current, open, canManage }: { current: Tier | nu
           return (
             <li key={tier} id={tier} className={cn("flex scroll-mt-6 flex-col gap-4 rounded-md border bg-card p-4 shadow-sm sm:p-5", mine || tier === upgrade ? "border-border-control" : "border-border")}>
               <div className="grid gap-1">
-                <p className="flex items-center justify-between gap-2 text-sm font-semibold text-foreground">
+                <p className="flex min-h-6 items-center justify-between gap-2 text-sm font-semibold text-foreground">
                   {p.name}
                   {mine || tier === upgrade ? <span className="rounded-full border border-border px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{mine ? T.current : T.bestNext}</span> : null}
                 </p>
                 <p className="text-foreground"><span className="font-data text-2xl font-semibold">{usd(p.priceCents)}</span> <span className="text-sm text-muted-foreground">{T.perMonth}</span></p>
-                <p className="text-sm text-muted-foreground">{T.pitch[tier]}</p>
+                <p className="text-base font-medium text-foreground">{T.pitch[tier]}</p>
               </div>
               <div className="grid flex-1 content-start gap-2 text-sm">
                 {i > 0 ? <p className="font-medium text-foreground">{T.everythingIn(PACKAGES[TIERS[i - 1]].name)}</p> : null}
                 <ul className="grid gap-2">
-                  {[...p.adds.map((f) => T.features[f]), ...T.included(p.credits, p.voiceMinutes, p.seats)].map((line) => (
-                    <li key={line} className="flex gap-2 text-foreground"><Check className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />{line}</li>
+                  {p.adds.map((f) => (
+                    <li key={f} className="grid gap-0.5 pb-1"><span className="font-medium text-foreground">{T.features[f].name}</span><span className="text-muted-foreground">{T.features[f].does}</span></li>
+                  ))}
+                  {T.included(p.credits, p.voiceMinutes, p.seats).map((line) => (
+                    <li key={line} className="flex gap-2 text-muted-foreground"><Check className="mt-0.5 size-4 shrink-0" aria-hidden />{line}</li>
                   ))}
                 </ul>
               </div>

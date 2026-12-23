@@ -10,6 +10,8 @@ import { unk, validAnswers } from "./_baseline-fixtures"
 const baseline = vi.hoisted(() => ({ getBaselineStartingPoint: vi.fn(), saveBaselineDraft: vi.fn(), submitBaselineAssessment: vi.fn() }))
 const agents = vi.hoisted(() => ({ getAgentsHome: vi.fn() }))
 vi.mock("@/app/actions/onboarding-baseline", () => baseline)
+vi.mock("@/lib/shop", () => ({ requireShop: async () => ({ id: "shop-1", name: "Shop" }) }))
+vi.mock("@/lib/supabase/server", () => ({ createClient: async () => { const q: Record<string, unknown> = {}; for (const m of ["from", "select", "eq"]) q[m] = () => q; q.maybeSingle = async () => ({ data: { plan: "active", tier: "core" }, error: null }); return q } }))
 vi.mock("@/app/actions/agent-definitions", () => agents)
 vi.mock("@/app/actions/onboarding", () => ({ completeOnboarding: vi.fn(), saveOnboardingProgress: vi.fn() }))
 vi.mock("@/app/actions/shop", () => ({ saveShop: vi.fn() }))
@@ -143,7 +145,7 @@ describe("navigation: one canonical route, reachable from the real flows", () =>
   it("Agents home still renders when the baseline read fails, and still shows its own states", async () => {
     agents.getAgentsHome.mockResolvedValue({ status: "ok", data: home })
     baseline.getBaselineStartingPoint.mockRejectedValue(new Error("down"))
-    expect(await html(AgentsPage())).toContain("Your Gradia agents")
+    expect(await html(AgentsPage())).toContain("Meet your crew.")
     agents.getAgentsHome.mockResolvedValue({ status: "unavailable", reason: "x" })
     expect(await html(AgentsPage())).toContain("We couldn&#x27;t load this right now")
   })

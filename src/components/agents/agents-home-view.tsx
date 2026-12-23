@@ -7,6 +7,7 @@ import { SectionHeader } from "@/components/gradia/section-header"
 import { buttonVariants } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { StatusPill } from "@/components/ui/status-pill"
+import { STRINGS } from "@/lib/strings"
 import { governanceLabel } from "@/lib/agent-os/builder/labels"
 import type { AgentsHomeDto, AgentSummaryDto } from "@/lib/agent-os/definition-dto"
 import { cn } from "@/lib/utils"
@@ -78,19 +79,29 @@ function AgentCardView({ agent }: { agent: AgentSummaryDto }) {
   )
 }
 
-export function AgentsHomeView({ home, notice }: { home: AgentsHomeDto; /** Optional pointer shown under the page heading (for example, the Starting point). */ notice?: React.ReactNode }) {
+export function AgentsHomeView({ home, notice, crew }: { home: AgentsHomeDto; /** The branded crew, shown first. */ crew?: React.ReactNode; /** Optional pointer shown under the page heading (for example, the Starting point). */ notice?: React.ReactNode }) {
   return (
     <div className="mx-auto w-full max-w-6xl space-y-8">
+      <SectionHeader level={1} eyebrow={STRINGS.crew.eyebrow} title={STRINGS.crew.title} subhead={STRINGS.crew.subhead} />
+      {crew}
+      {notice}
+
+      {/* Most shops never need this, so it stays folded until there is something in it. */}
+      <details open={home.agents.length > 0} className="group rounded-md border border-border bg-card p-5">
+        <summary className="min-h-11 cursor-pointer content-center text-sm font-medium text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+          {STRINGS.crew.customTitle}
+        </summary>
+        <div className="mt-4 space-y-6">
       <SectionHeader
-        level={1}
-        eyebrow="Gradia Agents"
-        title="Your Gradia agents"
-        subhead="One agent system. Every agent is a saved, reviewable definition that Gradia checks before it is allowed to act. Nothing runs until an owner activates it."
+        level={2}
+        eyebrow={STRINGS.crew.customEyebrow}
+        title={STRINGS.crew.customHeading}
+        subhead={STRINGS.crew.customSubhead}
         action={
           home.canManage ? (
             <Link href="/agents/build" className={cn(buttonVariants(), "min-h-11 gap-1.5")}>
               <Plus className="size-4" aria-hidden />
-              Create Gradia agent
+              Add a custom job
             </Link>
           ) : (
             <p className="max-w-56 text-xs text-muted-foreground">Only the workspace owner can create or activate agents. You can review them.</p>
@@ -98,17 +109,15 @@ export function AgentsHomeView({ home, notice }: { home: AgentsHomeDto; /** Opti
         }
       />
 
-      {notice}
-
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm" aria-label="Active agents">
         <p>
           <span className="font-data text-foreground">{home.activeAgentCount}</span>
           <span className="text-muted-foreground"> of </span>
           <span className="font-data text-foreground">{home.activeAgentLimit}</span>
-          <span className="text-muted-foreground"> active agents in your Founder Pilot workspace</span>
+          <span className="text-muted-foreground"> custom jobs turned on</span>
         </p>
         <Link href="/receptionist" className="text-accent-text underline-offset-4 hover:underline">
-          Receptionist and channel agents
+          See everything Gradia runs
         </Link>
       </div>
 
@@ -116,23 +125,25 @@ export function AgentsHomeView({ home, notice }: { home: AgentsHomeDto; /** Opti
 
       {home.agents.length === 0 ? (
         <EmptyState
-          title="No Gradia agents yet"
+          title="No custom jobs yet"
           description="Create one to describe a job, choose what it may read and do, and set its limits. You can build and test without a card."
           action={
             home.canManage ? (
               <Link href="/agents/build" className={cn(buttonVariants(), "min-h-11")}>
-                Create Gradia agent
+                Add a custom job
               </Link>
             ) : undefined
           }
         />
       ) : (
-        <ul className="grid gap-3 lg:grid-cols-2" aria-label="Gradia agents">
+        <ul className="grid gap-3 lg:grid-cols-2" aria-label="Custom jobs">
           {home.agents.map((agent) => (
             <AgentCardView key={agent.agentId} agent={agent} />
           ))}
         </ul>
       )}
+        </div>
+      </details>
     </div>
   )
 }

@@ -26,7 +26,7 @@ const OPTIONS: {
   },
   {
     mode: "autonomous",
-    label: "Act autonomously",
+    label: "Autopilot",
     hint: "We handle it and log what we did. Money + calendar still ask first.",
     icon: Zap,
   },
