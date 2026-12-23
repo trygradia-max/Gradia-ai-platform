@@ -109,6 +109,20 @@ export async function runAutomationSweeps(
   return stats
 }
 
+/** A message to this customer is already waiting for the owner. One card per person at a time. */
+async function hasOpenDraft(supabase: SupabaseClient, shopId: string, customerId: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from("pending_actions")
+    .select("id")
+    .eq("shop_id", shopId)
+    .in("action_type", ["send_sms", "send_email"])
+    .in("status", ["pending", "edit_requested"])
+    .eq("payload->>customer_id", customerId)
+    .limit(1)
+  // Unreadable: wait for the next run rather than risk a second message.
+  return Boolean(error) || (data?.length ?? 0) > 0
+}
+
 /** #1 — lead created ≥5 min ago, nothing outbound since. Speed is the point. */
 async function sweepNewLeadInstant(
   supabase: SupabaseClient,
@@ -145,6 +159,7 @@ async function sweepNewLeadInstant(
         .eq("role", "gradia")
         .gte("occurred_at", lead.created_at)
       if ((count ?? 0) > 0) continue
+      if (await hasOpenDraft(supabase, shop.id, lead.customer_id)) continue
     }
     const body = renderTemplate(config.template, {
       customer_name: firstName(lead.customer_name),
@@ -160,7 +175,7 @@ async function sweepNewLeadInstant(
       reason: "New lead — instant reply",
       category: "transactional",
     })
-    if (outcome.ok && outcome.status !== "skipped_duplicate") acted += 1
+    if (outcome.ok && !outcome.status.startsWith("skipped")) acted += 1
   }
   return [leads.length, acted]
 }
@@ -209,6 +224,7 @@ async function sweepMissedCallTextback(
       .eq("channel", "sms")
       .gte("occurred_at", rec.started_at ?? oldest)
     if ((count ?? 0) > 0) continue
+    if (await hasOpenDraft(supabase, shop.id, customer.id)) continue
 
     const body = renderTemplate(config.template, {
       customer_name: firstName(customer.name),
@@ -220,10 +236,11 @@ async function sweepMissedCallTextback(
       customerName: customer.name,
       body,
       triggerRef: `call:${rec.id}`,
+      callRecordId: rec.id,
       reason: "Missed call — text back",
       category: "transactional",
     })
-    if (outcome.ok && outcome.status !== "skipped_duplicate") acted += 1
+    if (outcome.ok && !outcome.status.startsWith("skipped")) acted += 1
   }
   return [missed.length, acted]
 }
@@ -284,7 +301,7 @@ async function sweepQuoteFollowup(
       reason: `Quote follow-up ${touch + 1} of 3`,
       category: "marketing",
     })
-    if (outcome.ok && outcome.status !== "skipped_duplicate") acted += 1
+    if (outcome.ok && !outcome.status.startsWith("skipped")) acted += 1
   }
   return [quotes.length, acted]
 }
@@ -341,7 +358,7 @@ async function sweepLeadRevival(
       reason: "Lead revival — 3 weeks quiet",
       category: "marketing",
     })
-    if (outcome.ok && outcome.status !== "skipped_duplicate") acted += 1
+    if (outcome.ok && !outcome.status.startsWith("skipped")) acted += 1
   }
   return [leads.length, acted]
 }
@@ -392,10 +409,11 @@ async function sweepJobCompleted(
       customerName: target.name,
       body,
       triggerRef: `completed:${evt.appointmentId}`,
+      appointmentId: evt.appointmentId,
       reason: "Job completed — thanks + care",
       category: "transactional",
     })
-    if (outcome.ok && outcome.status !== "skipped_duplicate") acted += 1
+    if (outcome.ok && !outcome.status.startsWith("skipped")) acted += 1
   }
   return [events.length, acted]
 }
@@ -435,7 +453,7 @@ async function sweepReviewRequest(
       reason: "Review request",
       category: "marketing",
     })
-    if (outcome.ok && outcome.status !== "skipped_duplicate") acted += 1
+    if (outcome.ok && !outcome.status.startsWith("skipped")) acted += 1
   }
   return [events.length, acted]
 }

@@ -20,6 +20,7 @@ import {
   type AutomationConfig,
 } from "@/lib/automations"
 import { FEATURES } from "@/lib/features"
+import { servicePayload } from "@/lib/service-purpose"
 import {
   BACKFILL_CUTOFF_HOURS,
   CONFIRM_LEAD_HOURS,
@@ -148,23 +149,27 @@ async function stageConfirm(
     ? `Confirm · ${appt.service_name.trim()}`
     : "Confirm · appointment"
 
+  const payload = await servicePayload(supabase, appt.shop.id, {
+    to_phone: appt.customer.phone,
+    body,
+    customer_name: appt.customer.name,
+    customer_id: appt.customer.id,
+    reason,
+    // A confirmation is transactional, not marketing. Its proof is this appointment.
+    category: "transactional",
+    source: "appointment_confirm",
+    appointment_id: appt.id,
+    iso_start_time: appt.scheduled_at,
+  })
+  // Without proof the send step refuses it even after approval. Try again next hour.
+  if (!payload.service_proof) return false
+
   const { data: pending, error: pendingErr } = await supabase
     .from("pending_actions")
     .insert({
       shop_id: appt.shop.id,
       action_type: "send_sms",
-      payload: {
-        to_phone: appt.customer.phone,
-        body,
-        customer_name: appt.customer.name,
-        customer_id: appt.customer.id,
-        reason,
-        // A confirmation is transactional, not marketing.
-        category: "transactional",
-        source: "appointment_confirm",
-        appointment_id: appt.id,
-        iso_start_time: appt.scheduled_at,
-      },
+      payload,
       requested_by: appt.shop.owner_id,
     })
     .select("id")
