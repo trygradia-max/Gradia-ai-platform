@@ -1,7 +1,6 @@
 "use client"
 
 import * as React from "react"
-import { UrableImport } from "@/components/gradia/urable-import"
 import { parseShopSoftware, SHOP_SOFTWARE, SHOP_SOURCES, type ShopSoftware } from "@/lib/shop-software"
 import { useRouter } from "next/navigation"
 import {
@@ -41,6 +40,12 @@ import {
 } from "@/lib/recovery/structured-csv"
 import type { ImportSourceType } from "@/lib/types/database"
 import { cn } from "@/lib/utils"
+
+// The optional key form and its server action are never loaded by the
+// onboarding wizard or by a shop using only the spreadsheet importer.
+const UrableImport = React.lazy(async () => ({
+  default: (await import("@/components/gradia/urable-import")).UrableImport,
+}))
 
 type Phase = "idle" | "mapping" | "uploading" | "estimate" | "extracting" | "review"
 
@@ -328,11 +333,13 @@ export function RecoveryFlow({
         </div>
       )}
       {phase === "idle" && provider === "urable" && urableEnabled && (
-        <UrableImport shopId={shopId} onPreview={(next, message) => {
-          setPreviewInfo(message)
-          setFile(next)
-          void scan(next)
-        }} />
+        <React.Suspense fallback={<p role="status">Loading the optional Urable preview…</p>}>
+          <UrableImport shopId={shopId} onPreview={(next, message) => {
+            setPreviewInfo(message)
+            setFile(next)
+            void scan(next)
+          }} />
+        </React.Suspense>
       )}
       {phase === "idle" || phase === "uploading" ? (
         <UploadStep

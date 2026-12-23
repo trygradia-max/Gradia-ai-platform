@@ -24,8 +24,15 @@ afterEach(() => {
 })
 
 describe("Choose shop software", () => {
+  it("explains the plan requirement before offering a file or API key", () => {
+    render(<ShopSoftwarePanel canImport={false} urableEnabled />)
+    expect(screen.getByRole("link", { name: "See your plan" }).getAttribute("href")).toBe("/billing")
+    expect(screen.queryByText("Import CSV")).toBeNull()
+    expect(screen.queryByText("Preview customers")).toBeNull()
+  })
+
   it("links to actual flows, without implying a live sync", () => {
-    render(<ShopSoftwarePanel urableEnabled={false} />)
+    render(<ShopSoftwarePanel canImport urableEnabled={false} />)
     for (const [label, source] of [["Housecall Pro", "housecall"], ["Jobber", "jobber"], ["Urable", "urable"]]) {
       expect(screen.getByRole("link", { name: new RegExp(label) }).getAttribute("href")).toBe("/customers/recovery?from=" + source)
     }
@@ -65,7 +72,7 @@ describe("Choose shop software", () => {
     vi.stubGlobal("File", class extends File { async text(){return csv} })
     preview.mockResolvedValue({ok:true, csv, count:1, limited:true})
     render(<RecoveryFlow {...base} urableEnabled provider="urable" />)
-    const key = screen.getByLabelText("Read-only API key") as HTMLInputElement
+    const key = await screen.findByLabelText("Read-only API key") as HTMLInputElement
     fireEvent.change(key, {target:{value:"fake-read-key"}})
     fireEvent.click(screen.getByRole("button", {name:"Preview customers"}))
     expect(key.value).toBe("")

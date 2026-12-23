@@ -4,7 +4,16 @@ import { SHOP_SOFTWARE, SHOP_SOURCES } from "@/lib/shop-software"
 
 const icons = { jobber: ContactRound, housecall: House, urable: CarFront }
 
-export function ShopSoftwarePanel({ urableEnabled }: { urableEnabled: boolean }) {
+export function ShopSoftwarePanel({ urableEnabled, canImport }: { urableEnabled: boolean; canImport: boolean }) {
+  if (!canImport) {
+    return (
+      <section id="imports" className="space-y-2 rounded-xl bg-card px-5 py-4 ring-1 ring-border">
+        <h2 className="text-base font-semibold">Start with new inquiries</h2>
+        <p className="text-sm text-muted-foreground">You can add customers individually. Importing a list from Jobber, Housecall Pro or Urable requires an active plan.</p>
+        <Link href="/billing" className="inline-flex min-h-11 items-center text-sm text-accent-text underline">See your plan</Link>
+      </section>
+    )
+  }
   return (
     <section id="imports" aria-labelledby="shop-software-heading" className="scroll-mt-24 overflow-hidden rounded-xl bg-card ring-1 ring-border">
       <div className="px-5 py-4">

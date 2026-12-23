@@ -10,6 +10,8 @@ import Link from "next/link"
 import { Bot, Briefcase, Calendar, ChevronRight, Shield } from "lucide-react"
 
 import { EmailSettingsCard } from "@/components/gradia/email-settings-card"
+import { isPaid } from "@/lib/entitlements"
+import { ShopSoftwarePanel } from "@/components/gradia/shop-software"
 import { JobberSettingsCard } from "@/components/gradia/jobber-settings-card"
 import { UsageMeters } from "@/components/gradia/usage-meters"
 import { KnowledgeSettingsCard } from "@/components/gradia/knowledge-settings-card"
@@ -63,7 +65,6 @@ import { resolveAppOrigin } from "@/lib/app-origin"
 import { leadAlertsAvailable } from "@/lib/lead-alerts"
 import { marketingOptInFor } from "@/lib/marketing-opt-in"
 import { readAutonomy } from "@/lib/autonomy"
-import { ShopSoftwarePanel } from "@/components/gradia/shop-software"
 import { FEATURES, integrationEnabled } from "@/lib/features"
 import { getReviewLink } from "@/lib/review-link"
 import { readWorkingHours } from "@/lib/working-hours"
@@ -310,7 +311,7 @@ export default async function SettingsPage({
 
       {FEATURES.customerRecovery && (
         <div className="pt-6">
-          <ShopSoftwarePanel urableEnabled={process.env.GRADIA_URABLE_IMPORT_ENABLED === "true"} />
+          <ShopSoftwarePanel canImport={!!shop && (!FEATURES.paywall || isPaid(shop))} urableEnabled={process.env.GRADIA_URABLE_IMPORT_ENABLED === "true"} />
         </div>
       )}
       <div className="pt-6">
