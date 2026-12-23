@@ -945,6 +945,7 @@ async function executeFreeformOutreach(
     skipped_recent_inbound: audience.stats.skipped_recent_inbound,
     skipped_cooldown: audience.stats.skipped_cooldown,
     skipped_opted_out: audience.stats.skipped_opted_out,
+    skipped_no_permission: audience.stats.skipped_no_permission,
     draft_failed: 0,
   }
   const pendingActionIds: string[] = []

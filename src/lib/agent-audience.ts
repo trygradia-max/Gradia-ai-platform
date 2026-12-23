@@ -203,7 +203,9 @@ function customerIdsOf(targets: AudienceTarget[]): string[] {
 export async function resolveFreeformAudience(
   supabase: SupabaseClient,
   shop: ShopRow,
-  plan: FreeformPlan
+  plan: FreeformPlan,
+  /** False only for the governed missed-lead playbook, whose locked behavior is to draft first. Sending still requires the yes. */
+  options: { offersOnly?: boolean } = {}
 ): Promise<AudienceResult> {
   const stats: AudienceStats = {
     candidates: 0,
@@ -515,6 +517,7 @@ export async function resolveFreeformAudience(
     })
   }
 
+  if (options.offersOnly === false) return { targets: targets.slice(0, cap), stats }
   // Offers go only to people who said yes at that exact number or address. Sending checks this again;
   // checking here means the count is real and nobody approves a message that is sure to be refused.
   const allowed = await offerDestinations(supabase, shop.id, plan.channel, targets)

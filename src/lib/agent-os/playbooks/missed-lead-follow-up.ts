@@ -43,7 +43,7 @@ export function missedLeadFollowUpPlaybook(input: {
           message_intent: "Approval-only missed-lead follow-up",
           max_recipients: params.maximumDraftsPerRun,
           cooldown_days: params.cooldownDays,
-        })
+        }, { offersOnly: false })
         if (audience.blocked) return { kind: "fail", code: "audience_blocked", reason: audience.blocked }
 
         let staged = 0

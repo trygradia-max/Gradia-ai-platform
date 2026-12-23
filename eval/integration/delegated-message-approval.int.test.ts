@@ -177,7 +177,7 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("Delegated manager message approval",
    expect((await owner.rpc("team_shop_clock",{p_shop:other.shopId})).data).toBeNull()
    const form=randomUUID(),origin="https://gradia.example.test"
    expect((await owner.rpc("configure_public_intake_form",{p_shop:shop.shopId,p_form:form,p_origin:origin,p_enabled:true,p_revision:0})).error).toBeNull()
-   expect((await db.rpc("public_lead_page",{p_form:form,p_origin:origin})).data).toMatchObject({services:["Fictional coating","Fictional coating plus"]})
+   expect((await db.rpc("public_lead_page",{p_form:form,p_origin:origin})).data).toEqual({shop_name:expect.any(String),services:expect.arrayContaining(["Fictional coating","Fictional coating plus"])})
    expect((await db.rpc("public_lead_page",{p_form:form,p_origin:"https://other.example.test"})).data).toBeNull()
    for(const client of [anonClient(),manager,owner])expect((await client.rpc("public_lead_page",{p_form:form,p_origin:origin})).error).not.toBeNull()
   })
