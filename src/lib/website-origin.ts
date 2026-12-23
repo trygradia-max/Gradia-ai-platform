@@ -8,7 +8,9 @@ import { publicFormOriginSchema } from "@/lib/public-form-intake"
  */
 export function websiteOrigin(input: string): string | null {
   const raw = input.trim()
-  if (!raw || /\s/.test(raw)) return null
+  if (!raw || /[\s\\]/.test(raw)) return null
+  const authority = raw.replace(/^https?:\/\//i, "").split(/[/?#]/, 1)[0]
+  if (!authority || authority.includes("@") || authority.includes("%")) return null
   try {
     const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`)
     if (url.protocol !== "https:" && url.protocol !== "http:") return null

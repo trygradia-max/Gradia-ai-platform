@@ -60,7 +60,7 @@ describe("website intake setup presentation", () => {
     expect(html).toContain("new forms start disabled")
     expect(html).toContain("New forms always start disabled")
     expect(html).toContain("Add form (starts disabled)")
-    expect(html).toContain("New form origin")
+    expect(html).toContain("Website page address")
     expect(html).not.toContain("Revision")
   })
 
@@ -90,7 +90,7 @@ describe("website intake setup presentation", () => {
 
   it("labels every control for keyboard and assistive use", () => {
     const html = cardHtml({ ok: true, forms: [enabledForm] })
-    expect(html).toContain("New form origin")
+    expect(html).toContain("Website page address")
     expect(html).toContain("website-intake-new-origin")
     expect(html).toContain("Edit origin")
     expect(html).toContain("Add form (starts disabled)")

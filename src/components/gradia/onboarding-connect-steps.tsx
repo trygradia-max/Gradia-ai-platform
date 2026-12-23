@@ -141,7 +141,9 @@ function UpcomingEvents({ zone }: { zone: string }) {
 
 // ---------- Your customers ----------
 
-export function CustomersStep({ canImport, onBack, onContinue }: {
+export function CustomersStep({ shopId, shopName, canImport, onBack, onContinue }: {
+  shopId: string
+  shopName: string
   /** The importer runs only on an active plan. */
   canImport: boolean
   onBack: () => void
@@ -151,7 +153,16 @@ export function CustomersStep({ canImport, onBack, onContinue }: {
   return (
     <Shell title={T.steps.customers} blurb={T.customers.blurb} onBack={onBack} action={<ContinueButton done={added} onClick={onContinue} />}>
       {canImport ? (
-        <RecoveryFlow embedded onAdded={() => setAdded(true)} />
+        <RecoveryFlow
+          key={shopId}
+          shopId={shopId}
+          shopName={shopName}
+          provider={null}
+          embedded
+          spreadsheet
+          urableEnabled={false}
+          onAdded={() => setAdded(true)}
+        />
       ) : (
         <p className="rounded-md border border-border/60 bg-muted/10 px-4 py-3 text-sm text-muted-foreground">
           {T.customers.needsPlan}{" "}

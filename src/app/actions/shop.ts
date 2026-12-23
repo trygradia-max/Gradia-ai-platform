@@ -485,16 +485,19 @@ export async function setSimulationMode(
 }
 
 export type DisconnectJobberResult =
-  | { ok: true; shop: ShopRow }
+  | { ok: true }
   | { ok: false; error: string }
 
-export async function disconnectJobber(): Promise<DisconnectJobberResult> {
-  await requireUser()
+export async function disconnectJobber(expectedShopId: string): Promise<DisconnectJobberResult> {
+  const owner = await requireUser()
   const existing = await getOptionalShop()
   if (!existing) {
     return { ok: false, error: "Finish onboarding first." }
   }
 
+  if (existing.id !== expectedShopId) {
+    return { ok: false, error: "The active shop changed. Reload before disconnecting Jobber." }
+  }
   const supabase = await createClient()
   const { data, error } = await supabase
     .from("shops")
@@ -506,15 +509,16 @@ export async function disconnectJobber(): Promise<DisconnectJobberResult> {
       jobber_token_expires_at: null,
     })
     .eq("id", existing.id)
-    .select("*")
+    .eq("owner_id", owner.id)
+    .select("id")
     .single()
 
-  if (error || !data) {
-    return { ok: false, error: error?.message ?? "Could not disconnect." }
+  if (error || data?.id !== expectedShopId) {
+    return { ok: false, error: "Could not disconnect Jobber. Refresh and try again." }
   }
 
   revalidatePath("/settings")
-  return { ok: true, shop: data as ShopRow }
+  return { ok: true }
 }
 
 export type DisconnectEmailResult =

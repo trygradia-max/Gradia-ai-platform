@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { runInNewContext } from "node:vm"
 
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -47,8 +48,8 @@ vi.mock("@/lib/shop", () => ({
   requireShop: async () => ({ id: mocks.shopId }),
   requireUser: async () => ({ id: mocks.ownerId }),
 }))
-vi.mock("@/lib/jobber", () => ({
-  buildAuthorizeUrl: ({ state }: { state: string }) => `https://jobber.invalid/authorize?state=${state}`,
+vi.mock("@/lib/jobber", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/jobber")>(),
   exchangeAuthorizationCode: mocks.jobberExchange,
   fetchAccountInfo: async () => ({ id: "acct", name: "Test" }),
 }))
@@ -263,6 +264,7 @@ beforeEach(() => {
   mocks.shopId = "shop-1"
   mocks.jobberExchange.mockReset().mockResolvedValue({ accessToken: "tok" })
   vi.stubEnv("JOBBER_CLIENT_ID", "synthetic-client")
+  vi.stubEnv("JOBBER_CLIENT_SECRET", "synthetic-secret")
   jar.values.clear()
   jar.set.mockClear()
   jar.deleted.length = 0
@@ -492,5 +494,75 @@ describe("calendar-only connection", () => {
     expect(await finish()).toBe(`/settings?email=${status}`)
     expect(await finish("/onboarding?step=calendar")).toBe(`/onboarding?step=calendar&calendar=${status}`)
     expect(mocks.update).not.toHaveBeenCalled()
+  })
+})
+
+it("does not start Jobber authorization without the server credential", async () => {
+  vi.stubEnv("JOBBER_CLIENT_SECRET", "")
+  const response = await jobberStart(new Request("https://app.example/api/jobber/auth/start"))
+  expect(response.status).toBe(500)
+  expect(jar.values.has("jobber_oauth_state")).toBe(false)
+})
+
+describe("Jobber PKCE sign-in", () => {
+  async function authorize() {
+    const result = await jobberStart(new Request("https://app.example/api/jobber/auth/start"))
+      .catch((err: { redirectUrl: string }) => err.redirectUrl)
+    if (typeof result !== "string") throw new Error("Expected a redirect")
+    const url = new URL(result)
+    const callback = new URL(url.searchParams.get("redirect_uri")!)
+    callback.searchParams.set("code", "example-code")
+    callback.searchParams.set("state", url.searchParams.get("state")!)
+    return { url, callback }
+  }
+
+  it("sends only the challenge to Jobber and consumes the matching private verifier once", async () => {
+    const { url, callback } = await authorize()
+    const verifier = jar.values.get("jobber_oauth_verifier")!
+    expect(verifier).toMatch(/^[a-zA-Z0-9_-]{43}$/)
+    expect(jar.set).toHaveBeenCalledWith(expect.objectContaining({
+      name: "jobber_oauth_verifier", httpOnly: true, sameSite: "lax", maxAge: 600,
+    }))
+    expect(url.origin).toBe("https://api.getjobber.com")
+    expect(url.searchParams.get("code_challenge_method")).toBe("S256")
+    expect(url.searchParams.get("code_challenge")).toBe(createHash("sha256").update(verifier).digest("base64url"))
+    expect(url.href).not.toContain(verifier)
+    expect(url.searchParams.has("scope")).toBe(false)
+    expect((await landing(await jobberCallback(new Request(callback)))).to).toBe("/settings?jobber=ok")
+    expect(mocks.jobberExchange).toHaveBeenCalledWith({
+      code: "example-code", codeVerifier: verifier, redirectUri: "https://app.example/api/jobber/auth/callback",
+    })
+    expect(jar.values.size).toBe(0)
+    await authorize()
+    expect(jar.values.get("jobber_oauth_verifier")).not.toBe(verifier)
+  })
+
+  it.each(["missing", "malformed", "denied"])("clears both cookies before stopping on %s", async kind => {
+    const { callback } = await authorize()
+    if (kind === "missing") jar.values.delete("jobber_oauth_verifier")
+    if (kind === "malformed") jar.values.set("jobber_oauth_verifier", "bad value")
+    if (kind === "denied") callback.searchParams.set("error", "access_denied")
+    const result = await landing(await jobberCallback(new Request(callback)))
+    expect(result.to).toBe(kind === "denied" ? "/settings?jobber=denied" : "/settings?jobber=state_mismatch")
+    expect(mocks.jobberExchange).not.toHaveBeenCalled()
+    expect(mocks.update).not.toHaveBeenCalled()
+    expect(jar.values.size).toBe(0)
+  })
+
+  it("submits the verifier only in the token request body", async () => {
+    const jobber = await vi.importActual<typeof import("@/lib/jobber")>("@/lib/jobber")
+    const fetchMock = vi.fn<(url: string, options: RequestInit) => Promise<Response>>(async () =>
+      Response.json({ access_token: "test", refresh_token: "test-refresh" }))
+    vi.stubGlobal("fetch", fetchMock)
+    try {
+      const codeVerifier = "a".repeat(43)
+      await jobber.exchangeAuthorizationCode({ code: "test", redirectUri: "https://app.example/api/jobber/auth/callback", codeVerifier })
+      const [url, options] = fetchMock.mock.calls[0]
+      expect(url).toBe("https://api.getjobber.com/api/oauth/token")
+      expect(options).toMatchObject({ method: "POST", redirect: "error", cache: "no-store" })
+      expect((options.body as URLSearchParams).get("code_verifier")).toBe(codeVerifier)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

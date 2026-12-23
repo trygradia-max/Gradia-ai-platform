@@ -83,10 +83,10 @@ function normHeader(h: string): string {
 /** Header keyword → role, checked in order (first match wins). */
 const HEADER_RULES: Array<[RegExp, CsvColumnRole]> = [
   [/last (service|visit|job|transaction|appointment|serviced)|date of last|last date|last seen/, "last_transaction_at"],
-  [/^(first|first name|given name|fname)$/, "first_name"],
-  [/^(last|last name|surname|family name|lname)$/, "last_name"],
-  [/^(name|full name|customer( name)?|client( name)?|contact( name)?|display name)$/, "name"],
-  [/phone|mobile|cell|^tel/, "phone"],
+  [/^((client|customer|contact) )?(first|first ?name|given name|fname)$/, "first_name"],
+  [/^((client|customer|contact) )?(last|last ?name|surname|family name|lname)$/, "last_name"],
+  [/^(name|full name|customer( (full )?name)?|client( (full )?name)?|contact( (full )?name)?|display name)$/, "name"],
+  [/phone|mobile|cell|^tel|^(?:(?:customer|contact|client) )?(?:home|work) number$/, "phone"],
   [/e ?mail/, "email"],
   [/(vehicle|car) year|^year$/, "vehicle_year"],
   [/(vehicle|car) make|^make$|^brand$/, "vehicle_make"],

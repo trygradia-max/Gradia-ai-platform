@@ -50,32 +50,29 @@ async function loadShopIfConnected(
 
 async function ensureJobberClient(input: {
   supabase: SupabaseClient
+  accessToken: string
   shop: ShopForToken
   customerId: string | null
   customerName: string
   phone: string | null
   email: string | null
 }): Promise<JobberClient | null> {
-  let accessToken: string
-  try {
-    accessToken = await getAccessTokenForShop(input.supabase, input.shop)
-  } catch (err) {
-    console.warn("[jobber-push] token unavailable:", err)
-    return null
-  }
+  const { accessToken } = input
 
   // If we've already pushed this customer once, reuse the stored id.
   if (input.customerId) {
     const { data } = await input.supabase
       .from("customers")
       .select("jobber_client_id, name")
+      .eq("shop_id", input.shop.id)
       .eq("id", input.customerId)
       .maybeSingle()
     const existing = data as {
       jobber_client_id: string | null
       name: string | null
     } | null
-    if (existing?.jobber_client_id) {
+    if (!existing) return null
+    if (existing.jobber_client_id) {
       return {
         id: existing.jobber_client_id,
         name: existing.name ?? input.customerName,
@@ -114,6 +111,7 @@ async function ensureJobberClient(input: {
     const { error } = await input.supabase
       .from("customers")
       .update({ jobber_client_id: client.id })
+      .eq("shop_id", input.shop.id)
       .eq("id", input.customerId)
     if (error) {
       console.warn("[jobber-push] mirror client_id failed:", error)
@@ -133,7 +131,16 @@ export async function pushLeadToJobber(input: {
 }): Promise<void> {
   const shop = await loadShopIfConnected(input.supabase, input.shopId)
   if (!shop) return
+  let accessToken: string
+  try {
+    accessToken = await getAccessTokenForShop(input.supabase, shop)
+  } catch (err) {
+    console.warn("[jobber-push] token unavailable:", err)
+    return
+  }
+
   await ensureJobberClient({
+    accessToken,
     supabase: input.supabase,
     shop,
     customerId: input.customerId,
@@ -158,7 +165,26 @@ export async function pushBookingToJobber(input: {
   const shop = await loadShopIfConnected(input.supabase, input.shopId)
   if (!shop) return
 
+  // Skip foreign or already mirrored appointments. Verify this
+  // before contacting Jobber, including when the lead has no customer id.
+  const { data: appointment, error: lookupError } = await input.supabase
+    .from("appointments")
+    .select("id, jobber_request_id")
+    .eq("shop_id", input.shopId)
+    .eq("id", input.appointmentId)
+    .maybeSingle()
+  if (lookupError || !appointment || appointment.jobber_request_id) return
+
+  let accessToken: string
+  try {
+    accessToken = await getAccessTokenForShop(input.supabase, shop)
+  } catch (err) {
+    console.warn("[jobber-push] token unavailable:", err)
+    return
+  }
+
   const client = await ensureJobberClient({
+    accessToken,
     supabase: input.supabase,
     shop,
     customerId: input.customerId,
@@ -167,14 +193,6 @@ export async function pushBookingToJobber(input: {
     email: input.email ?? null,
   })
   if (!client) return
-
-  let accessToken: string
-  try {
-    accessToken = await getAccessTokenForShop(input.supabase, shop)
-  } catch (err) {
-    console.warn("[jobber-push] token unavailable for request:", err)
-    return
-  }
 
   const title = input.service?.trim()
     ? `${input.service.trim()} — ${input.customerName}`
@@ -207,6 +225,7 @@ export async function pushBookingToJobber(input: {
   const { error } = await input.supabase
     .from("appointments")
     .update({ jobber_request_id: request.id })
+    .eq("shop_id", input.shopId)
     .eq("id", input.appointmentId)
   if (error) {
     console.warn("[jobber-push] mirror request_id failed:", error)

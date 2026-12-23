@@ -138,6 +138,14 @@ export function SetupReadinessView({ setup, journey }: { setup: SetupReadiness; 
 
       <SetupJourneyPanel journey={journey} />
 
+      <Link href="/settings#integrations" className="flex min-h-14 items-center justify-between gap-4 rounded-xl bg-card px-5 py-4 ring-1 ring-border transition-colors hover:bg-raised">
+        <span className="space-y-1">
+          <span className="block font-medium">Already using another system?</span>
+          <span className="block text-sm text-muted-foreground">Customer imports are optional. Start with new inquiries or bring over contacts from Jobber, Housecall Pro or Urable.</span>
+        </span>
+        <span className="shrink-0 text-sm font-medium text-accent-text">View tools →</span>
+      </Link>
+
       <Panel id="setup-sources" title={T.sources.title} subtitle={T.sources.subtitle}>
         <ul>
           {setup.sources.map((source) => (

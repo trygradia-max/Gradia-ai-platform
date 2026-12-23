@@ -171,7 +171,7 @@ export function EmailSettingsCard({
       else toast.error(msg.text)
     }
     // Strip the ?email=... param so a reload doesn't re-fire the toast.
-    router.replace("/settings#email", { scroll: false })
+    router.replace("/settings?manage=email#email", { scroll: false })
   }, [callbackStatus, router])
 
   const isConnected = connected

@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { parseShopSoftware, SHOP_SOFTWARE, SHOP_SOURCES, type ShopSoftware } from "@/lib/shop-software"
 import { useRouter } from "next/navigation"
 import {
   CheckCircle2,
@@ -39,6 +40,12 @@ import {
 } from "@/lib/recovery/structured-csv"
 import type { ImportSourceType } from "@/lib/types/database"
 import { cn } from "@/lib/utils"
+
+// The optional key form and its server action are never loaded by the
+// onboarding wizard or by a shop using only the spreadsheet importer.
+const UrableImport = React.lazy(async () => ({
+  default: (await import("@/components/gradia/urable-import")).UrableImport,
+}))
 
 type Phase = "idle" | "mapping" | "uploading" | "estimate" | "extracting" | "review"
 
@@ -96,11 +103,21 @@ const DECISION_GROUPS: {
 ]
 
 export function RecoveryFlow({
+  shopId,
+  shopName,
+  provider: initialProvider,
+  spreadsheet,
+  urableEnabled,
   initialJobId,
   initialCandidates,
   embedded = false,
   onAdded,
 }: {
+  shopId: string
+  shopName: string
+  provider: ShopSoftware | null
+  spreadsheet: boolean
+  urableEnabled: boolean
   initialJobId?: string
   initialCandidates?: ReviewCandidate[]
   /** Inside setup: the step has its own heading, and a spreadsheet comes first. */
@@ -114,7 +131,10 @@ export function RecoveryFlow({
       ? "review"
       : "idle"
   )
-  const [source, setSource] = React.useState<ImportSourceType>(embedded ? "structured_csv" : "mbox")
+  const [provider, setProvider] = React.useState(initialProvider)
+  const software = provider ? SHOP_SOFTWARE[provider] : null
+  const [previewInfo, setPreviewInfo] = React.useState("")
+  const [source, setSource] = React.useState<ImportSourceType>(embedded || provider || spreadsheet ? "structured_csv" : "mbox")
   const [file, setFile] = React.useState<File | null>(null)
   const [jobId, setJobId] = React.useState<string | null>(initialJobId ?? null)
   const [estimate, setEstimate] = React.useState<ImportResponse["estimate"] | null>(null)
@@ -125,7 +145,7 @@ export function RecoveryFlow({
   )
   const [selected, setSelected] = React.useState<Set<string>>(new Set())
   const [approving, setApproving] = React.useState(false)
-  const [dupeStrategy, setDupeStrategy] = React.useState<DuplicateStrategy>("update")
+  const [dupeStrategy, setDupeStrategy] = React.useState<DuplicateStrategy>(embedded || provider || spreadsheet ? "skip" : "update")
   // C7 mapping step state — parsed client-side (the mapper is pure code).
   const [mapping, setMapping] = React.useState<CsvMapping | null>(null)
   const [sampleRows, setSampleRows] = React.useState<string[][]>([])
@@ -133,15 +153,26 @@ export function RecoveryFlow({
 
   const activeSource = SOURCES.find((s) => s.id === source)!
 
+  function startOver() {
+    setFile(null)
+    setPreviewInfo("")
+    setMapping(null)
+    setSampleRows([])
+    setJobId(null)
+    setEstimate(null)
+    setCounts(null)
+    setPhase("idle")
+  }
+
   /** structured_csv detours through the mapping step before upload. */
-  async function scan() {
-    if (!file) return
+  async function scan(candidate: File | null = file) {
+    if (!candidate) return
     if (source !== "structured_csv") {
       await upload(null)
       return
     }
     try {
-      const rows = parseCsv(await file.text())
+      const rows = parseCsv(await candidate.text())
       if (rows.length === 0) {
         toast.error("That file looks empty.")
         return
@@ -161,6 +192,7 @@ export function RecoveryFlow({
     setPhase("uploading")
     const fd = new FormData()
     fd.append("file", file)
+    fd.append("expected_shop_id", shopId)
     fd.append("source_type", source)
     if (csvMapping) fd.append("csv_mapping", JSON.stringify(csvMapping))
     try {
@@ -276,18 +308,55 @@ export function RecoveryFlow({
 
   return (
     <div className="space-y-8">
+      {embedded && phase === "idle" && !file && (
+        <label className="block space-y-2 text-sm font-medium">
+          <span>Where is your customer list?</span>
+          <select
+            className="block h-11 w-full rounded-md border border-border bg-background px-3"
+            value={provider ?? ""}
+            onChange={(event) => {
+              setSource("structured_csv")
+              setProvider(parseShopSoftware(event.target.value))
+            }}
+          >
+            <option value="">Spreadsheet or another file</option>
+            {SHOP_SOURCES.map(id => <option key={id} value={id}>{SHOP_SOFTWARE[id].label}</option>)}
+          </select>
+        </label>
+      )}
+      {(software || embedded) && (
+        <div className="space-y-2">
+          <p className="label-eyebrow">Import into {shopName}</p>
+          {!embedded && software && <h1 className="text-2xl font-semibold">{software.label} customers</h1>}
+          <p className="text-sm text-muted-foreground">Review the columns, check the estimate and choose which customers to save. Importing does not contact anyone or turn on sync.</p>
+          {previewInfo && <p role="status" className="text-sm font-medium">{previewInfo}</p>}
+        </div>
+      )}
+      {phase === "idle" && provider === "urable" && urableEnabled && (
+        <React.Suspense fallback={<p role="status">Loading the optional Urable preview…</p>}>
+          <UrableImport shopId={shopId} onPreview={(next, message) => {
+            setPreviewInfo(message)
+            setFile(next)
+            void scan(next)
+          }} />
+        </React.Suspense>
+      )}
       {phase === "idle" || phase === "uploading" ? (
         <UploadStep
+          software={software}
           sources={SOURCES}
           source={source}
           onSource={setSource}
           file={file}
-          onFile={setFile}
+          onFile={(next) => {
+            setPreviewInfo("")
+            setFile(next)
+          }}
           fileRef={fileRef}
           accept={activeSource.accept}
           hint={activeSource.hint}
           uploading={phase === "uploading"}
-          onScan={scan}
+          onScan={() => void scan()}
           embedded={embedded}
         />
       ) : null}
@@ -298,7 +367,7 @@ export function RecoveryFlow({
           sampleRows={sampleRows}
           onChange={setMapping}
           onConfirm={() => upload(mapping)}
-          onCancel={() => setPhase("idle")}
+          onCancel={startOver}
         />
       ) : null}
 
@@ -307,7 +376,7 @@ export function RecoveryFlow({
           counts={counts}
           estimate={estimate}
           onConfirm={runExtraction}
-          onCancel={() => setPhase("idle")}
+          onCancel={startOver}
         />
       ) : null}
 
@@ -361,11 +430,7 @@ function MappingStep({
     <section className="space-y-5">
       <SectionHeader
         eyebrow="Check the columns"
-        title={
-          <>
-            Tell us what&apos;s <span className="italic">what</span>.
-          </>
-        }
+        title="Check your columns"
         subhead="We matched each column by its header and its contents. Fix anything we got wrong — columns marked “Keep as note” land on the customer's file so nothing is lost."
       />
       <MotionCard interactive={false} className="divide-y divide-border/60 p-0">
@@ -415,6 +480,7 @@ function MappingStep({
 }
 
 function UploadStep({
+  software,
   sources,
   source,
   onSource,
@@ -427,6 +493,7 @@ function UploadStep({
   onScan,
   embedded,
 }: {
+  software: (typeof SHOP_SOFTWARE)[ShopSoftware] | null
   sources: typeof SOURCES
   source: ImportSourceType
   onSource: (s: ImportSourceType) => void
@@ -442,36 +509,42 @@ function UploadStep({
   const [dragging, setDragging] = React.useState(false)
   return (
     <section className="space-y-5">
-      {embedded ? null : <SectionHeader
-        eyebrow="Import your customers"
-        title={
-          <>
-            Bring your customers <span className="italic">in</span>.
-          </>
-        }
-        subhead="Upload a CSV from your CRM (or a contacts / email export) — we'll pull out names, phones, and vehicles into your Gradia CRM. You approve before anything's added, and we can draft win-backs for anyone who's gone quiet."
-      />}
+      {software ? (
+        <div className="space-y-2">
+          <h2 className="font-medium">Use a spreadsheet</h2>
+          <p className="text-sm text-muted-foreground">{software.instructions}</p>
+          {software.guide && <a href={software.guide} target="_blank" rel="noreferrer" className="text-sm text-accent-text underline underline-offset-4">How to export from {software.label}</a>}
+        </div>
+      ) : embedded ? null : (
+        <SectionHeader
+          eyebrow="Import your customers"
+          title="Bring your customers into Gradia"
+          subhead="Upload a customer list or email export. Review the matches and choose what to save."
+        />
+      )}
 
-      <div className="flex flex-wrap gap-2">
-        {sources.map((s) => (
-          <button
-            key={s.id}
-            type="button"
-            onClick={() => {
-              onSource(s.id)
-              onFile(null)
-            }}
-            className={cn(
-              "rounded-full border px-3.5 py-1.5 text-sm transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
-              source === s.id
-                ? "border-primary/40 bg-primary/10 text-foreground"
-                : "border-border/60 text-muted-foreground hover:border-border hover:text-foreground"
-            )}
-          >
-            {s.label}
-          </button>
-        ))}
-      </div>
+      {!software && (
+        <div className="flex flex-wrap gap-2">
+          {sources.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => {
+                onSource(s.id)
+                onFile(null)
+              }}
+              className={cn(
+                "rounded-full border px-3.5 py-1.5 text-sm transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
+                source === s.id
+                  ? "border-primary/40 bg-primary/10 text-foreground"
+                  : "border-border/60 text-muted-foreground hover:border-border hover:text-foreground"
+              )}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       <MotionCard interactive={false} className="p-0">
         <button
@@ -550,10 +623,10 @@ function EstimateStep({
               <span className="font-medium text-foreground">
                 {estimate.credits} credits
               </span>{" "}
-              — nothing&apos;s saved or sent until you approve it.
+              — your file is staged for review. Only approved customers join your list.
             </>
           ) : (
-            <>Everything mapped cleanly — no credits needed. Nothing&apos;s saved until you approve it.</>
+            <>No credits needed. Your file is staged for review. You choose which customers to add.</>
           )}
         </p>
       </div>

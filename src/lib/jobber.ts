@@ -9,7 +9,7 @@
  *   - Access tokens are short-lived (~1h); refresh tokens long-lived
  *
  * Pilot scope: we only call mutations that *push* (create client,
- * create request/quote) from Gradia → Jobber. No inbound webhook
+ * create request) from Gradia → Jobber. No inbound webhook
  * yet — the shop's Jobber dashboard remains the source of truth for
  * job state.
  *
@@ -23,8 +23,8 @@ import type { ShopRow } from "@/lib/types/database"
 
 const JOBBER_AUTHORIZE_URL = "https://api.getjobber.com/api/oauth/authorize"
 const JOBBER_TOKEN_URL = "https://api.getjobber.com/api/oauth/token"
-const JOBBER_GRAPHQL_URL = "https://api.getjobber.com/api/graphql"
-const JOBBER_API_VERSION = "2024-04-08"
+export const JOBBER_GRAPHQL_URL = "https://api.getjobber.com/api/graphql"
+export const JOBBER_API_VERSION = "2026-09-25"
 const EXPIRY_BUFFER_MS = 60 * 1000 // refresh 1 min before nominal expiry
 
 export class JobberError extends Error {
@@ -65,25 +65,16 @@ function jobberClientSecret(): string {
 export function buildAuthorizeUrl(input: {
   redirectUri: string
   state: string
-  /** Space-separated; pilot needs clients + requests + quotes. */
-  scope?: string
+  codeChallenge: string
 }): string {
-  const scope =
-    input.scope ??
-    [
-      "read_clients",
-      "write_clients",
-      "read_requests",
-      "write_requests",
-      "read_quotes",
-      "write_quotes",
-    ].join(" ")
+  // Permissions are configured in Jobber's Developer Center.
   const url = new URL(JOBBER_AUTHORIZE_URL)
   url.searchParams.set("client_id", jobberClientId())
   url.searchParams.set("redirect_uri", input.redirectUri)
   url.searchParams.set("response_type", "code")
   url.searchParams.set("state", input.state)
-  url.searchParams.set("scope", scope)
+  url.searchParams.set("code_challenge", input.codeChallenge)
+  url.searchParams.set("code_challenge_method", "S256")
   return url.toString()
 }
 
@@ -99,6 +90,9 @@ type RawTokenResponse = {
 async function postTokenForm(body: URLSearchParams): Promise<JobberTokenSet> {
   const res = await fetch(JOBBER_TOKEN_URL, {
     method: "POST",
+    redirect: "error",
+    cache: "no-store",
+    signal: AbortSignal.timeout(8_000),
     headers: {
       "Content-Type": "application/x-www-form-urlencoded",
       Accept: "application/json",
@@ -126,11 +120,13 @@ async function postTokenForm(body: URLSearchParams): Promise<JobberTokenSet> {
 
 export async function exchangeAuthorizationCode(input: {
   code: string
+  codeVerifier: string
   redirectUri: string
 }): Promise<JobberTokenSet> {
   const body = new URLSearchParams({
     grant_type: "authorization_code",
     code: input.code,
+    code_verifier: input.codeVerifier,
     redirect_uri: input.redirectUri,
     client_id: jobberClientId(),
     client_secret: jobberClientSecret(),
@@ -187,8 +183,8 @@ export async function getAccessTokenForShop(
   }
 
   const next = await refreshAccessToken(refresh)
-  // Persist before returning so concurrent calls share the new token.
-  const { error } = await supabase
+  // A stale refresh must never restore a disconnected or replaced account.
+  const { data: saved, error } = await supabase
     .from("shops")
     .update({
       jobber_access_token_enc: encryptSecret(next.accessToken),
@@ -198,8 +194,11 @@ export async function getAccessTokenForShop(
       jobber_token_expires_at: next.expiresAt,
     })
     .eq("id", shop.id)
-  if (error) {
-    console.error("[jobber] failed to persist refreshed token:", error)
+    .eq("jobber_access_token_enc", shop.jobber_access_token_enc)
+    .select("id")
+    .maybeSingle()
+  if (error || saved?.id !== shop.id) {
+    throw new JobberError(409, "Jobber connection changed. Check the connection before retrying.")
   }
   return next.accessToken
 }
@@ -217,6 +216,9 @@ export async function jobberGraphQL<T>(input: {
 }): Promise<T> {
   const res = await fetch(JOBBER_GRAPHQL_URL, {
     method: "POST",
+    redirect: "error",
+    cache: "no-store",
+    signal: AbortSignal.timeout(8_000),
     headers: {
       Authorization: `Bearer ${input.accessToken}`,
       "Content-Type": "application/json",
@@ -260,7 +262,7 @@ export async function fetchAccountInfo(
     accessToken,
     query: `query { account { id name } }`,
   })
-  if (!data.account) {
+  if (typeof data.account?.id !== "string" || !data.account.id.trim() || typeof data.account.name !== "string") {
     throw new JobberError(404, "Jobber account not visible to this token.")
   }
   return { id: data.account.id, name: data.account.name }

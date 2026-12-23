@@ -60,7 +60,7 @@ export function IntakePipeline({
         evidence={<p>{P.testBody}</p>}
         actions={
           isOwner ? (
-            <Link className={primary} href="/settings#website">
+            <Link className={primary} href="/settings?manage=website#website">
               {P.testAction}
             </Link>
           ) : undefined

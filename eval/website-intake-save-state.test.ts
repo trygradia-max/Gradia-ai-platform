@@ -25,9 +25,9 @@ function elements(node: unknown): ReactElement<Record<string, unknown>>[] {
   return [node, ...elements(node.props.children)]
 }
 function render() { h.cursor = 0; return elements(WebsiteIntakeCard({ shopId, initial: { ok: true, forms: [] } })) }
-function typeOrigin() {
+function typeOrigin(value = "https://example.test") {
   const input = render().find(n => n.props.id === "website-intake-new-origin")!
-  ;(input.props.onChange as (e: unknown) => void)({ target: { value: "https://example.test" } })
+  ;(input.props.onChange as (e: unknown) => void)({ target: { value } })
 }
 function add() { return render().find(n => Array.isArray(n.props.children) && n.props.children.includes("Add form (starts disabled)"))! }
 function click() { (add().props.onClick as () => void)() }
@@ -64,5 +64,29 @@ describe("website intake save reconciliation", () => {
     await vi.waitFor(() => expect(render().find(n => n.props.id === "website-intake-new-origin")?.props.value).toBe(""))
     expect(add().props.disabled).toBe(true)
     expect(h.save).toHaveBeenCalledOnce()
+  })
+})
+
+describe("website setup from a shop's page link", () => {
+  it("only saves the exact HTTPS origin and keeps the form off", async () => {
+    h.save.mockResolvedValue({ ok: true })
+    h.list.mockResolvedValue({ ok: true, forms: [] })
+    typeOrigin(" https://WWW.example.test:8443/contact?campaign=private#form ")
+    expect(add().props.disabled).toBe(false)
+    click()
+    await vi.waitFor(() => expect(h.list).toHaveBeenCalledOnce())
+    expect(h.save.mock.calls[0][0]).toMatchObject({
+      shopId, origin: "https://www.example.test:8443", enabled: false, revision: 0,
+    })
+    expect(JSON.stringify(h.save.mock.calls[0][0])).not.toContain("private")
+  })
+
+  it.each(["https://*.example", "https://user@elsewhere.example",
+    "https:///broken.example", "https://shop.example\\wrong", "https://@shop.example", "https://shop.example%2Ecom",
+  ])("does not guess or silently broaden %s", value => {
+    typeOrigin(value)
+    expect(add().props.disabled).toBe(true)
+    click()
+    expect(h.save).not.toHaveBeenCalled()
   })
 })
