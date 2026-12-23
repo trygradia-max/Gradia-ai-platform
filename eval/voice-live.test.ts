@@ -130,7 +130,7 @@ describe("setVoiceLiveForOwner", () => {
   it("names the missing gate steps, in order", async () => {
     h.shops = [ready({ vapi_assistant_id: null, vapi_phone_number_id: null, voice_test_called_at: null })]
     const res = await go(true)
-    expect(res).toEqual({ ok: false, error: "Almost there — first connect your business number, then save the receptionist, then do a test call." })
+    expect(res).toEqual({ ok: false, error: "Almost there — first connect your business number, then save Front Desk, then do a test call." })
   })
 
   it("the launch gate is repeated inside the UPDATE's own filters", async () => {
@@ -156,10 +156,10 @@ describe("setVoiceLiveForOwner", () => {
 
   it("a read or write failure is reported without leaking provider or database detail", async () => {
     h.failRead = true
-    expect(await go(true)).toEqual({ ok: false, error: "Couldn't update the receptionist — try again." })
+    expect(await go(true)).toEqual({ ok: false, error: "Couldn't update Front Desk — try again." })
     h.failRead = false
     h.failWrite = true
-    expect(await go(true)).toEqual({ ok: false, error: "Couldn't update the receptionist — try again." })
+    expect(await go(true)).toEqual({ ok: false, error: "Couldn't update Front Desk — try again." })
     expect(shopA().voice_live).toBe(false)
   })
 

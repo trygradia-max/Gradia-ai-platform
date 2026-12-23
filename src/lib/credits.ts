@@ -226,7 +226,7 @@ export async function precheckCredits(
     return {
       ok: false,
       remaining,
-      reason: `This needs ${cost} credits but only ${remaining} remain this period. Add a credit pack ($10 / 950 credits) in Billing to keep going.`,
+      reason: `This needs ${cost} credits but only ${remaining} remain this period. Move up a package or add a credit pack in Billing to keep going.`,
     }
   }
   return { ok: true, remaining }

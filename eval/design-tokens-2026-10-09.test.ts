@@ -143,7 +143,7 @@ describe("2026-10-09 token and first-slice locks", () => {
     expect(steps).toContain("min-h-11")
     expect(steps).toContain("completeOnboarding")
     expect(steps).toContain("STRINGS.pages.onboarding.phoneOptionalBody")
-    expect(read("src/lib/strings.ts")).toContain("+$29/month")
+    expect(read("src/lib/strings.ts")).not.toContain("+$29/month")
     expect(login).not.toContain("free trial")
     expect(wizard).not.toContain("free trial")
   })

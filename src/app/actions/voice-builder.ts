@@ -87,7 +87,7 @@ export async function saveVoiceConfig(
   if (!shop.voice_addon) {
     return {
       ok: false,
-      error: "The Voice Receptionist is part of the +$29/mo add-on — add it in Billing first.",
+      error: "Front Desk comes with Growth. Move up in Billing to turn it on.",
     }
   }
 

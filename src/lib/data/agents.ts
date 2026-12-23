@@ -70,7 +70,7 @@ function buildAgents(shop: ShopRow): Agent[] {
   // ---- Voice receptionist ----
   const voicePrereqs: AgentPrerequisite[] = [
     {
-      label: "Voice receptionist set up in Settings",
+      label: "Front Desk set up in Settings",
       done: vapiConnected,
       ctaHref: SETTINGS,
       ctaLabel: vapiConnected ? undefined : "Set up voice",
@@ -158,7 +158,7 @@ function buildAgents(shop: ShopRow): Agent[] {
   const agents: Agent[] = [
     {
       id: "voice",
-      name: "Voice receptionist",
+      name: "Front Desk",
       iconKey: "phone",
       oneLiner: "Answers calls, books, quotes, remembers every caller.",
       description:

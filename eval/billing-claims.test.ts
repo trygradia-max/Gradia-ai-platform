@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs"
+import { readdirSync, readFileSync } from "node:fs"
 import { resolve } from "node:path"
 
 import { describe, expect, it } from "vitest"
@@ -26,6 +26,14 @@ describe("customer-facing billing claims", () => {
     for (const file of customerPricingSurfaces) {
       const source = readFileSync(resolve(process.cwd(), file), "utf8")
       expect(source, file).not.toMatch(/\$\d/)
+    }
+  })
+
+  it("no message anywhere quotes a retired price or add-on", () => {
+    const files = readdirSync(resolve(process.cwd(), "src"), { recursive: true, encoding: "utf8" }).filter((p) => /\.tsx?$/.test(p))
+    for (const file of files) {
+      const code = readFileSync(resolve(process.cwd(), "src", file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "")
+      expect(code, file).not.toMatch(/\+\$29|950 credits|\$29\/mo/)
     }
   })
 

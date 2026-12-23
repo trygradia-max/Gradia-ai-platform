@@ -27,12 +27,12 @@ export type SetVoiceLiveResult = { ok: true } | { ok: false; error: string }
 
 const GATE_LABELS: Record<string, string> = {
   number: "connect your business number",
-  assistant: "save the receptionist",
+  assistant: "save Front Desk",
   test_call: "do a test call",
 }
 
 const ADDON_ERROR =
-  "The Voice Receptionist is part of the +$29/mo add-on — add it in Billing first."
+  "Front Desk comes with Growth. Move up in Billing to turn it on."
 
 export async function setVoiceLiveForOwner(input: {
   /** Service-role client. Never the owner's session client. */
@@ -51,7 +51,7 @@ export async function setVoiceLiveForOwner(input: {
     .eq("id", shopId)
     .eq("owner_id", userId)
     .maybeSingle()
-  if (readError) return { ok: false, error: "Couldn't update the receptionist — try again." }
+  if (readError) return { ok: false, error: "Couldn't update Front Desk — try again." }
   if (!shop) return { ok: false, error: "Finish onboarding first." }
 
   if (!live) {
@@ -60,7 +60,7 @@ export async function setVoiceLiveForOwner(input: {
       .update({ voice_live: false })
       .eq("id", shopId)
       .eq("owner_id", userId)
-    if (error) return { ok: false, error: "Couldn't update the receptionist — try again." }
+    if (error) return { ok: false, error: "Couldn't update Front Desk — try again." }
     return { ok: true }
   }
 
@@ -84,7 +84,7 @@ export async function setVoiceLiveForOwner(input: {
     .not("vapi_phone_number_id", "is", null)
     .not("voice_test_called_at", "is", null)
     .select("id")
-  if (error) return { ok: false, error: "Couldn't update the receptionist — try again." }
+  if (error) return { ok: false, error: "Couldn't update Front Desk — try again." }
   if (!updated || updated.length === 0) {
     return { ok: false, error: "Something changed while going live — check the setup and try again." }
   }

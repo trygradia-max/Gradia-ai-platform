@@ -204,7 +204,7 @@ async function submitLeadProposal(
     shopId,
     pendingActionId: pending.id,
     source: "voice",
-    because: `Staged this lead because ${proposal.customerName || "a caller"} shared their details on a call to your receptionist.`,
+    because: `Staged this lead because ${proposal.customerName || "a caller"} shared their details on a call Front Desk answered.`,
     inputs: {
       rule: "voice_capture_lead",
       vapi_call_id: ctx.id ?? null,
