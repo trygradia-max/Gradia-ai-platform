@@ -168,3 +168,39 @@ Audit finding: `/api/intake/website-form` is session-only and is not the embed e
 **Residuals, unchanged:** an automated client can forge `Origin`, so the origin check is not bot protection; there is still no bot challenge, and shop-wide limits also mean a determined sender can use a shop's allowance. Provider-level abuse controls remain an activation gate.
 
 **Demo reset.** Submitted inquiries live in tables no role can delete from, so `clear_demo_website_inquiries(p_shop)` (migration `20261220120000`) is the one removal path. Owner only, one shop, no table grants to anyone. It removes a public-form inquiry only when every contact on it is reserved and fictional (US 555-0000-xxxx, or @example.com), it is not Gradia's registered test, its customer is absent or a demo customer, and its lead is absent or a demo lead. Anything else is kept and counted. "Clear demo data" calls it last and also removes the approval cards that name a demo lead or customer. Acceptance: `eval/integration/demo-website-acceptance.int.test.ts`.
+
+## Marketing opt-in, December 22, 2026
+
+The install code can include one separate, unticked, optional box for offers and
+news. It appears only while `GRADIA_MARKETING_OPT_IN_WORDING` names the current
+version in `src/lib/marketing-opt-in.ts`. The `v1` text is a draft that counsel has
+not approved, so the switch is unset. A changed word needs a new version. Install
+code copied before the switch has no box and must be copied again.
+
+- A ticked box sends `marketing_opt_in` with the wording version. It is not part of
+  the inquiry. An unapproved version is ignored and the inquiry is still accepted.
+- `submit_public_intake_form_opt_in` stores the tick beside the evidence in
+  `marketing_opt_ins`. Only a first acceptance can store one. A replay cannot add it.
+- A tick alone is permission for nobody. It becomes permission when the owner adds
+  or links that person, and only for a phone or email that matches theirs. STOP, do
+  not contact, and a newer "no" win. Undoing the link takes that permission back.
+- On a customer's page the owner can record a yes, with how it was given, or a no.
+  A spoken yes is refused for texts. An owner cannot overrule STOP.
+- Marketing email is refused by `send-policy.ts` even with a yes, because no email
+  has an unsubscribe link yet.
+
+## New-lead alert and one-tap reply, December 22, 2026
+
+- The owner gets one email per new website, Facebook or text inquiry, sent through
+  the manager notification sender and never the shop's mailbox. It has a link and no
+  customer details. It is off until that sender is configured. An uncertain send is
+  never repeated. The five-minute automations cron sends what the request missed.
+- A brand-new person with clear contact details opens as one card on
+  `/intake/[workflowId]`: price from the menu, openings, and the exact reply. One
+  owner approval runs the existing commands in order: accept the lead, save the
+  quote, send. The approval is bound to the price and wording on screen. If either
+  changed, nothing happens and the new reply is shown.
+- The reply is fixed wording. No model writes it, and the visitor's text is not
+  repeated except a plain first name and a recognized vehicle.
+- Someone already on file, a test, a text, or anything unreadable keeps the
+  step-by-step review.

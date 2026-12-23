@@ -9,6 +9,7 @@ import { OnboardingWizard, type SetupConnections } from "@/components/gradia/onb
 import { connectionStatus, integrationAvailability } from "@/lib/data/connections"
 import { isPaid } from "@/lib/entitlements"
 import { resolveAppOrigin } from "@/lib/app-origin"
+import { marketingOptInFor } from "@/lib/marketing-opt-in"
 import { resolveInitialWizardStep } from "@/lib/onboarding"
 import { STRINGS } from "@/lib/strings"
 import { getOptionalShop, requireUser } from "@/lib/shop"
@@ -117,5 +118,6 @@ async function loadConnections(
     website,
     websiteEvidence,
     appOrigin,
+    optIn: marketingOptInFor(shop.name ?? ""),
   }
 }

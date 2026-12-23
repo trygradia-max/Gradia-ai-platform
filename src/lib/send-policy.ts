@@ -130,6 +130,9 @@ export async function evaluateCustomerSendPolicy(
     if (row && (row.shop_id !== shop.id || row.customer_id !== customer.id || row.channel !== input.channel || row.destination !== destination)) return denied("Channel permission does not match recipient.")
     if (row && row.suppressed_at !== null) return denied("This destination is suppressed for this channel.")
     if (input.category === "marketing" && !row?.marketing_consent_at) return denied("No affirmative consent for marketing on this channel and destination.")
+    // Opt-ins can now be recorded for email, but a marketing email also needs a working
+    // unsubscribe link and a postal address, and no email Gradia writes has them yet.
+    if (input.category === "marketing" && input.channel === "email") return denied("Marketing emails wait until Gradia can add an unsubscribe link.")
     if (input.category === "transactional") {
       const reason = await serviceProofDenial(supabase,{shopId:shop.id,customerId:customer.id,channel:input.channel,destination,body:input.body??"",subject:input.subject,actionId:input.actionId},input.serviceProof)
       if (reason) return denied(reason)

@@ -24,6 +24,7 @@ import {
   NumberStep,
 } from "@/components/gradia/onboarding-launch-steps"
 import { FormField } from "@/components/gradia/form-field"
+import type { MarketingOptIn } from "@/lib/marketing-opt-in"
 import { TimeZoneField } from "@/components/gradia/time-zone-field"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
@@ -48,6 +49,7 @@ export type SetupConnections = {
   website: WebsiteIntakeInitial
   websiteEvidence: PublicFormEvidenceResult
   appOrigin: string
+  optIn?: MarketingOptIn | null
 }
 
 const NOTHING_CONNECTED: SetupConnections = {
@@ -186,6 +188,7 @@ export function OnboardingWizard({
                 website={connections.website}
                 evidence={connections.websiteEvidence}
                 appOrigin={connections.appOrigin}
+                optIn={connections.optIn}
                 onBack={() => void remember(6)}
               />
             ) : null}

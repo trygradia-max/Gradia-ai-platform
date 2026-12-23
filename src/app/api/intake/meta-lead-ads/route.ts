@@ -11,6 +11,7 @@
  * switches off webhooks that keep failing. field_data in the body is not stored.
  */
 
+import { alertOwnersAfterResponse } from "@/lib/lead-alerts"
 import {
   acceptMetaLeadAdsIntake,
   metaLeadAdsAppSecret,
@@ -89,6 +90,7 @@ export async function POST(request: Request) {
     await Promise.allSettled(accepted.accepted.slice(0, DETAILS_PER_DELIVERY).map(({ event, shopId }) =>
       retrieveMetaLeadDetails(db, { ...event, shopId, notifiedAt: receivedAt }),
     ))
+    alertOwnersAfterResponse(db)
     const first = accepted.results[0]
     if (!first) return json({ ok: true, recorded: 0 })
     return json({

@@ -677,6 +677,38 @@ export const STRINGS = {
       },
     },
     customers: {
+      /** Whether this customer agreed to marketing, per channel. */
+      marketing: {
+        eyebrow: "Marketing",
+        title: "Offers and news",
+        subhead: "Gradia only sends marketing to people who said yes. Quotes, bookings and reminders don't need this.",
+        unread: "Marketing choices couldn't be read. Refresh to check them.",
+        channel: { sms: "Texts", email: "Emails" },
+        noContact: { sms: "No phone on file", email: "No email on file" },
+        state: { yes: "Said yes", no: "Said no", stopped: "Stopped", not_asked: "Not asked", no_contact: "Not available" },
+        source: { website_form: "from your website form", owner: "recorded by you", their_text: "from their text" },
+        stoppedNote: {
+          sms: "No texts go to this number. If they texted STOP, only they can undo it, by texting START.",
+          email: "No emails go to this address. That can't be changed here.",
+        },
+        saidYes: "They said yes",
+        saidNo: "They said no",
+        how: "How did they say yes?",
+        pickMethod: "Choose one",
+        method: { signed_form: "Signed a form", online_form: "Filled in an online form", their_message: "Wrote it in a message", in_person: "Told us in person" },
+        proof: "Keep the form or message. You may have to show it.",
+        saveYes: "Save yes",
+        cancel: "Cancel",
+        result: {
+          yes: "Saved: they said yes. Nothing was sent.",
+          no: "Saved: no marketing on this channel.",
+          invalid: "Choose how they said yes.",
+          stopped: "They asked to stop, so this can't be changed here.",
+          changed: "Their contact details changed. Refresh and check before saving.",
+          failed: "That couldn't be saved. Refresh and try again.",
+          uncertain: "Couldn't confirm that saved. Refresh to check.",
+        },
+      },
       /** PERF-001: a pipeline column past its cap says how many older cards
        *  it is not drawing — the count is real, the rows are one search away. */
       pipelineOlder: (n: number) => `${n} older — search in Customers`,
@@ -836,7 +868,49 @@ export const STRINGS = {
       },
     },
     /** One inquiry on its way from submitted details to work (/intake/[id]). */
+    /** The email that tells an owner a new lead arrived. */
+    leadAlerts: {
+      on: "New leads: Gradia emails the shop owner once for each new website, Facebook or text inquiry. Turning email off here turns these off too, and quiet hours apply.",
+      unavailable: "New-lead emails are not available yet. New leads still show in Gradia.",
+    },
     inquiry: {
+      /** One new lead, answered with one approval. */
+      answer: {
+        subhead: "Check the price and the reply, then approve. Nothing is sent until you do.",
+        eyebrow: "New lead",
+        noName: "New inquiry",
+        ready: "Ready to approve",
+        needsYou: "Needs one answer",
+        asked: { service: "Asked for", vehicle: "Vehicle", message: "Said" },
+        service: "What are you quoting?",
+        pickService: "Choose a service",
+        size: "Vehicle size",
+        noMenu: "Add your services and prices, and Gradia can price this reply.",
+        addMenu: "Add services",
+        pricing: "Pricing the reply…",
+        unpriced: "That couldn't be priced. Choose the service again, or refresh.",
+        replyLabel: { sms: "Text to send", email: "Email to send" },
+        replyPreview: "Reply preview",
+        noOpenings: "No openings are listed because the calendar couldn't be read or is full. The quote link still lets them ask for a time.",
+        noChannel: "Gradia can't message this person yet. Connect Gmail, or finish texting approval. You can still save the lead and quote, then share the quote link yourself.",
+        approve: { sms: "Approve and text", email: "Approve and email" },
+        saveOnly: "Save lead and quote",
+        sending: "Working…",
+        stepByStep: "Not a new customer, or not a job? Review it step by step",
+        result: {
+          sent: { sms: "Sent. The lead and quote are saved.", email: "Sent. The lead and quote are saved." },
+          saved: "Lead and draft quote saved. Nothing was sent.",
+          held: (why: string) => `The lead and quote are saved, but the reply hasn't gone out. ${why}`,
+          quoteFailed: "The lead is saved, but the quote wasn't. Nothing was sent. Start the quote from this record.",
+          uncertain: "The lead is saved, but the rest couldn't be confirmed. Check Quotes and Approvals before sending anything again.",
+          uncertainAll: "The result couldn't be confirmed. Refresh before trying again.",
+          changed: "The price or openings changed. Check the new reply, then approve.",
+          handled: "This inquiry changed or was already handled. Refresh to see where it stands.",
+          leadFailed: "The lead couldn't be added, and nothing was sent. Refresh and try again.",
+          otherShop: "Switch to this lead's shop first, then approve.",
+          invalid: "Choose a service first.",
+        },
+      },
       title: "Inquiry",
       subhead:
         "What they sent, who it is, and where it goes next. Reading this sends nothing and is not consent to text or call.",

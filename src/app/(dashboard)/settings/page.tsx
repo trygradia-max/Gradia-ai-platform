@@ -60,6 +60,8 @@ import { listReviewedMemory } from "@/lib/knowledge"
 import { listMcpTokensForCurrentShop } from "@/app/actions/mcp"
 import { getUsageState } from "@/app/actions/billing"
 import { resolveAppOrigin } from "@/lib/app-origin"
+import { leadAlertsAvailable } from "@/lib/lead-alerts"
+import { marketingOptInFor } from "@/lib/marketing-opt-in"
 import { readAutonomy } from "@/lib/autonomy"
 import { integrationEnabled } from "@/lib/features"
 import { getReviewLink } from "@/lib/review-link"
@@ -353,7 +355,7 @@ export default async function SettingsPage({
         </section>
 
         <section id="email">
-          <ManagerNotificationSettings key={notificationSettings?.settings.revision ?? "unavailable"} initial={notificationSettings}/>
+          <ManagerNotificationSettings key={notificationSettings?.settings.revision ?? "unavailable"} initial={notificationSettings} leadAlerts={leadAlertsAvailable()}/>
           <EmailSettingsCard
             key={JSON.stringify([shopCtx.id, connection.email.connected, connection.calendar.connected, shop?.aurinko_account_email])}
             shopId={shopCtx.id}
@@ -384,7 +386,7 @@ export default async function SettingsPage({
         </section>
 
         <section id="website">
-          <WebsiteIntakeCard shopId={shopCtx.id} initial={websiteForms} appOrigin={baseUrl} evidence={websiteEvidence} />
+          <WebsiteIntakeCard shopId={shopCtx.id} initial={websiteForms} appOrigin={baseUrl} evidence={websiteEvidence} optIn={marketingOptInFor(shop?.name ?? "")} />
         </section>
 
         <section id="meta">

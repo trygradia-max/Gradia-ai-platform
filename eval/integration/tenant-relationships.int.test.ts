@@ -55,7 +55,7 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("tenant relationships under actual Po
     expect((await evaluateCustomerSendPolicy(db,shop,{channel:"email",customerId:ca,destination:"A@example.test",category:"transactional",serviceProof})).allowed).toBe(true)
     expect((await evaluateCustomerSendPolicy(db,shop,{channel:"email",customerId:ca,destination:"a@example.test",category:"marketing"})).allowed).toBe(false)
     await insert("customer_channel_permissions",{shop_id:a.shopId,customer_id:ca,channel:"email",destination:"a@example.test",marketing_consent_at:new Date().toISOString(),consent_source:"synthetic test"})
-    expect((await evaluateCustomerSendPolicy(db,shop,{channel:"email",customerId:ca,destination:"a@example.test",category:"marketing"})).allowed).toBe(true)
+    expect((await evaluateCustomerSendPolicy(db,shop,{channel:"email",customerId:ca,destination:"a@example.test",category:"marketing"}))).toMatchObject({allowed:false,reason:expect.stringContaining("unsubscribe")}) // consent is read; marketing email waits for an unsubscribe link
     expect((await db.from("customer_channel_permissions").update({suppressed_at:new Date().toISOString()}).eq("customer_id",ca)).error).toBeNull()
     expect((await evaluateCustomerSendPolicy(db,shop,{channel:"email",customerId:ca,destination:"a@example.test",category:"transactional",serviceProof})).allowed).toBe(false)
   })

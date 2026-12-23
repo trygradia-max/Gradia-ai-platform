@@ -40,7 +40,7 @@ them into tickets from this register.
 | Deeper technician workforce management | POST-MVP IDEA | MVP is assignment, progress, and capacity only |
 | Payments and POS | FUTURE PRODUCT, not current MVP | Founder wants deposits, invoices, and in-person card capture later. Not authorized in the pilot |
 | Full work orders | FUTURE PRODUCT, not current MVP | Founder confirmed 2026-09-24: the job after booking is a later Gradia system. Not in the pilot |
-| Win-back campaigns | FUTURE PRODUCT, not current MVP | Founder confirmed 2026-09-24. A reviewed outreach to past customers. Not the one-customer follow-up in the MVP |
+| Win-back campaigns | LAUNCH SCOPE since 2026-12-22, not built | Founder reversed the 2026-09-24 decision. A reviewed outreach to past customers. Not the one-customer follow-up in the MVP |
 | Google review request texts | FUTURE PRODUCT, not current MVP | Founder confirmed 2026-09-24. Ask a customer for a Google review after the job. Not in the pilot |
 | On-the-go owner Agent | FUTURE PRODUCT, not current MVP | Founder confirmed 2026-09-24. Owner texts a Gradia number, or talks in an app the way Meta Muse works. Same Agent and approvals. Not a second bot |
 | Fleet accounts | DESCRIBED, not current MVP | A multi-vehicle business customer. Not scheduled and not the same as the lead finder |
@@ -80,8 +80,15 @@ capture (a point of sale). That does not authorize Stripe Connect, charging
 cards, or a payments build in the current pilot. Scheduling it still needs its
 own scope decision when the lead-to-booking loop is accepted.
 
-**Win-back campaigns and Google review texts are future products, not this
-MVP.** Confirmed 2026-09-24. A win-back campaign is a reviewed message to past
+**Win-back campaigns are back in launch scope.** Founder decision, 2026-12-22,
+reversing 2026-09-24 for win-back campaigns only. Google review texts are still a
+future product. The order is: one-tap lead reply, opt-in capture, then a
+screen to win back quiet customers. A campaign goes only to people who said yes,
+an owner approves each one, and STOP always wins. Marketing email stays blocked
+until every message carries an unsubscribe link and postal address.
+
+The 2026-09-24 note, kept for history: win-back campaigns and Google review texts
+are future products, not this MVP. A win-back campaign is a reviewed message to past
 customers who went quiet. A review request asks a customer to leave a Google
 review after the job. The MVP still includes one-customer follow-up only:
 confirmation, reminder, and check-in for the lead already in play. These two

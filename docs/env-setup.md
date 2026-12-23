@@ -40,6 +40,7 @@ the code reads (verified 2026-06-01). Pairs with the per-provider runbooks:
 | `OPENAI_API_KEY` | secret | Embeddings (memory/RAG) + Whisper transcription | platform.openai.com |
 | `ENCRYPTION_KEY` | secret | AES-256-GCM for per-shop tokens at rest. **64 hex chars:** `openssl rand -hex 32` | generate |
 | `CRON_SECRET` | secret | Auth for `/api/cron/*` (reminders + scheduled agents). Fails closed if unset. `openssl rand -hex 32` | generate |
+| `GRADIA_MARKETING_OPT_IN_WORDING` | setting | Leave unset. Set to `v1` only after counsel approves that exact wording in `src/lib/marketing-opt-in.ts`. Website install code then includes the opt-in box | counsel |
 | `GRADIA_DASHBOARD_URL` | secret | Your production origin, e.g. `https://app.yourdomain.com` | your domain |
 
 **After setting these + deploying:** apply all Supabase migrations

@@ -13,6 +13,7 @@
 import { runCron } from "@/lib/cron-run"
 import { closeOldPaidJobs } from "@/lib/jobs"
 import { runAutomationSweeps, type SweepStats } from "@/lib/automation-sweeps"
+import { deliverLeadAlerts } from "@/lib/lead-alerts"
 import { runWhisperSuggestionSweep } from "@/lib/whisper-suggestion-sweep"
 import { createServiceClient } from "@/lib/supabase/service"
 import type { ShopRow } from "@/lib/types/database"
@@ -32,6 +33,9 @@ async function handle(request: Request) {
   }
 
   const supabase = createServiceClient()
+
+  // First, and for every shop: an owner shouldn't wait on the texting sweeps below.
+  const leadAlerts = await deliverLeadAlerts(supabase)
 
   // Only shops that can actually text; everything else has nothing to run.
   const { data, error } = await supabase
@@ -73,6 +77,7 @@ async function handle(request: Request) {
     shops: shops.length,
     closed: closed.closed,
     whisperStaged,
+    leadAlerts,
     perShop,
   })
 }
