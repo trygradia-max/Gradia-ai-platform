@@ -54,7 +54,7 @@ const source = (
 })
 
 function website(evidence: IntakeSourceEvidence | null, zone: string): IntakeSource {
-  const act = (label: string) => ({ label, href: "/settings#website" })
+  const act = (label: string) => ({ label, href: "/settings?manage=website#website" })
   const W = T.website
   if (!evidence) return source("website", "unknown", T.unknown, act(W.manage))
   const { forms, enabled, tested, received, last_inquiry_at } = evidence.website

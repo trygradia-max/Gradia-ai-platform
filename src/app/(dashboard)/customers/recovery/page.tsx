@@ -3,6 +3,7 @@ import { redirect } from "next/navigation"
 import { RecoveryFlow } from "@/components/gradia/recovery-flow"
 import { FEATURES } from "@/lib/features"
 import { loadJobCandidates } from "@/lib/recovery/review"
+import { parseShopSoftware } from "@/lib/shop-software"
 import { requireShop } from "@/lib/shop"
 import { createClient } from "@/lib/supabase/server"
 
@@ -16,12 +17,13 @@ export const dynamic = "force-dynamic"
 export default async function RecoveryPage({
   searchParams,
 }: {
-  searchParams: Promise<{ job?: string }>
+  searchParams: Promise<{ job?: string; from?: string }>
 }) {
   if (!FEATURES.customerRecovery) redirect("/dashboard")
   const shop = await requireShop()
   const params = await searchParams
-  const jobId = params.job?.trim() || null
+  const jobId = typeof params.job === "string" ? params.job.trim() || null : null
+  const provider = jobId ? null : parseShopSoftware(params.from)
 
   let initialCandidates = undefined
   if (jobId) {
@@ -35,6 +37,12 @@ export default async function RecoveryPage({
   return (
     <div className="mx-auto w-full max-w-3xl">
       <RecoveryFlow
+        key={JSON.stringify([shop.id, jobId, provider, params.from === "spreadsheet"])}
+        shopId={shop.id}
+        shopName={shop.name}
+        provider={provider}
+        spreadsheet={params.from === "spreadsheet"}
+        urableEnabled={provider === "urable" && process.env.GRADIA_URABLE_IMPORT_ENABLED === "true"}
         initialJobId={jobId ?? undefined}
         initialCandidates={initialCandidates}
       />

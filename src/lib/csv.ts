@@ -48,6 +48,14 @@ export function neutralizeFormula(text: string): string {
   return rest !== "" && FORMULA_TRIGGERS.has(rest[0]) ? `'${text}` : text
 }
 
+/**
+ * Lossless internal row transfer into the import parser (including formatted + phones).
+ * Downloadable exports must go through csvCell first to neutralize formulas.
+ */
+export function quoteInternalCsvField(text: string): string {
+  return `"${text.replace(/"/g, '""')}"`
+}
+
 /** Encode one cell: stringify, neutralize formulas, RFC-quote. */
 export function csvCell(value: unknown): string {
   if (value === null || value === undefined) return ""
@@ -63,7 +71,7 @@ export function csvCell(value: unknown): string {
     // Objects/arrays serialize to JSON (starts with { or [ — not a trigger).
     text = neutralizeFormula(JSON.stringify(value) ?? "")
   }
-  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+  return /[",\r\n]/.test(text) ? quoteInternalCsvField(text) : text
 }
 
 export function csvRow(cells: readonly unknown[]): string {

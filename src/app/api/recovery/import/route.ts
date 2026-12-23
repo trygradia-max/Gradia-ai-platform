@@ -63,6 +63,10 @@ export async function POST(request: Request) {
     return json({ ok: false, error: "Couldn't read the upload." }, 400)
   }
 
+  // A tab can outlive a workspace switch. Never stage its file for a different owner context.
+  if (formData.get("expected_shop_id") !== shop.id) {
+    return json({ ok: false, error: "The active shop changed. Reload before importing customers." }, 409)
+  }
   const sourceType = String(formData.get("source_type") ?? "") as ImportSourceType
   if (!SOURCE_TYPES.includes(sourceType)) {
     return json({ ok: false, error: "Unsupported import type." }, 400)

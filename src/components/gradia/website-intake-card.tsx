@@ -10,6 +10,7 @@ import { HelpTip } from "@/components/gradia/help-tip"
 import { STRINGS } from "@/lib/strings"
 import type { MarketingOptIn } from "@/lib/marketing-opt-in"
 import type { publicFormResultSchema } from "@/lib/public-form-intake"
+import { websiteOrigin } from "@/lib/website-origin"
 import { Globe, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import type { z } from "zod"
@@ -155,10 +156,11 @@ export function WebsiteIntakeCard({
     toast.success(command.enabled ? "Form saved." : "Form saved as disabled.")
   }
 
+  const origin = websiteOrigin(newOrigin)
+
   function create() {
-    const origin = newOrigin.trim()
     if (!origin) {
-      setProblem("Enter the exact HTTPS origin your website is served from, without a path or trailing slash.")
+      setProblem("Paste a website address such as www.yourshop.com.")
       return
     }
     if (busy.current) return
@@ -197,7 +199,7 @@ export function WebsiteIntakeCard({
 
       {forms.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          No website forms yet. Add the exact origin below — new forms start disabled.
+          No website forms yet. Paste the page where customers ask for a quote. All new forms start disabled.
         </p>
       ) : (
         <ul className="space-y-3">
@@ -344,12 +346,14 @@ export function WebsiteIntakeCard({
 
       <div className="flex flex-col gap-2 border-t border-border pt-4 sm:flex-row">
         <div className="flex-1 space-y-1">
-          <Label htmlFor="website-intake-new-origin">New form origin</Label>
+          <Label htmlFor="website-intake-new-origin">Website page address</Label>
           <Input
             id="website-intake-new-origin"
             type="url"
             inputMode="url"
-            placeholder="https://www.example.com"
+            placeholder="https://www.example.com/request-a-quote"
+            aria-describedby="website-intake-domain"
+            maxLength={2048}
             value={newOrigin}
             onChange={(e) => setNewOrigin(e.target.value)}
             disabled={pending !== null}
@@ -359,7 +363,7 @@ export function WebsiteIntakeCard({
           <Button
             type="button"
             onClick={create}
-            disabled={pending !== null || !newOrigin.trim()}
+            disabled={pending !== null || !origin}
             className="h-10 gap-2"
           >
             {pending?.startsWith("create:") ? (
@@ -369,9 +373,17 @@ export function WebsiteIntakeCard({
           </Button>
         </div>
       </div>
+      <p id="website-intake-domain" role="status" className="break-words text-sm text-muted-foreground">
+        {origin ? (
+          <>Allow pages on <strong className="text-foreground">{origin}</strong> only. Check the address, including any www, before enabling.</>
+        ) : newOrigin.trim() ? (
+          "Paste a valid website address and leave out any login details."
+        ) : (
+          "Paste your website address or the link to your contact page."
+        )}
+      </p>
       <p className="text-xs text-muted-foreground">
-        New forms always start disabled. Enabling is a separate explicit action
-        after you confirm the exact origin.
+        New forms always start disabled. After enabling, copy the form code to your website and submit a test inquiry from that page.
       </p>
     </MotionCard>
   )

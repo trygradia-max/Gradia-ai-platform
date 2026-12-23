@@ -7,6 +7,7 @@
  * The callback verifies the state cookie before exchanging the code.
  */
 
+import { createHash, randomBytes } from "node:crypto"
 import { redirect } from "next/navigation"
 import { cookies } from "next/headers"
 
@@ -25,28 +26,30 @@ export async function GET(request: Request) {
   const shop = await requireShop()
   const owner = await requireUser()
 
-  if (!process.env.JOBBER_CLIENT_ID?.trim()) {
+  if (!process.env.JOBBER_CLIENT_ID?.trim() || !process.env.JOBBER_CLIENT_SECRET?.trim()) {
     return new Response("Jobber is not configured on this server yet.", {
       status: 500,
     })
   }
 
   const { state, cookie } = newConnectionState(owner.id, shop.id)
+  const verifier = randomBytes(32).toString("base64url")
   const cookieStore = await cookies()
-  cookieStore.set({
-    name: STATE_COOKIE,
-    value: cookie,
+  const cookieOptions = {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
     maxAge: STATE_COOKIE_MAX_AGE_SECONDS,
-  })
+  } as const
+  cookieStore.set({ ...cookieOptions, name: STATE_COOKIE, value: cookie })
+  cookieStore.set({ ...cookieOptions, name: "jobber_oauth_verifier", value: verifier })
 
   const origin = resolveInteractiveOrigin(request)
   const authorizeUrl = buildAuthorizeUrl({
     redirectUri: `${origin}/api/jobber/auth/callback`,
     state,
+    codeChallenge: createHash("sha256").update(verifier).digest("base64url"),
   })
 
   redirect(authorizeUrl)

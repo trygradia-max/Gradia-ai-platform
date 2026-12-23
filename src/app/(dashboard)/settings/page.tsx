@@ -63,7 +63,8 @@ import { resolveAppOrigin } from "@/lib/app-origin"
 import { leadAlertsAvailable } from "@/lib/lead-alerts"
 import { marketingOptInFor } from "@/lib/marketing-opt-in"
 import { readAutonomy } from "@/lib/autonomy"
-import { integrationEnabled } from "@/lib/features"
+import { ShopSoftwarePanel } from "@/components/gradia/shop-software"
+import { FEATURES, integrationEnabled } from "@/lib/features"
 import { getReviewLink } from "@/lib/review-link"
 import { readWorkingHours } from "@/lib/working-hours"
 import { requireShop } from "@/lib/shop"
@@ -113,6 +114,7 @@ export default async function SettingsPage({
     email?: string
     stripe?: string
     jobber?: string
+    manage?: string
     meta?: string
   }>
 }) {
@@ -227,8 +229,8 @@ export default async function SettingsPage({
         className="pt-2 pb-6"
         eyebrow="Connections"
         level={1}
-        title={<>The wiring behind the scenes.</>}
-        subhead="The channels and tools we run on. Connect once — we handle the rest."
+        title="Connect your tools"
+        subhead="Choose how customers reach you, where bookings go and which records to bring over."
       />
 
       <div className="space-y-8 pt-2">
@@ -259,17 +261,22 @@ export default async function SettingsPage({
           />
         </Link>
 
-        <ChannelReadinessPanel result={readiness} />
-
         <div className="space-y-3">
-          <p className="label-eyebrow text-muted-foreground">
+          <p id="integrations" className="label-eyebrow scroll-mt-24 text-muted-foreground">
             Your business
           </p>
+          <Link href="/settings?manage=website#website" className="flex min-h-14 items-center justify-between gap-4 rounded-xl bg-card px-5 py-4 ring-1 ring-border transition-colors hover:bg-raised">
+            <span className="space-y-1">
+              <span className="block font-medium">Website inquiries</span>
+              <span className="block text-sm text-muted-foreground">Send a test inquiry from your website to Gradia for review. You can keep scheduling in your current system.</span>
+            </span>
+            <span className="shrink-0 text-sm font-medium text-accent-text">View forms →</span>
+          </Link>
           <div className="grid gap-3 sm:grid-cols-2">
             <ConnectionTile
               icon={Calendar}
-              name="Calendar"
-              description="Puts approved bookings on our calendar."
+              name="Google Calendar"
+              description="See your schedule and add approved bookings. Gmail access is optional."
               connected={connection.calendar.connected}
               available={availability.calendar}
               unavailableReason={STRINGS.connections.notAvailableReason.calendar}
@@ -278,12 +285,12 @@ export default async function SettingsPage({
               connectedDetail="On the books"
               connectHref="/api/aurinko/auth/start?access=calendar"
               popup
-              manageHref="#email"
+              manageHref="/settings?manage=email#email"
             />
             <ConnectionTile
               icon={Briefcase}
-              name="Jobs — Jobber"
-              description="Pushes approved leads and bookings to Jobber."
+              name="Jobber"
+              description="Match approved leads to clients and send approved bookings as Jobber requests."
               connected={connection.crm.connected}
               available={availability.crm}
               unavailableReason={STRINGS.connections.notAvailableReason.crm}
@@ -292,13 +299,22 @@ export default async function SettingsPage({
                 connection.crm.identity ??
                 STRINGS.connections.identityFallback.crm
               }
-              connectedDetail="Synced to Jobber"
+              connectedDetail="Account linked"
               connectHref="/api/jobber/auth/start"
               popup
-              manageHref="#jobber"
+              manageHref="/settings?manage=jobber#jobber"
             />
           </div>
         </div>
+      </div>
+
+      {FEATURES.customerRecovery && (
+        <div className="pt-6">
+          <ShopSoftwarePanel urableEnabled={process.env.GRADIA_URABLE_IMPORT_ENABLED === "true"} />
+        </div>
+      )}
+      <div className="pt-6">
+        <ChannelReadinessPanel result={readiness} />
       </div>
 
       {/* The shop's canonical zone (shops.timezone): Home, Calendar, bookings, quiet hours. */}
@@ -313,7 +329,7 @@ export default async function SettingsPage({
         <SimulationModeCard initialEnabled={shop?.simulation_mode ?? false} />
       </div>
 
-      <details className="pt-10" open={Boolean(params.meta)}>
+      <details className="pt-10" open={Boolean(params.meta || emailStatus || jobberStatus || params.manage === "email" || params.manage === "jobber" || params.manage === "website")}>
         <summary className="label-eyebrow cursor-pointer select-none text-muted-foreground transition-colors hover:text-foreground">
           Manage individual connections
         </summary>
@@ -385,7 +401,7 @@ export default async function SettingsPage({
           <ByoSmsAttestationCard key={JSON.stringify(byoState)} shopId={shopCtx.id} initial={byoState} />
         </section>
 
-        <section id="website">
+        <section id="website" className="scroll-mt-24">
           <WebsiteIntakeCard shopId={shopCtx.id} initial={websiteForms} appOrigin={baseUrl} evidence={websiteEvidence} optIn={marketingOptInFor(shop?.name ?? "")} />
         </section>
 
@@ -406,6 +422,8 @@ export default async function SettingsPage({
 
         <section id="jobber">
           <JobberSettingsCard
+            key={JSON.stringify([shopCtx.id, connection.crm.connected, connection.crm.identity, jobberStatus])}
+            shopId={shopCtx.id}
             initialAccountName={
               connection.crm.connected
                 ? (connection.crm.identity ??

@@ -124,7 +124,7 @@ describe("closing and reopening", () => {
   it("the owner's own website test points to where it is removed", () => {
     show({ is_test: true, can_close: false, new_person: "unavailable" })
     expect(screen.getByText("This is your website test")).toBeTruthy()
-    expect(screen.getByRole("link").getAttribute("href")).toBe("/settings#website")
+    expect(screen.getByRole("link").getAttribute("href")).toBe("/settings?manage=website#website")
     expect(screen.queryByRole("button")).toBeNull()
   })
 

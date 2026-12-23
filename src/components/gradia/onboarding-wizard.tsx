@@ -176,6 +176,9 @@ export function OnboardingWizard({
             ) : null}
             {step === 6 && liveShop ? (
               <CustomersStep
+                key={liveShop.id}
+                shopId={liveShop.id}
+                shopName={liveShop.name}
                 canImport={connections.canImport}
                 onBack={() => void remember(5)}
                 onContinue={() => void remember(7)}

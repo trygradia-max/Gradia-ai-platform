@@ -51,7 +51,7 @@ describe("website form", () => {
     [{ forms: 1, enabled: 0, last_inquiry_at: AT }, "needs_you", "Turn on your form"],
     [{ forms: 1, enabled: 1, received: 0, last_inquiry_at: AT }, "test_ready", "Test your form"],
   ] as const)("%j is %s", (website, state, label) => {
-    expect(source("website", { evidence: evidence(website) })).toMatchObject({ state, action: { label, href: "/settings#website" } })
+    expect(source("website", { evidence: evidence(website) })).toMatchObject({ state, action: { label, href: "/settings?manage=website#website" } })
   })
   it("a passed test says what it proved and what it did not", () => {
     const tested = source("website", { evidence: evidence({ forms: 1, enabled: 1, tested: 1 }) })
@@ -130,7 +130,7 @@ describe("Setup", () => {
   it("shows every source with its own state, and still exactly one primary action", () => {
     const { html } = page(evidence({ forms: 1, enabled: 1 }), { realLeads: 0, proven: false, waiting: 0 })
     expect([...html.matchAll(/data-source="(\w+)" data-state="(\w+)"/g)].map((m) => `${m[1]}:${m[2]}`)).toEqual(["website:test_ready", "meta:not_started", "texting:not_started", "copilot:unavailable"])
-    expect(html).toContain('href="/settings#website"')
+    expect(html).toContain('href="/settings?manage=website#website"')
     expect(html.match(/bg-primary text-primary-foreground/g)).toHaveLength(1)
   })
   it("an inquiry that already arrived is the way to the first lead, not a form to type one in", () => {

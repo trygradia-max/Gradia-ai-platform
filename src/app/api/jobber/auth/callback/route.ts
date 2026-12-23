@@ -51,7 +51,9 @@ export async function GET(request: Request) {
 
   const cookieStore = await cookies()
   const stateCookie = cookieStore.get(STATE_COOKIE)?.value
+  const codeVerifier = cookieStore.get("jobber_oauth_verifier")?.value
   cookieStore.delete(STATE_COOKIE)
+  cookieStore.delete("jobber_oauth_verifier")
 
   if (oauthError) {
     console.warn("[jobber callback] provider returned error")
@@ -61,7 +63,8 @@ export async function GET(request: Request) {
     return finishOauth(settingsRedirect("missing_params"))
   }
 
-  if (!matchesConnectionState(stateCookie, state, owner.id, shop.id)) {
+  if (!codeVerifier || !/^[A-Za-z0-9_-]{43}$/.test(codeVerifier) ||
+      !matchesConnectionState(stateCookie, state, owner.id, shop.id)) {
     console.warn("[jobber callback] state nonce mismatch")
     return finishOauth(settingsRedirect("state_mismatch"))
   }
@@ -70,7 +73,7 @@ export async function GET(request: Request) {
 
   let tokens
   try {
-    tokens = await exchangeAuthorizationCode({ code, redirectUri })
+    tokens = await exchangeAuthorizationCode({ code, redirectUri, codeVerifier })
   } catch {
     console.error("[jobber callback] token exchange failed")
     return finishOauth(settingsRedirect("token_exchange_failed"))
