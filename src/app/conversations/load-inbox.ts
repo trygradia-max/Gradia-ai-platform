@@ -1,6 +1,6 @@
 import { threadListSchema } from "@/lib/whisper-inbox"
-import type { TeamWorkspace } from "@/lib/team-permissions"
-import { requireUser } from "@/lib/shop"
+import { pickWorkspace, type TeamWorkspace } from "@/lib/team-permissions"
+import { getOptionalShop, requireUser } from "@/lib/shop"
 import { createClient } from "@/lib/supabase/server"
 import type { z } from "zod"
 
@@ -29,7 +29,7 @@ export async function loadInboxIndex(
     id: shop.id,
     name: shop.name,
   }))
-  const shop = shopParam ? (shops.find((item) => item.id === shopParam) ?? null) : (shops[0] ?? null)
+  const shop = pickWorkspace(shops, shopParam, (await getOptionalShop())?.id) ?? null
   if (!shop) return { shops, shop: null, page, data: null }
   const r = await db.rpc("list_whisper_threads", {
     p_shop: shop.id,

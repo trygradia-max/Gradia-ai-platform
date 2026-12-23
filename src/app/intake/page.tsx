@@ -17,9 +17,9 @@ import { loadClosedIntake } from "@/lib/data/intake-pipeline"
 import { loadIntakeReview } from "@/lib/data/intake-review"
 import { loadLeadQualifications } from "@/lib/data/lead-qualification"
 import { intakeCustomerSchema } from "@/lib/intake-identity"
-import { requireUser } from "@/lib/shop"
+import { getOptionalShop, requireUser } from "@/lib/shop"
 import { createClient } from "@/lib/supabase/server"
-import type { TeamWorkspace } from "@/lib/team-permissions"
+import { pickWorkspace, type TeamWorkspace } from "@/lib/team-permissions"
 
 export const dynamic = "force-dynamic"
 
@@ -39,7 +39,7 @@ export default async function IntakePage({
   const allowed = ((workspaces.data ?? []) as TeamWorkspace[]).filter(
     (w) => w.role === "owner" || (w.role === "manager" && w.capabilities.includes("crm.read"))
   )
-  const workspace = params.shop ? allowed.find((w) => w.id === params.shop) : allowed[0]
+  const workspace = pickWorkspace(allowed, params.shop, (await getOptionalShop())?.id)
   const rawPage = Number(params.page ?? "1")
   const page =
     Number.isSafeInteger(rawPage) && rawPage > 0 && rawPage < 100000 ? rawPage : 1

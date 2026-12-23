@@ -8,7 +8,7 @@ import { getOptionalShop, requireUser } from "@/lib/shop"
 import { STRINGS } from "@/lib/strings"
 import { createClient } from "@/lib/supabase/server"
 import { resolveTimeZone } from "@/lib/shop-day"
-import { canOpenTeamApprovals, delegatedBaselineWorkspace, type TeamWorkspace } from "@/lib/team-permissions"
+import { canOpenTeamApprovals, delegatedBaselineWorkspace, pickWorkspace, type TeamWorkspace } from "@/lib/team-permissions"
 import { describeVehicle, leadVehicle, vehiclesByCustomerIds } from "@/lib/vehicles"
 import { AcceptInvitation, TeamPanel, type TeamData, type TeamJob } from "./team-panel"
 
@@ -28,10 +28,11 @@ export default async function TeamPage({
   const workspaces = (data ?? []) as TeamWorkspace[]
   const { shop } = await searchParams
   // Caller-supplied IDs are selectors, never authorization.
-  const workspace = shop ? workspaces.find((w) => w.id === shop) : workspaces[0]
+  const activeShop = await getOptionalShop()
+  const workspace = pickWorkspace(workspaces, shop, activeShop?.id)
   // The Starting point action addresses an owned shop first, otherwise exactly this delegated workspace.
   // Offer the draft link only where the two agree; the database still decides every read and write.
-  const baselineTarget = (await getOptionalShop()) ? undefined : delegatedBaselineWorkspace(workspaces)
+  const baselineTarget = activeShop ? undefined : delegatedBaselineWorkspace(workspaces)
   const offerBaselineDraft = Boolean(workspace && baselineTarget && baselineTarget.id === workspace.id)
   let team: TeamData | null = null
   let operations: OperationsOverview | null = null
