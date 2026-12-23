@@ -114,7 +114,8 @@ export function WebsiteIntakeCard({
     )
   }
 
-  const forms = current.forms
+  // The hosted lead page has its own card; its address is Gradia's, not the shop's.
+  const forms = current.forms.filter((f) => f.allowed_origin !== appOrigin)
 
   async function run(label: string, command: { formId: string; origin: string; enabled: boolean; revision: number }) {
     if (busy.current) return

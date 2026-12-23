@@ -32,14 +32,20 @@ export const SHOP = {
 
 export function makeOwnerMock(
   onInsert: (table: string, rows: unknown) => void,
-  seed: { customers?: unknown[]; services?: unknown[]; knowledge?: unknown[] } = {}
+  seed: { customers?: unknown[]; services?: unknown[]; knowledge?: unknown[]; appointments?: unknown[]; quotes?: unknown[]; members?: unknown[]; assignments?: unknown[] } = {}
 ): SupabaseClient {
   const tables: Record<string, unknown[]> = {
     leads: COLD_LEADS,
     customers: seed.customers ?? [],
     services: seed.services ?? [],
     shop_knowledge: seed.knowledge ?? [],
+    appointments: seed.appointments ?? [],
+    quotes: seed.quotes ?? [],
+    shop_memberships: seed.members ?? [],
+    shop_assignments: seed.assignments ?? [],
     interactions: [],
+    // Everyone in the seed said yes to offers, so a campaign can reach them.
+    customer_channel_permissions: COLD_LEADS.map((l) => ({ customer_id: `c_${l.id}`, destination: l.phone })),
     usage_events: [],
     credit_grants: [],
     pricing_config: [],

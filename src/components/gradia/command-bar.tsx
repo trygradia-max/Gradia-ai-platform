@@ -40,7 +40,7 @@ export function openCommandBar(): void {
   window.dispatchEvent(new Event(OPEN_EVENT))
 }
 
-export function CommandBar() {
+export function CommandBar({ business = false }: { business?: boolean }) {
   const [open, setOpen] = React.useState(false)
   // Remount the box each time we open so it starts fresh (the agent is a verb —
   // every invocation is "what should we get done now," not a resumed thread).
@@ -101,6 +101,7 @@ export function CommandBar() {
           initial={{ conversationId: null, messages: [] }}
           endpoint="/api/agent/chat"
           resetHref={null}
+          business={business}
         />
       </DialogContent>
     </Dialog>

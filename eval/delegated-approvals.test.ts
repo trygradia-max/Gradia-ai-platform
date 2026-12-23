@@ -50,7 +50,7 @@ describe("delegated message approval action", () => {
  it("does nothing when execution access is not configured", async () => {
   const execute = vi.spyOn(approvals, "executeApproval"); mocks.service.mockImplementation(() => { throw new Error("missing key") })
   const result = await approveDelegatedMessage(input)
-  expect(result).toEqual({ ok: false, message: "Delegated approval is not available right now. Nothing was approved or sent." })
+  expect(result).toEqual({ ok: false, message: "Approving is not available right now. Nothing was approved or sent." })
   expect(execute).not.toHaveBeenCalled(); expect(mocks.session).not.toHaveBeenCalled()
  })
 })
@@ -73,10 +73,10 @@ describe("executor delegated path", () => {
   expect(rpc).toHaveBeenCalledExactlyOnceWith("claim_delegated_message", { p_shop: "shop", p_action: "action", p_expected: reviewHash })
   expect(sendOutboundSms).not.toHaveBeenCalled(); expect(sendEmailMessage).not.toHaveBeenCalled()
  })
- it("releases, and never executes, a non-message action even if a claim returned one", async () => {
+ it("releases, and never executes, a kind no owner can hand over, even if a claim returned one", async () => {
   const update = vi.fn(() => ({ eq: () => ({ eq: async () => ({ error: null }) }) }))
   const execution = { from: vi.fn(() => ({ update })), rpc: vi.fn() } as unknown as SupabaseClient
-  const rpc = vi.fn().mockResolvedValue({ data: { id: "action", shop_id: "shop", action_type: "book_appointment", payload: {} }, error: null })
+  const rpc = vi.fn().mockResolvedValue({ data: { id: "action", shop_id: "shop", action_type: "update_customer", payload: {} }, error: null })
   expect(await run(rpc, execution)).toEqual({ ok: false, error: "Only the shop owner can approve this kind of action." })
   expect(update).toHaveBeenCalledExactlyOnceWith({ status: "pending", decided_at: null, decided_by_slack: null, decided_by_user: null })
   expect((execution.rpc as ReturnType<typeof vi.fn>)).not.toHaveBeenCalled()
@@ -88,12 +88,17 @@ describe("executor delegated path", () => {
  })
 })
 
-it("message approval is a manager-only grant that requires the customer view grant", () => {
+it("every approval is a manager-only grant that requires the customer view grant", () => {
  const member = { operation: "member", shopId: id, memberId: id, active: true }
  expect(teamCommandSchema.safeParse({ ...member, role: "manager", capabilities: ["crm.read", "approvals.messages"] }).success).toBe(true)
  expect(teamCommandSchema.safeParse({ ...member, role: "manager", capabilities: ["approvals.messages"] }).success).toBe(false)
  expect(teamCommandSchema.safeParse({ ...member, role: "staff", capabilities: ["crm.read", "approvals.messages"] }).success).toBe(false)
- expect(teamCommandSchema.safeParse({ ...member, role: "manager", capabilities: ["crm.read", "approvals.bookings"] }).success).toBe(false)
+ for (const grant of ["approvals.bookings", "approvals.quotes"]) {
+  expect(teamCommandSchema.safeParse({ ...member, role: "manager", capabilities: ["crm.read", grant] }).success).toBe(true)
+  expect(teamCommandSchema.safeParse({ ...member, role: "manager", capabilities: [grant] }).success).toBe(false)
+  expect(teamCommandSchema.safeParse({ ...member, role: "staff", capabilities: ["crm.read", grant] }).success).toBe(false)
+ }
+ expect(teamCommandSchema.safeParse({ ...member, role: "manager", capabilities: ["crm.read", "approvals.everything"] }).success).toBe(false)
 })
 
 describe("delegated message rejection action", () => {
@@ -111,7 +116,7 @@ describe("delegated message rejection action", () => {
   expect(mocks.service).not.toHaveBeenCalled(); expect(execute).not.toHaveBeenCalled(); expect(sendOutboundSms).not.toHaveBeenCalled(); expect(sendEmailMessage).not.toHaveBeenCalled()
  })
  it.each([
-  [{ data: { denied: "actor_not_authorized" }, error: null }, false, "not delegated"],
+  [{ data: { denied: "actor_not_authorized" }, error: null }, false, "hasn’t given your account"],
   [{ data: { denied: "owner_approval_required" }, error: null }, false, "Only the shop owner"],
   [{ data: { denied: "review_changed" }, error: null }, false, "Refresh and review"],
   [{ data: { denied: "delivery_review_required" }, error: null }, false, "delivery review"],

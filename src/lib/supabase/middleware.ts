@@ -91,8 +91,8 @@ export const SIGNED_IN_PREFIXES = [
   "/team",
 ] as const
 
-/** Page routes that are intentionally reachable while signed out. `/q/[token]` is a customer quote link; `/u/[token]` stops follow-up emails; `/privacy` is the address given to Meta. */
-export const PUBLIC_PAGE_PATHS = ["/", "/login", "/how-it-works", "/privacy", "/q/[token]", "/u/[token]"] as const
+/** Page routes that are intentionally reachable while signed out. `/q/[token]` is a customer quote link; `/u/[token]` stops follow-up emails; `/l/[formId]` is a shop's inquiry page; `/join` is where a team invite lands, before sign-in; `/privacy` is the address given to Meta. */
+export const PUBLIC_PAGE_PATHS = ["/", "/login", "/how-it-works", "/privacy", "/q/[token]", "/u/[token]", "/l/[formId]", "/join"] as const
 
 export function pathRequiresSession(pathname: string): boolean {
   return SIGNED_IN_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`))

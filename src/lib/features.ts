@@ -41,6 +41,14 @@ export const FEATURES = {
   get shopClockInChat(): boolean {
     return process.env.GRADIA_SHOP_CLOCK?.trim() === "true"
   },
+  /**
+   * Ask Gradia as the Super Agent: it sees jobs, prices, quotes, the team and what needs the owner, and
+   * can prepare quotes and booking changes. New tools and instructions, so it waits for its live test
+   * (eval/super-agent.eval.test.ts). Exact "true" only.
+   */
+  get superAgent(): boolean {
+    return process.env.GRADIA_SUPER_AGENT?.trim() === "true"
+  },
   /** Letting a shop connect its own AI. Gradia is built in and ready to use, so it is hidden. */
   ownAssistant: false,
   /**

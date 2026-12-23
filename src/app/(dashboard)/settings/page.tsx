@@ -16,6 +16,7 @@ import { KnowledgeSettingsCard } from "@/components/gradia/knowledge-settings-ca
 import { ReviewLinkCard } from "@/components/gradia/review-link-card"
 import { getMetaLeadAdsState } from "@/app/actions/meta-lead-ads"
 import { MetaLeadAdsCard } from "@/components/gradia/meta-lead-ads-card"
+import { LeadPageCard } from "@/components/gradia/lead-page-card"
 import { WebsiteIntakeCard } from "@/components/gradia/website-intake-card"
 import { McpTokensCard } from "@/components/gradia/mcp-tokens-card"
 import { AutomationsCard } from "@/components/gradia/automations-card"
@@ -386,7 +387,8 @@ export default async function SettingsPage({
           <ByoSmsAttestationCard key={JSON.stringify(byoState)} shopId={shopCtx.id} initial={byoState} />
         </section>
 
-        <section id="website">
+        <section id="website" className="space-y-4">
+          <LeadPageCard shopId={shopCtx.id} appOrigin={baseUrl} initial={websiteForms} />
           <WebsiteIntakeCard shopId={shopCtx.id} initial={websiteForms} appOrigin={baseUrl} evidence={websiteEvidence} optIn={marketingOptInFor(shop?.name ?? "")} />
         </section>
 

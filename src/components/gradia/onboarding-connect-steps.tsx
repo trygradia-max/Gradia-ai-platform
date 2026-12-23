@@ -18,6 +18,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import type { GoogleWeek } from "@/lib/google-week"
 import type { MarketingOptIn } from "@/lib/marketing-opt-in"
+import { LeadPageCard } from "@/components/gradia/lead-page-card"
+import { leadPageAvailable, leadPageForm } from "@/lib/lead-page"
 import { publicFormInstallSnippet } from "@/lib/public-form-install"
 import { formatDateTime } from "@/lib/shop-day"
 import { STRINGS } from "@/lib/strings"
@@ -183,7 +185,8 @@ export function LeadsStep({ shopId, shopName, website, evidence, appOrigin, optI
   // The same form is retried when a save's answer is lost, so one site never gets two.
   const attempt = React.useRef<{ formId: string; origin: string } | null>(null)
 
-  const form = forms.ok ? forms.forms.find((f) => f.enabled) : undefined
+  const form = forms.ok ? forms.forms.find((f) => f.enabled && f.allowed_origin !== appOrigin) : undefined
+  const page = forms.ok ? leadPageForm(forms.forms, appOrigin) : undefined
   const snippet = form ? publicFormInstallSnippet({ appOrigin, formId: form.id, optIn }) : null
 
   async function turnOn(event: React.FormEvent) {
@@ -249,12 +252,18 @@ export function LeadsStep({ shopId, shopName, website, evidence, appOrigin, optI
       blurb={L.blurb}
       onBack={onBack}
       action={
-        <Button type="button" className="min-h-11 gap-2" onClick={() => void finish()} disabled={busy !== null} variant={form ? "default" : "outline"}>
+        <Button type="button" className="min-h-11 gap-2" onClick={() => void finish()} disabled={busy !== null} variant={form || page?.enabled ? "default" : "outline"}>
           {busy === "finish" ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
           {T.finish}
         </Button>
       }
     >
+      {forms.ok && leadPageAvailable(appOrigin) ? (
+        <>
+          <LeadPageCard shopId={shopId} appOrigin={appOrigin} initial={forms} onChange={setForms} />
+          <p className="text-sm text-muted-foreground">{STRINGS.pages.leadPage.orWebsite}</p>
+        </>
+      ) : null}
       {!forms.ok ? (
         <p role="alert" className="text-sm text-status-danger-fg">{L.unreadable}</p>
       ) : form ? (

@@ -57,11 +57,15 @@ export function matchMenuServices<T extends { name: string }>(
   names: readonly string[] | null | undefined
 ): { matched: T[]; wanted: string[] } {
   const wanted = (names ?? []).map((s) => s.trim().toLowerCase()).filter(Boolean)
+  // A name that is exactly on the menu means that one line: "Full detail" must not also bring in, and
+  // charge for, "Full detail + ceramic". Only a partial name matches loosely.
+  const exact = new Set(menu.map((s) => s.name.trim().toLowerCase()))
   return {
     wanted,
-    matched: menu.filter((s) =>
-      wanted.some((w) => s.name.toLowerCase() === w || s.name.toLowerCase().includes(w))
-    ),
+    matched: menu.filter((s) => {
+      const name = s.name.trim().toLowerCase()
+      return wanted.some((w) => name === w || (!exact.has(w) && name.includes(w)))
+    }),
   }
 }
 

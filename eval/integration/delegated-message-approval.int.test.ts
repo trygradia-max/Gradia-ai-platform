@@ -133,6 +133,55 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("Delegated manager message approval",
   expect((await claim(blocked,blockedReview)).data).toEqual({denied:"execution_not_permitted"})
   await publish(initialPolicyDraft())
  })
+ describe("quotes and bookings the owner handed over",()=>{
+  const approve=(id:string,expectedReview:string)=>executeApproval(manager,id,shop.shopId,{userId:other.ownerId},{delegated:{expectedReview,executionClient:serviceClient()}})
+  const waiting=async()=>{const r=await manager.rpc("list_delegated_approvals",{p_shop:shop.shopId,p_offset:0});expect(r.error).toBeNull();return r.data.items as {action_id:string;action_type:string;review_hash:string}[]}
+  const quote=()=>stagePending(db,shop.shopId,shop.ownerId,"create_quote",{customer_name:"Fictional Quote Customer",phone:"+15555550188",services:["Fictional coating"],car_info:null,notes:null})
+  beforeAll(async()=>{expect((await db.from("services").insert([{shop_id:shop.shopId,name:"Fictional coating",price_cents:90000,duration_minutes:300},{shop_id:shop.shopId,name:"Fictional coating plus",price_cents:150000,duration_minutes:400}])).error).toBeNull()})
+  afterAll(async()=>{expect((await grant(delegated)).error).toBeNull()})
+  it("shows and approves a quote only with the quote grant, at the menu price of exactly that service",async()=>{
+   const id=await quote()
+   expect((await grant(["crm.read","approvals.bookings"])).error).toBeNull()
+   expect((await waiting()).map(i=>i.action_id)).not.toContain(id)
+   expect((await claim(id,"a".repeat(64))).data).toEqual({denied:"owner_approval_required"})
+   expect((await grant(["crm.read","approvals.quotes"])).error).toBeNull()
+   const card=(await waiting()).find(i=>i.action_id===id)!
+   const results=await Promise.all([approve(id,card.review_hash),approve(id,card.review_hash)])
+   expect(results.filter(r=>r.ok&&r.status==="executed"),JSON.stringify(results)).toHaveLength(1)
+   const saved=await db.from("quotes").select("status,total_cents,created_by").eq("shop_id",shop.shopId);expect(saved.data).toEqual([{status:"draft",total_cents:90000,created_by:"agent"}])
+   expect(await status(id)).toMatchObject({status:"approved",decided_by_user:other.ownerId})
+   expect(sendOutboundSms).not.toHaveBeenCalled();expect(sendEmailMessage).not.toHaveBeenCalled()
+  })
+  it("cancels a booking with the booking grant, and never touches customer edits",async()=>{
+   const customer=await db.from("customers").insert({shop_id:shop.shopId,name:"Fictional Booking Customer",phone:"+15555550189"}).select("id").single();expect(customer.error).toBeNull()
+   const job=await db.from("appointments").insert({shop_id:shop.shopId,customer_id:customer.data!.id,service_name:"Fictional coating",scheduled_at:new Date(Date.now()+864e5).toISOString(),duration_minutes:60}).select("id").single();expect(job.error).toBeNull()
+   const id=await stagePending(db,shop.shopId,shop.ownerId,"cancel_appointment",{appointment_id:job.data!.id,customer_name:"Fictional Booking Customer",phone:"+15555550189",reason:"Fictional reason"})
+   const edit=await stagePending(db,shop.shopId,shop.ownerId,"update_customer",{customer_id:customer.data!.id})
+   expect((await grant(["crm.read","approvals.bookings"])).error).toBeNull()
+   const list=await waiting();expect(list.map(i=>i.action_id)).not.toContain(edit)
+   const result=await approve(id,list.find(i=>i.action_id===id)!.review_hash);expect(result.ok,JSON.stringify(result)).toBe(true)
+   expect((await db.from("appointments").select("id").eq("id",job.data!.id)).data).toEqual([])
+   expect((await claim(edit,"a".repeat(64))).data).toEqual({denied:"owner_approval_required"})
+  })
+  it("a manager can turn one down, and the owner still sees everything",async()=>{
+   const id=await quote();expect((await grant(["crm.read","approvals.quotes"])).error).toBeNull()
+   const card=(await waiting()).find(i=>i.action_id===id)!
+   expect((await manager.rpc("reject_delegated_message",{p_shop:shop.shopId,p_action:id,p_expected:card.review_hash})).data).toMatchObject({id})
+   expect((await status(id))?.status).toBe("rejected")
+   const all=await owner.rpc("list_delegated_approvals",{p_shop:shop.shopId,p_offset:0});expect(all.error).toBeNull();expect(all.data.viewer_role).toBe("owner")
+   for(const client of [anonClient(),db])expect((await client.rpc("list_delegated_approvals",{p_shop:shop.shopId,p_offset:0})).error).not.toBeNull()
+  })
+  it("gives the shop's clock to its team only, and the public page to the server only",async()=>{
+   expect((await db.from("shops").update({timezone:"America/Los_Angeles"}).eq("id",shop.shopId)).error).toBeNull()
+   expect((await manager.rpc("team_shop_clock",{p_shop:shop.shopId})).data).toBe("America/Los_Angeles")
+   expect((await owner.rpc("team_shop_clock",{p_shop:other.shopId})).data).toBeNull()
+   const form=randomUUID(),origin="https://gradia.example.test"
+   expect((await owner.rpc("configure_public_intake_form",{p_shop:shop.shopId,p_form:form,p_origin:origin,p_enabled:true,p_revision:0})).error).toBeNull()
+   expect((await db.rpc("public_lead_page",{p_form:form,p_origin:origin})).data).toMatchObject({services:["Fictional coating","Fictional coating plus"]})
+   expect((await db.rpc("public_lead_page",{p_form:form,p_origin:"https://other.example.test"})).data).toBeNull()
+   for(const client of [anonClient(),manager,owner])expect((await client.rpc("public_lead_page",{p_form:form,p_origin:origin})).error).not.toBeNull()
+  })
+ })
  describe("execution after a delegated claim",()=>{
   const approve=(id:string,expectedReview:string,client=manager,executionClient=serviceClient())=>executeApproval(client,id,shop.shopId,{userId:other.ownerId},{delegated:{expectedReview,executionClient}})
   async function serviceReply(channel:"sms"|"email"){

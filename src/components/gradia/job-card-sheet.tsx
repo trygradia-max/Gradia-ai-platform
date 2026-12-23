@@ -19,6 +19,8 @@ import {
   updateJobLogistics,
   uploadJobPhoto,
 } from "@/app/actions/jobs"
+import { getJobTeam } from "@/app/actions/job-assignments"
+import { AssignChips } from "@/components/gradia/assign-chips"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -271,6 +273,8 @@ function JobCardBody({
 
             {CANCELLABLE.includes(current) ? <CancelJob jobId={job.id} onDone={() => { onClose(); router.refresh() }} /> : null}
 
+            <JobTeam jobId={job.id} />
+
             {/* Payment — manual toggle only (P9), links to Stripe elsewhere. */}
             <div className="space-y-2">
               <p className="label-eyebrow text-muted-foreground/70">Payment</p>
@@ -366,6 +370,17 @@ function JobCardBody({
       </SheetContent>
     </Sheet>
   )
+}
+
+/** Who is doing this job, set right here. Hidden for a shop of one, or when it can't be read. */
+function JobTeam({ jobId }: { jobId: string }) {
+  const [team, setTeam] = React.useState<Awaited<ReturnType<typeof getJobTeam>>>(null)
+  React.useEffect(() => {
+    let cancelled = false
+    void getJobTeam(jobId).then((t) => { if (!cancelled) setTeam(t) }).catch(() => {})
+    return () => { cancelled = true }
+  }, [jobId])
+  return team && team.people.length > 1 ? <AssignChips shopId={team.shopId} jobId={jobId} people={team.people} /> : null
 }
 
 const CANCELLABLE: JobStatus[] = ["booked", "confirmed", "checked_in", "in_progress", "on_hold"]

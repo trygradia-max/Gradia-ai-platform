@@ -1,3 +1,4 @@
+import { isDelegable } from "@/lib/delegated-approvals"
 import { claimWhisperEmailTransport } from "@/lib/service-purpose"
 import { isRecordAction, type RecordCommand } from "@/lib/control-center/record-command"
 /**
@@ -530,9 +531,9 @@ export type ExecuteApprovalOptions = {
    */
   context?: ConflictPolicyContext
   /**
-   * Delegated manager approval of a queued message. The claim runs on the
+   * Delegated manager approval of a queued message, quote or booking change. The claim runs on the
    * manager's own session, so SQL proves who is approving and binds the claim
-   * to the exact message reviewed. Only after that claim succeeds is the
+   * to the exact content reviewed. Only after that claim succeeds is the
    * execution client used; the executors need shop credentials and owner-
    * only rows a manager session cannot read. It is never used to authorize.
    */
@@ -569,7 +570,7 @@ export async function executeApproval(
         autonomy_entitlement_required: "Autonomous execution is not available for this workspace.",
         location_unavailable: "The workspace location could not be verified.",
         owner_approval_required: "Only the shop owner can approve this kind of action.",
-        review_changed: "This message changed or is being edited. Refresh and review it again before approving.",
+        review_changed: "This changed or is being edited. Refresh and review it again before approving.",
         // Call Copilot proposals: the call evidence or CRM changed since the proposal was made.
         call_human_approval_required: "Call proposals always need a person to approve them. Nothing ran.",
         call_proposal_edited: "This call proposal was edited after it was created. Create a fresh proposal from the call.",
@@ -612,9 +613,9 @@ export async function executeApproval(
 
   if (options?.delegated) {
     // The claim above is the authorization; from here the shop-scoped executors
-    // run exactly as they do for an owner. Anything but a message is released.
+    // run exactly as they do for an owner. A kind no owner can hand over is released.
     supabase = options.delegated.executionClient
-    if (claimed.action_type !== "send_sms" && claimed.action_type !== "send_email") {
+    if (!isDelegable(claimed.action_type)) {
       await rollbackClaim(supabase, claimed)
       return { ok: false, error: "Only the shop owner can approve this kind of action." }
     }

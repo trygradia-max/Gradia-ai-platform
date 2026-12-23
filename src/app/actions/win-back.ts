@@ -1,5 +1,7 @@
 "use server"
 
+import { randomUUID } from "node:crypto"
+
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 
@@ -30,11 +32,13 @@ export async function prepareWinBack(input: z.input<typeof schema>): Promise<Pre
   const people = shop && await loadQuietCustomers(db, shop, parsed.data.customerIds)
   if (!shop || !people) return { ok: false, error: T.failed }
 
+  const campaignId = randomUUID()
   const cards = people.filter((p) => p.route).map((p) => ({
     shop_id: shop.id,
     action_type: p.route!.channel === "sms" ? "send_sms" : "send_email",
     payload: {
       category: "marketing",
+      campaign_id: campaignId,
       ...(p.route!.channel === "sms" ? { to_phone: p.route!.destination } : { to_email: p.route!.destination, subject: T.emailSubject(shop.name) }),
       body: renderTemplate(parsed.data.message, { customer_name: greetingName(p.name) ?? "there", shop_name: shop.name, last_service: p.lastService ?? "last visit" }),
       customer_id: p.id,

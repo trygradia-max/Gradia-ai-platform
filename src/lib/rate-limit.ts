@@ -45,6 +45,8 @@ export const RATE_LIMITS = {
    *  request — generous per-hour ceiling guards against a scripted loop
    *  hammering the DB, not normal owner usage (a handful of downloads/day). */
   data_export: { limit: 10, windowSeconds: 3_600 },
+  /** Invitation emails Gradia sends for an owner. A shop adds a few people, not hundreds. */
+  team_invite_email: { limit: 20, windowSeconds: 86_400 },
 } as const
 
 export type RateLimitBucket = keyof typeof RATE_LIMITS

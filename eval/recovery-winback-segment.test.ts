@@ -23,7 +23,10 @@ function makeMock(customers: Cust[]): SupabaseClient {
     const result =
       table === "customers"
         ? { data: customers, error: null }
-        : { data: [], error: null }
+        : table === "customer_channel_permissions"
+          ? // Everyone said yes at both destinations, so only the win-back gate decides here.
+            { data: customers.flatMap((c) => [c.phone, c.email].map((destination) => ({ customer_id: c.id, destination }))), error: null }
+          : { data: [], error: null }
     const proxy: unknown = new Proxy(() => {}, {
       get(_t, prop) {
         if (prop === "then")

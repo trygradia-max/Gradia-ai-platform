@@ -10,6 +10,8 @@ export const TEAM_CAPABILITIES = [
   "approvals.messages",
   "leads.qualify",
   "baseline.draft",
+  "approvals.quotes",
+  "approvals.bookings",
 ] as const
 export type TeamCapability = (typeof TEAM_CAPABILITIES)[number]
 export type TeamRole = "owner" | "manager" | "staff"
@@ -27,6 +29,11 @@ export type TeamWorkspace = {
  * membership and filters every source itself, so a `true` here grants nothing.
  */
 export const OPERATIONS_QUEUE_GRANTS: readonly TeamCapability[] = ["crm.read", "approvals.messages", "delivery.reconcile"]
+/** Any of these lets a manager open the approvals list. SQL decides which cards are on it. */
+export const APPROVAL_GRANTS: readonly TeamCapability[] = ["approvals.messages", "approvals.quotes", "approvals.bookings"]
+export function canOpenTeamApprovals(workspace: Pick<TeamWorkspace, "role" | "capabilities">): boolean {
+  return workspace.role === "manager" && workspace.capabilities.includes("crm.read") && workspace.capabilities.some((c) => APPROVAL_GRANTS.includes(c))
+}
 export function canReadOperationsQueue(workspace: Pick<TeamWorkspace, "role" | "capabilities">): boolean {
   if (workspace.role === "owner") return true
   return workspace.role === "manager" && workspace.capabilities.some((capability) => OPERATIONS_QUEUE_GRANTS.includes(capability))
@@ -51,19 +58,37 @@ export type TeamMember = {
   active: boolean
   capabilities: TeamCapability[]
 }
+/** One tap for the three jobs most shops have. The owner can still choose each permission. */
+export const ROLE_PRESETS = [
+  { key: "technician", role: "staff", capabilities: [] },
+  {
+    key: "front_desk",
+    role: "manager",
+    capabilities: ["crm.read", "notes.write", "jobs.progress", "assignments.manage", "leads.qualify", "approvals.messages", "approvals.bookings"],
+  },
+  {
+    key: "manager",
+    role: "manager",
+    capabilities: ["crm.read", "notes.write", "jobs.progress", "assignments.manage", "leads.qualify", "approvals.messages", "approvals.bookings", "approvals.quotes", "delivery.reconcile"],
+  },
+] as const satisfies readonly { key: string; role: "manager" | "staff"; capabilities: readonly TeamCapability[] }[]
+export type RolePresetKey = (typeof ROLE_PRESETS)[number]["key"]
+/** Which preset a member's grants match exactly, or null when the owner chose their own mix. */
+export function presetFor(member: Pick<TeamMember, "role" | "capabilities">): RolePresetKey | null {
+  const has = new Set(member.capabilities)
+  return ROLE_PRESETS.find((p) => p.role === member.role && p.capabilities.length === has.size && p.capabilities.every((c) => has.has(c)))?.key ?? null
+}
 export const CAPABILITY_LABELS: Record<TeamCapability, string> = {
-  "crm.read": "View all shop customers and jobs",
+  "crm.read": "See all customers and jobs",
   "notes.write": "Add customer notes",
   "jobs.progress": "Update job progress",
-  "assignments.manage": "Assign visible customers and jobs to staff",
-  "delivery.reconcile":
-    "Record delivery reviews for held messages (needs customer view; never resends)",
-  "approvals.messages":
-    "Approve or reject queued texts and emails (needs customer view; consent and delivery checks still apply)",
-  "leads.qualify":
-    "Record lead qualification details (needs customer view; never quotes, books or messages)",
-  "baseline.draft":
-    "Read and draft the onboarding starting point (the owner alone submits it; grants no tools or contact)",
+  "assignments.manage": "Assign jobs and customers to technicians",
+  "delivery.reconcile": "Check on messages that got stuck",
+  "approvals.messages": "Approve texts and emails",
+  "leads.qualify": "Record what a new lead needs",
+  "baseline.draft": "Draft the shop's starting numbers",
+  "approvals.quotes": "Approve quotes at menu prices",
+  "approvals.bookings": "Approve bookings, moves and cancellations",
 }
 const id = z.string().uuid()
 const grants = z.array(z.enum(TEAM_CAPABILITIES)).max(TEAM_CAPABILITIES.length)
@@ -130,6 +155,8 @@ export const teamCommandSchema = z
         (cap) =>
           cap === "delivery.reconcile" ||
           cap === "approvals.messages" ||
+          cap === "approvals.quotes" ||
+          cap === "approvals.bookings" ||
           cap === "leads.qualify"
       ) &&
       !command.capabilities.includes("crm.read")
@@ -137,7 +164,7 @@ export const teamCommandSchema = z
       ctx.addIssue({
         code: "custom",
         message:
-          "Delivery review, message approval and lead qualification also need the customer view grant",
+          "Approvals, stuck messages and lead details also need “See all customers and jobs”",
       })
     if (
       command.operation === "assign" &&

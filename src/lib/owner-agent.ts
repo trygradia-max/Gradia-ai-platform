@@ -55,6 +55,7 @@ import { GRADIA_IDENTITY, GRADIA_VOICE } from "@/lib/persona"
 import { getPricing, priceUsage } from "@/lib/pricing"
 import { formatDateTime, parseShopTime, resolveTimeZone, toZonedInputValue } from "@/lib/shop-day"
 import { FEATURES } from "@/lib/features"
+import { isSuperTool, runSuperTool, SUPER_AGENT_NOTE, SUPER_REPLACES, SUPER_STAGING, superToolDefinitions } from "@/lib/super-agent"
 import { draftCustomSmsForCustomer } from "@/lib/sms-drafter"
 import { stageOutreachPlan } from "@/lib/agent-runtime"
 import type { FreeformPlan, ServiceRow, ShopRow } from "@/lib/types/database"
@@ -512,7 +513,11 @@ function buildOwnerToolDefinitions(): unknown[] {
       input_schema: z.toJSONSchema(updateCustomerSchema),
     },
   ]
-  const all = [...read, ...action] as Array<{ cache_control?: unknown }>
+  const all = [
+    ...(FEATURES.superAgent ? read.filter((t) => !SUPER_REPLACES.has(t.name)) : read),
+    ...action,
+    ...(FEATURES.superAgent ? superToolDefinitions() : []),
+  ] as Array<{ cache_control?: unknown }>
   // Cache the static tool prefix (same every turn).
   const last = all[all.length - 1]
   if (last) last.cache_control = { type: "ephemeral" }
@@ -543,7 +548,7 @@ export async function runOwnerTool(
 
   // Shadow Mode (shops.simulation_mode): compute and draft, but stage nothing
   // for real send. Hard floor at the dispatch so no staging tool can run.
-  if (ctx.shop.simulation_mode && STAGING_TOOLS.has(block.name)) {
+  if (ctx.shop.simulation_mode && (STAGING_TOOLS.has(block.name) || SUPER_STAGING.has(block.name))) {
     return {
       content: json({
         shadow_mode: true,
@@ -852,6 +857,14 @@ export async function runOwnerTool(
     }
   }
 
+  if (FEATURES.superAgent && isSuperTool(block.name)) {
+    return runSuperTool(ctx, {
+      findCustomers: (query) => resolveCustomer(ctx.supabase, ctx.shop.id, query),
+      describe: (p) => describeCandidate(p as CustomerMatch),
+      stage: (type, payload) => stageSingle(ctx, type, payload),
+    }, block.name, block.input)
+  }
+
   // Read tools (BI) — shop-scoped, read-only.
   const tool = findBiTool(block.name)
   if (!tool) {
@@ -897,9 +910,10 @@ export async function* streamOwnerAgent(input: {
   // resolve relative times ("Saturday 3pm") into absolute ISO for bookings.
   const system = [
     ...OWNER_SYSTEM_BLOCKS,
+    ...(FEATURES.superAgent ? [{ type: "text" as const, text: SUPER_AGENT_NOTE }] : []),
     {
       type: "text" as const,
-      text: FEATURES.shopClockInChat ? shopClockNote(input.shop.timezone) : `Today is ${new Date().toISOString()} (UTC). When the owner gives a relative time like "Saturday 3pm", compute the absolute ISO 8601 datetime from this. If the timezone is ambiguous, note it so the owner can confirm in Approvals.`,
+      text: FEATURES.shopClockInChat || FEATURES.superAgent ? shopClockNote(input.shop.timezone) : `Today is ${new Date().toISOString()} (UTC). When the owner gives a relative time like "Saturday 3pm", compute the absolute ISO 8601 datetime from this. If the timezone is ambiguous, note it so the owner can confirm in Approvals.`,
     },
   ]
   const messages: WireMessage[] = input.history.map((m) =>
