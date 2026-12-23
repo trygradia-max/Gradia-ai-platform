@@ -54,7 +54,8 @@ function database(timezone: string | null = null) {
     from(table: string) {
       let columns = ""
       const job = () => ({ id: "job-1", scheduled_at: AT, timezone, service_name: "Full detail", customer: { id: "cust-1", name: "Dana Reyes", phone: "+15035550142" }, shop: pick(/shops!inner\(([^)]*)\)/.exec(columns)?.[1] ?? "") })
-      const row = () => (table === "shops" ? pick(columns) : { id: "card-1" })
+      // The confirmation is only staged with proof that this booking is this customer's.
+      const row = () => (table === "shops" ? pick(columns) : table === "appointments" ? { id: "job-1", shop_id: "shop-a", customer_id: "cust-1" } : { id: "card-1" })
       const q: Row = {
         select: (c: string) => ((columns = c), q), insert: (v: Row) => (staged.push(v), q),
         maybeSingle: async () => ({ data: row(), error: null }), single: async () => ({ data: row(), error: null }),
@@ -73,6 +74,7 @@ beforeEach(() => {
   mocks.template = ""
   vi.stubEnv("CRON_SECRET", "test-secret")
   vi.stubEnv("ANTHROPIC_API_KEY", "test-key")
+  vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "synthetic-unit-signing-material")
 })
 
 describe("a booking with no time zone of its own", () => {
