@@ -58,7 +58,8 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("one approval answers a new website l
   it("tells the owner once, without customer details", async () => {
     for (const [key, value] of [["GRADIA_MANAGER_EMAIL_DELIVERY", "enabled"], ["GRADIA_NOTIFICATION_PROVIDER", "resend"], ["GRADIA_NOTIFICATION_FROM", "alerts@example.test"], ["GRADIA_NOTIFICATION_API_KEY", "synthetic"], ["GRADIA_DASHBOARD_URL", "https://app.example.test"]]) vi.stubEnv(key, value)
     // All day is open, so the hour this runs at doesn't matter.
-    expect((await db.from("manager_notification_settings").upsert({ shop_id: shop.shopId, mode: "immediate", timezone: "UTC", quiet_start: 0, quiet_end: 0, digest_hour: 9, revision: 1, updated_by: shop.ownerId })).error).toBeNull()
+    const saved = await owner.rpc("read_manager_notifications", { p_shop: shop.shopId })
+    expect((await owner.rpc("configure_manager_notifications", { p_shop: shop.shopId, p_revision: saved.data.settings.revision, p_mode: "immediate", p_timezone: "UTC", p_quiet_start: 0, p_quiet_end: 0, p_digest_hour: 9 })).error).toBeNull()
     const target = await inquire({ display_name: "Fictional Alert", email: "alert.visitor@example.test", message: "private words" })
     const sent: { to: string[]; text: string }[] = []
     const real = globalThis.fetch
