@@ -4,8 +4,8 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 
 import { sendEmailMessage } from "@/lib/aurinko"
 import { deliverLeadAlerts } from "@/lib/lead-alerts"
-import { evaluateCustomerSendPolicy } from "@/lib/send-policy"
-import { INTEGRATION_WITH_SESSION, anonClient, cleanup, ownerSessionClient, seedShop, serviceClient, type Seeded } from "./_db"
+import { executeApproval } from "@/lib/approvals"
+import { INTEGRATION_WITH_SESSION, anonClient, cleanup, ownerSessionClient, seedShop, serviceClient, stagePending, type Seeded } from "./_db"
 
 /**
  * A website visitor asks for work, the owner is told, and one approval adds the
@@ -40,7 +40,7 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("one approval answers a new website l
     const password = randomUUID()
     shop = await seedShop(db, { password }); other = await seedShop(db, { password })
     owner = await ownerSessionClient(shop.email, password); otherOwner = await ownerSessionClient(other.email, password)
-    expect((await db.from("shops").update({ name: "Fictional Detail Co", aurinko_account_id: `int-${shop.shopId}`, aurinko_access_token_enc: "synthetic", quiet_hours_start: 0, quiet_hours_end: 0 }).eq("id", shop.shopId)).error).toBeNull()
+    expect((await db.from("shops").update({ name: "Fictional Detail Co", aurinko_account_id: Math.floor(Math.random() * 1e12) + 1, aurinko_access_token_enc: "synthetic", quiet_hours_start: 0, quiet_hours_end: 0 }).eq("id", shop.shopId)).error).toBeNull()
     expect((await owner.rpc("configure_public_intake_form", { p_shop: shop.shopId, p_form: formId, p_origin: ORIGIN, p_enabled: true, p_revision: 0 })).error).toBeNull()
   })
   afterEach(() => { vi.clearAllMocks(); vi.unstubAllGlobals() })
@@ -103,8 +103,9 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("one approval answers a new website l
       expect.objectContaining({ channel: "sms", state: "no_contact" }),
       expect.objectContaining({ channel: "email", state: "yes", source: "website_form", destination: "ada.lead@example.test" }),
     ])
-    const policy = await evaluateCustomerSendPolicy(db, { id: shop.shopId, timezone: "UTC", quiet_hours_start: 0, quiet_hours_end: 0 }, { channel: "email", customerId, destination: "ada.lead@example.test", category: "marketing" })
-    expect(policy).toMatchObject({ allowed: false, reason: expect.stringContaining("unsubscribe") })
+    // Even with that yes, a new marketing email waits for an unsubscribe link.
+    const promo = await stagePending(db, shop.shopId, shop.ownerId, "send_email", { customer_id: customerId, customer_name: "Ada Fictional", to_email: "ada.lead@example.test", subject: "Offer", body: "Fictional offer", category: "marketing", reason: null })
+    expect(await executeApproval(owner, promo, shop.shopId, { userId: shop.ownerId })).toMatchObject({ ok: false, error: expect.stringContaining("unsubscribe") })
 
     expect((await approveLeadAnswer(command)).status).toBe("changed")
     expect(sendEmailMessage).toHaveBeenCalledTimes(1)

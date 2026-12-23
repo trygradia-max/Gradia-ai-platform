@@ -186,8 +186,8 @@ code copied before the switch has no box and must be copied again.
   not contact, and a newer "no" win. Undoing the link takes that permission back.
 - On a customer's page the owner can record a yes, with how it was given, or a no.
   A spoken yes is refused for texts. An owner cannot overrule STOP.
-- Marketing email is refused by `send-policy.ts` even with a yes, because no email
-  has an unsubscribe link yet.
+- A new marketing email is held at send even with a yes, because no email has an
+  unsubscribe link yet. An answer in the customer's own verified thread still sends.
 
 ## New-lead alert and one-tap reply, December 22, 2026
 

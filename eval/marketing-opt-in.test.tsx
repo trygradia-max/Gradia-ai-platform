@@ -17,7 +17,6 @@ import { MarketingChoices } from "@/components/gradia/marketing-choices"
 import type { MarketingChoice } from "@/lib/marketing-choice"
 import { marketingOptInFor } from "@/lib/marketing-opt-in"
 import { publicFormInstallSnippet } from "@/lib/public-form-install"
-import { evaluateCustomerSendPolicy } from "@/lib/send-policy"
 import { STRINGS } from "@/lib/strings"
 
 const T = STRINGS.pages.customers.marketing
@@ -91,15 +90,5 @@ describe("one customer's choice", () => {
       h.rpc.mockResolvedValueOnce({ data: null, error: { code } })
       expect(await recordMarketingChoice(input)).toEqual({ ok: false, message })
     }
-  })
-})
-
-describe("marketing email", () => {
-  it("stays held even with a yes, until an email can carry an unsubscribe link", async () => {
-    const row = { shop_id: "shop-1", customer_id: "c1", id: "c1", channel: "email", destination: "a@example.test", email: "a@example.test", phone: null, do_not_contact: false, suppressed_at: null, marketing_consent_at: "2026-01-01T00:00:00Z" }
-    const db = { from: () => { const q: Record<string, unknown> = {}; for (const m of ["select", "eq", "in", "limit"]) q[m] = () => q; q.maybeSingle = async () => ({ data: row, error: null }); q.then = (r: (v: unknown) => unknown) => r({ data: [row], error: null }); return q } }
-    const result = await evaluateCustomerSendPolicy(db as never, { id: "shop-1", settings: null } as never, { channel: "email", customerId: "c1", destination: "a@example.test", category: "marketing" })
-    expect(result).toMatchObject({ allowed: false })
-    expect(JSON.stringify(result)).toContain("unsubscribe")
   })
 })

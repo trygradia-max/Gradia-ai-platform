@@ -2680,6 +2680,13 @@ async function executeSendEmail(
     await rollbackClaim(supabase,claimed)
     return {ok:false,error:"Held for review — verified mailbox reply context is unavailable. No standalone fallback was sent."}
   }
+  // A yes to marketing email can now be recorded, but a new marketing email also needs an
+  // unsubscribe link and a postal address, and nothing Gradia writes has them yet. An answer
+  // in the customer's own verified thread is not a campaign.
+  if (proposal.category !== "transactional" && !replyToMessageId) {
+    await rollbackClaim(supabase,claimed)
+    return {ok:false,error:"Held for review — Marketing emails wait until Gradia can add an unsubscribe link."}
+  }
   if (proposal.category !== "transactional" && !await serviceActionIsUnspent(supabase,claimed.shop_id,claimed.id)) {
     await rollbackClaim(supabase,claimed)
     return {ok:false,error:"Held for review — This action was already used or its execution history could not be verified. Reconcile delivery before creating a new action."}
