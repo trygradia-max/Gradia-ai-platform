@@ -25,6 +25,11 @@ import { z } from "zod"
 import { normalizeDestination } from "@/lib/contact-destination"
 import { stageAgentCapture } from "@/lib/control-center/agent-capture"
 
+import {
+  customerFile, customerFileSchema, dailyBrief, findPerson, findPersonSchema,
+  jobResults, jobResultsSchema, listLeads, listLeadsSchema,
+} from "@/lib/mcp/business-reads"
+import { assistantInstructions } from "@/lib/mcp/instructions"
 import { authorizeMcpRead, MCP_READ_DENIED } from "@/lib/mcp/read-authority"
 
 import {
@@ -42,6 +47,8 @@ import type {
   LeadRow,
   ServiceRow,
 } from "@/lib/types/database"
+
+type ReadName = "daily_brief" | "find_person" | "customer_file" | "list_leads" | "job_results"
 
 export type GradiaMcpContext = {
   shopId: string
@@ -61,8 +68,8 @@ export type GradiaMcpContext = {
 export function buildMcpServer(ctx: GradiaMcpContext): McpServer {
   const server = new McpServer({
     name: "gradia-internal",
-    version: "0.1.0",
-  })
+    version: "0.2.0",
+  }, { instructions: assistantInstructions(ctx.shopName) })
 
   // ---------- propose_lead ----------
   // Stages a create_lead pending_action — operator must Approve in
@@ -322,6 +329,29 @@ export function buildMcpServer(ctx: GradiaMcpContext): McpServer {
       return jsonResult({ services })
     }
   )
+
+  // ---------- the owner's questions ----------
+  const read = <I,>(name: ReadName, run: (input: I) => Promise<unknown>) => async (input: I) => {
+    if (!await authorizeMcpRead(ctx.supabase, ctx, name)) return errorResult(MCP_READ_DENIED)
+    try {
+      return jsonResult(await run(input))
+    } catch (err) {
+      console.error(`[mcp] ${name} failed:`, err instanceof Error ? err.message : "unknown")
+      return errorResult("That could not be read right now. Say so instead of guessing.")
+    }
+  }
+  const { supabase: db, shopId } = ctx
+  const annotations = { readOnlyHint: true }
+  server.registerTool("daily_brief", { title: "What needs the owner now", description: "Start here. What waits for approval, new inquiries, this week's jobs, accepted quotes with no booking, the hottest leads and the ones going cold.", inputSchema: {}, annotations },
+    read("daily_brief", () => dailyBrief(db, shopId)))
+  server.registerTool("find_person", { title: "Find a customer or lead", description: "Finds people by name, part of a name, or phone digits. Several matches: ask the owner which one.", inputSchema: findPersonSchema, annotations },
+    read("find_person", (input: { query: string }) => findPerson(db, shopId, input)))
+  server.registerTool("customer_file", { title: "Everything about one customer", description: "One customer's vehicles, leads, quotes, jobs and messages across every channel, however old. Read this before writing to them.", inputSchema: customerFileSchema, annotations },
+    read("customer_file", (input: { customer_id: string; history_limit: number }) => customerFile(db, shopId, input)))
+  server.registerTool("list_leads", { title: "List leads", description: "Leads by newest, hottest, or cold (never booked and gone quiet).", inputSchema: listLeadsSchema, annotations },
+    read("list_leads", (input: { view: "newest" | "hottest" | "cold"; limit: number }) => listLeads(db, shopId, input)))
+  server.registerTool("job_results", { title: "Jobs and value by service", description: "How many jobs and how much they were worth in a period, split by service. Use for 'what made us the most money last week'. Reports how many jobs have no recorded price.", inputSchema: jobResultsSchema, annotations },
+    read("job_results", (input: { from: string; to: string; include: "finished" | "booked" }) => jobResults(db, shopId, input)))
 
   // ---------- normalize_phone ----------
   server.registerTool(

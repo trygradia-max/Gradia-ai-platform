@@ -6,6 +6,7 @@ export const MCP_CAPABILITIES = [
   "recent_channel_activity", "list_services", "shop_snapshot", "recent_customers",
   "active_leads", "customer_detail", "customer_timeline", "propose_lead",
   "find_or_create_customer", "record_interaction", "propose_booking", "propose_sms", "propose_email",
+  "daily_brief", "find_person", "customer_file", "list_leads", "job_results",
 ] as const
 export const mcpCapabilitiesSchema = z.array(z.enum(MCP_CAPABILITIES)).max(MCP_CAPABILITIES.length).refine(values => new Set(values).size === values.length)
 export type McpCapability = (typeof MCP_CAPABILITIES)[number]

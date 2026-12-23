@@ -11,7 +11,7 @@ describe('explicit MCP capabilities',()=>{
   expect(mcpCapabilitiesSchema.safeParse(['recent_customers','recent_customers']).success).toBe(false)
  })
  it('application and SQL use the same grant vocabulary',()=>{
-  const sql=readFileSync('supabase/migrations/20261002120000_mcp_capabilities.sql','utf8')
+  const sql=readFileSync('supabase/migrations/20261223140000_mcp_business_reads.sql','utf8')
   const names=[...sql.split(']::text[]);')[0].matchAll(/'([a-z_]+)'/g)].map(m=>m[1])
   expect(names).toEqual([...MCP_CAPABILITIES])
  })
