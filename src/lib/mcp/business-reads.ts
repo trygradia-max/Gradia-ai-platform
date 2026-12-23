@@ -90,12 +90,18 @@ export async function jobResults(db: SupabaseClient, shopId: string, input: { fr
   }
 }
 
-/** The owner's morning in one read: what waits on them, what's booked, who needs attention. */
-export async function dailyBrief(db: SupabaseClient, shopId: string, now: Date = new Date()) {
+type Inquiry = { id: string; channel: string; last_received_at: string }
+/**
+ * The owner's morning in one read: what waits on them, what's booked, who needs attention.
+ * `lead_workflows` is closed to signed-in sessions, so a caller holding the owner's own session passes `readInquiries`.
+ */
+export async function dailyBrief(db: SupabaseClient, shopId: string, now: Date = new Date(), readInquiries?: () => Promise<Inquiry[]>) {
   const [shop, waiting, inquiries, jobs, accepted, hot, cold] = await Promise.all([
     db.from("shops").select("name, timezone").eq("id", shopId).maybeSingle(),
     db.from("pending_actions").select("id, action_type, payload, created_at").eq("shop_id", shopId).in("status", ["pending", "edit_requested"]).order("created_at", { ascending: true }).limit(25),
-    db.from("lead_workflows").select("id, channel, last_received_at").eq("shop_id", shopId).eq("state", "identity_review").order("last_received_at", { ascending: true }).limit(25),
+    readInquiries
+      ? readInquiries()
+      : db.from("lead_workflows").select("id, channel, last_received_at").eq("shop_id", shopId).eq("state", "identity_review").order("last_received_at", { ascending: true }).limit(25).then((r) => rows<Inquiry>(r, "Inquiries")),
     db.from("appointments").select("id, customer_id, service_name, scheduled_at, status, duration_minutes").eq("shop_id", shopId).gte("scheduled_at", new Date(now.getTime() - DAY_MS).toISOString()).lt("scheduled_at", new Date(now.getTime() + 7 * DAY_MS).toISOString()).order("scheduled_at", { ascending: true }).limit(50),
     db.from("quotes").select("id, customer_id, total_cents, responded_at").eq("shop_id", shopId).eq("status", "accepted").order("responded_at", { ascending: true }).limit(25),
     findBiTool("top_heat_leads")!.handler(db, shopId, {}),
@@ -110,7 +116,7 @@ export async function dailyBrief(db: SupabaseClient, shopId: string, now: Date =
     waiting_for_approval: rows<{ id: string; action_type: string; payload: Record<string, unknown>; created_at: string }>(waiting, "Approvals").map((a) => ({
       id: a.id, type: a.action_type, for: text(a.payload.customer_name), why: text(a.payload.reason), message: text(a.payload.body), waiting_since: a.created_at,
     })),
-    new_inquiries_to_review: rows<{ id: string; channel: string; last_received_at: string }>(inquiries, "Inquiries"),
+    new_inquiries_to_review: inquiries,
     jobs_yesterday_through_next_7_days: rows(jobs, "Jobs"),
     accepted_quotes_without_a_booking: rows(accepted, "Quotes"),
     hottest_leads: hot,

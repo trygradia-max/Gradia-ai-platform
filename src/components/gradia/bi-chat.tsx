@@ -16,6 +16,7 @@ import { BiChatHistorySheet } from "@/components/gradia/bi-chat-history-sheet"
 import { MotionCard } from "@/components/gradia/motion/motion-card"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
+import { chatLines } from "@/lib/chat-text"
 import { STRINGS } from "@/lib/strings"
 import { cn } from "@/lib/utils"
 
@@ -489,6 +490,28 @@ export function BiChat({
   )
 }
 
+function AssistantText({ content }: { content: string }) {
+  return chatLines(content).map((line, i) => (
+    <span
+      key={i}
+      className={cn(
+        "block",
+        line.text === "" && "h-3",
+        line.kind === "strong" && "font-semibold",
+        line.kind === "item" && "relative pl-4 before:absolute before:left-1 before:content-['•']"
+      )}
+    >
+      {line.text.split(/\*\*(.+?)\*\*/g).map((part, j) =>
+        j % 2 === 1 ? (
+          <strong key={j} className="font-semibold">{renderInlineLinks(part, false)}</strong>
+        ) : (
+          <React.Fragment key={j}>{renderInlineLinks(part, false)}</React.Fragment>
+        )
+      )}
+    </span>
+  ))
+}
+
 function MessageRow({ msg, reduce }: { msg: Message; reduce: boolean }) {
   const isUser = msg.role === "user"
   return (
@@ -512,7 +535,7 @@ function MessageRow({ msg, reduce }: { msg: Message; reduce: boolean }) {
                 : "text-sm leading-relaxed text-foreground"
             )}
           >
-            {renderInlineLinks(msg.content, isUser)}
+            {isUser ? msg.content : <AssistantText content={msg.content} />}
             {msg.pending ? (
               <motion.span
                 aria-hidden
