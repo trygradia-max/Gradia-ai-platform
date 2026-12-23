@@ -114,7 +114,7 @@ describe("Agent OS information architecture", () => {
     expect(builder).toContain("getBuilderResume")
     expect(sharedHome).toContain('href="/agents/build"')
     expect(legacyBuilder).toContain("FEATURES.workflowBuilder")
-    expect(sidebar).toContain('{ href: "/agents", label: "Gradia Agents"')
+    expect(sidebar).toContain('{ href: "/agents", label: STRINGS.crew.nav')
     expect(features).toContain("workflowBuilder: false")
   })
 })

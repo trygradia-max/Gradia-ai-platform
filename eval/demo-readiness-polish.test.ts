@@ -31,7 +31,7 @@ describe("demo-readiness presentation locks", () => {
 
   it("uses the full muted token for the chat eyebrow and progress indicator", () => {
     const chat = read("src/components/gradia/bi-chat.tsx")
-    expect(chat).toContain('<p className="label-eyebrow text-muted-foreground">Chat</p>')
+    expect(chat).toContain('<p className="label-eyebrow text-muted-foreground">{CREW.manager.name}</p>')
     expect(chat).not.toContain('<p className="label-eyebrow text-muted-foreground/70">Chat</p>')
   })
 })

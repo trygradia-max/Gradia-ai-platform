@@ -95,7 +95,7 @@ export function UsageMeters({ usage }: { usage: UsageState }) {
               <p className="text-xs text-foreground">
                 {usage.minutes.over
                   ? "Out of minutes — calls ring your phone until you top up or the month resets."
-                  : "Call volume's up — don't let the receptionist go quiet."}
+                  : "Call volume's up — keep Front Desk answering."}
               </p>
               <NextStep tier={usage.tier} />
             </div>

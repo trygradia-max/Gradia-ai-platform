@@ -34,8 +34,8 @@ function writeDismissedCookie(): void {
 const STEPS = [
   {
     icon: Phone,
-    label: "Voice receptionist",
-    detail: "Your receptionist takes calls, books, and quotes — when you're under a car.",
+    label: "Front Desk",
+    detail: "Takes calls, quotes, and lines up bookings while you're under a car.",
     href: "/settings#voice",
   },
   {

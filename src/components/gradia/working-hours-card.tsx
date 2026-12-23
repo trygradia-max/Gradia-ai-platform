@@ -52,7 +52,7 @@ export function WorkingHoursCard({ initial }: { initial: WorkingHours }) {
       toast.error(result.error)
       return
     }
-    toast.success("Hours saved — the calendar and your receptionist both know.")
+    toast.success("Hours saved — the calendar and Front Desk both know.")
   }
 
   return (

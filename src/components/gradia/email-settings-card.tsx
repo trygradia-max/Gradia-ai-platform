@@ -201,7 +201,7 @@ export function EmailSettingsCard({
         <div className="flex-1">
           <CardTitle className="flex items-center gap-1.5 text-base font-medium">
             Google Calendar and Gmail
-            <HelpTip label="Email receptionist" text={STRINGS.help.settings.email} />
+            <HelpTip label="Email" text={STRINGS.help.settings.email} />
           </CardTitle>
           <p className="text-sm text-muted-foreground">
             Connect the calendar for bookings. Add Gmail when you want

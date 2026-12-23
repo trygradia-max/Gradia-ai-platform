@@ -78,7 +78,7 @@ export default async function AgentsPage() {
     {
       icon: PhoneCall,
       title: "Answer my calls",
-      blurb: "A receptionist that picks up, quotes, and proposes bookings.",
+      blurb: "Front Desk picks up, quotes, and proposes bookings.",
       members: ["voice"],
       customs: [] as CustomAgentRow[],
       readyAction: { label: "Set it up", href: "/settings#voice" },

@@ -58,7 +58,7 @@ export default async function NewQuotePage({
         level={1}
         eyebrow="New quote"
         title="Price it once, send it anywhere."
-        subhead="Prices come straight from your service menu for this vehicle's size — the same numbers the receptionist quotes on the phone."
+        subhead="Prices come straight from your service menu for this vehicle's size — the same numbers Front Desk quotes on the phone."
       />
 
       <QuoteBuilder

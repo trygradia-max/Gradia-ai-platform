@@ -155,8 +155,8 @@ export function VoiceBuilderCard({
     <Card className="border-border/70">
       <CardHeader className="space-y-1">
         <p className="label-eyebrow flex items-center gap-1.5 text-muted-foreground/70">
-          Voice receptionist
-          <HelpTip label="Voice receptionist" text={STRINGS.help.settings.voice} />
+          Front Desk
+          <HelpTip label="Front Desk" text={STRINGS.help.settings.voice} />
         </p>
         <CardTitle className="font-display text-xl tracking-tight">
           Who answers when we&apos;re <em className="italic">under the hood</em>
@@ -311,8 +311,8 @@ export function VoiceBuilderCard({
             type="button"
             onClick={() =>
               run("save", () => saveVoiceConfig(form), hasAssistant
-                ? "Receptionist updated."
-                : "Receptionist created — connect your number next.")
+                ? "Front Desk updated."
+                : "Front Desk is ready — connect your number next.")
             }
             disabled={pending !== null || !vapiConfigured}
             className="gap-2"
@@ -320,7 +320,7 @@ export function VoiceBuilderCard({
             {pending === "save" ? (
               <Loader2 className="size-4 animate-spin" aria-hidden />
             ) : null}
-            {hasAssistant ? "Save changes" : "Create receptionist"}
+            {hasAssistant ? "Save changes" : "Create Front Desk"}
           </Button>
           <Button
             type="button"
@@ -334,7 +334,7 @@ export function VoiceBuilderCard({
             ) : (
               <Eye className="size-4" aria-hidden />
             )}
-            What your receptionist knows
+            What Front Desk knows
           </Button>
           {!vapiConfigured ? (
             <p className="text-xs text-muted-foreground">
@@ -366,7 +366,7 @@ export function VoiceBuilderCard({
                 className={cn("size-4", hasAssistant ? "text-status-success-fg" : "text-muted-foreground/40")}
                 aria-hidden
               />
-              Receptionist saved
+              Front Desk saved
             </li>
             <li className={cn("flex items-center gap-2", hasNumber && "text-muted-foreground")}>
               <Phone
@@ -384,7 +384,7 @@ export function VoiceBuilderCard({
                     variant="outline"
                     disabled={pending !== null || !hasAssistant}
                     onClick={() =>
-                      run("connect", connectVoiceNumber, "Calls now reach your receptionist — texts still come to us.")
+                      run("connect", connectVoiceNumber, "Calls now reach Front Desk — texts still come to us.")
                     }
                     className="gap-1.5"
                   >

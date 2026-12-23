@@ -3,7 +3,7 @@
  *
  * SCOPE (spec §8-A3, narrator vs character): these strings are the
  * NARRATOR — the UI chrome describing the agent in third person
- * ("your receptionist", "Gradia"). Anything the agent itself authors
+ * ("Front Desk", "Gradia"). Anything the agent itself authors
  * (chat bubbles, outbound message previews, transcripts) is the
  * CHARACTER and speaks its eval-locked we/us voice from persona.ts —
  * never sourced from here.
@@ -15,17 +15,43 @@
  *     first-ever success moments), no emoji.
  *  4. Own errors in active voice — "We couldn't send that message."
  *  5. Every state says what to do next. No dead ends.
- *  6. The agent is "your receptionist" or "Gradia" — never "the AI"
+ *  6. The agent is "Gradia" or its CREW name — never "the AI"
  *     (exception: the disclosure setting, where AI-ness is the point).
  *
  * Screens migrate their chrome copy here as they're touched (Layer 1+).
  * No new hardcoded UI copy in components — same rule as no raw hex.
  */
 
+/**
+ * The Gradia crew: the one place each name and its promise is written. A name says whose job it is, the line says what
+ * the shop gets. Only claim what the product does today, and never call any of them "the AI", "assistant" or "bot".
+ */
+export const CREW = {
+  manager: { name: "Gradia Manager", does: "Knows the leads, jobs and money in your shop, and gets the work ready for your yes." },
+  leads: { name: "Lead Desk", does: "Website, Facebook and email leads in one place, next to your quotes and calendar." },
+  followUp: { name: "Follow-Up", does: "Chases quiet quotes, reminds customers and asks for reviews. You just say yes." },
+  frontDesk: { name: "Front Desk", does: "Answers your calls while you work, gets the details and lines up the booking." },
+  comeback: { name: "Comeback", does: "Finds customers you haven't seen in months and invites them back." },
+  approvals: { name: "Keyholders", does: "Managers you pick can say yes for you when you're under a car." },
+  autopilot: { name: "Autopilot", does: "Routine texts and emails go out on their own. Money and bookings still wait for you." },
+} as const
+
 export const STRINGS = {
+  crew: {
+    nav: "Gradia Crew",
+    eyebrow: "Gradia Crew",
+    title: "Meet your crew.",
+    subhead: "Gradia runs the front office. You run the shop.",
+    partOf: (name: string) => `Part of ${name}`,
+    open: { manager: "Ask Gradia", leads: "See your leads", followUp: "Choose follow-ups", frontDesk: "Set up Front Desk", comeback: "Bring customers back", autopilot: "Choose what runs alone" },
+    customEyebrow: "Custom jobs",
+    customTitle: "Give Gradia a custom job",
+    customHeading: "Built for your shop",
+    customSubhead: "Extra jobs you've had Gradia take on. Each one is checked before it can act, and nothing runs until the owner turns it on.",
+  },
   packages: {
-    heading: "Packages",
-    subhead: "Each one has everything in the one before it. Change or cancel any month.",
+    heading: "Put Gradia to work.",
+    subhead: "Start with a manager. Add a front desk. Then let it run. Change or cancel any month.",
     perMonth: "a month",
     current: "Your package",
     choose: (name: string) => `Choose ${name}`,
@@ -33,21 +59,21 @@ export const STRINGS = {
     everythingIn: (name: string) => `Everything in ${name}, plus:`,
     bestNext: "Next step up",
     pitch: {
-      core: "Never lose track of a lead, a quote or a job.",
-      growth: "Answer every call and bring past customers back.",
-      scale: "Let the routine work run on its own.",
+      core: "A manager on every lead.",
+      growth: "Calls answered. Customers back.",
+      scale: "The follow-up runs itself.",
     },
     features: {
-      agent: "Gradia, your AI assistant: ask anything about the shop and have it prepare the work",
-      leads: "Leads from your website, lead page, Facebook and email in one place, with quotes and calendar",
-      follow_ups: "Follow-ups, reminders and review requests, ready for your yes",
-      receptionist: "An AI receptionist that answers your calls and takes the details",
-      campaigns: "Campaigns that invite past customers back, sent with one tap",
-      manager_approvals: "Managers can approve messages, quotes and bookings for you",
-      autopilot: "Routine texts and emails send themselves once you turn that on. Money and bookings still ask",
+      agent: CREW.manager,
+      leads: CREW.leads,
+      follow_ups: CREW.followUp,
+      receptionist: CREW.frontDesk,
+      campaigns: CREW.comeback,
+      manager_approvals: CREW.approvals,
+      autopilot: CREW.autopilot,
     },
     included: (credits: number, minutes: number, seats: number) =>
-      [`${seats} people`, `about ${Math.round(credits / 4).toLocaleString("en-US")} texts or AI work to match`, minutes > 0 ? `${minutes} minutes of answered calls` : null].filter((x): x is string => x !== null),
+      [`${seats} people on your team`, `Room for about ${Math.round(credits / 4).toLocaleString("en-US")} texts a month, shared with everything Gradia does`, minutes > 0 ? `${minutes} minutes of answered calls` : null].filter((x): x is string => x !== null),
     packs: "Need more this month?",
     packsNote: "One-time, and only for this month. If you need this most months, the next package adds more than just extra usage.",
     creditPack: (credits: number) => `${credits.toLocaleString("en-US")} more credits`,
@@ -56,16 +82,16 @@ export const STRINGS = {
     thanks: "Thank you. Your package turns on as soon as Stripe confirms the payment, usually within a minute.",
     pastDue: "Your last payment didn't go through, so Gradia is paused. Update your card to turn it back on.",
     notOpen: "Packages aren't open for checkout yet.",
-    packNeedsPackage: "Extra minutes come with a package that answers calls.",
+    packNeedsPackage: "Extra minutes come with Front Desk, which starts at Growth.",
     failed: "Couldn't open the payment page, and nothing was charged. Try again shortly.",
     outOfCredits: "You've used this month's credits. Move up a package or add more in Billing to keep going.",
     platformStopped: "Gradia is paused for the rest of today. Your records are safe and nothing was sent.",
-    upgradeTitle: (name: string) => `Part of ${name}`,
+    upgradeTitle: (name: string, feature: string) => `${feature} comes with ${name}`,
     upgradeAction: (name: string) => `See ${name}`,
     runningLow: (name: string) => `You're close to this month's limit. ${name} gives you more room and does more for you.`,
     seatLimit: "Every seat in your package is taken. Remove someone, or move up a package in Billing.",
-    managerApprovals: "Letting a manager approve for you is part of Growth. You can still add them without it.",
-    campaignsBlocked: "Campaigns to past customers are part of Growth. Tell the owner that plainly and point them to Billing. You can still draft a reply to one person.",
+    managerApprovals: "Keyholders comes with Growth: it lets a manager say yes for you. You can still add them without it.",
+    campaignsBlocked: "Comeback, which invites past customers back, comes with Growth. Tell the owner that plainly and point them to Billing. You can still draft a reply to one person.",
   },
   communicationPurpose: {
     guidance: "Held or edited message? Save and review its purpose before approving. Replies require a verified customer message within 48 hours.",
@@ -171,12 +197,12 @@ export const STRINGS = {
 
   /** Shared chrome labels (narrator voice — replaces we/us chrome). */
   chrome: {
-    waitingOnReceptionist: "Waiting on your receptionist",
+    waitingOnReceptionist: "Waiting on Gradia",
     waitingOnYou: "Waiting on you",
-    handledByReceptionist: "Handled by your receptionist",
+    handledByReceptionist: "Handled by Gradia",
     handledByYou: "Handled by you",
-    yourReceptionist: "Your receptionist",
-    receptionistReplied: "Receptionist replied",
+    yourReceptionist: "Gradia",
+    receptionistReplied: "Gradia replied",
     callerSpokeLast: "Caller spoke last",
     unknownCaller: "Unknown caller",
     noCallsYetTitle: "No calls yet.",
@@ -356,8 +382,8 @@ export const STRINGS = {
         },
       },
       agent: {
-        title: "Gradia Agent",
-        subtitle: "Drafts and prepares work for your decision.",
+        title: "Gradia Manager",
+        subtitle: "Gets the work ready for your yes.",
         calls: {
           on: "Calls switched on",
           on_incomplete: "Calls on, setup incomplete",
@@ -381,7 +407,7 @@ export const STRINGS = {
         lastLabel: "Last activity",
         lastNone: "Nothing logged yet",
         note: "A switch set to on is not proof that a call connects.",
-        open: "Open Gradia Agent",
+        open: "Meet the crew",
       },
       money: {
         title: "Financial impact",
@@ -413,7 +439,7 @@ export const STRINGS = {
         seeAll: "See all activity",
       },
       receiptEyebrow: "This week",
-      receiptTitle: "What your receptionist got done",
+      receiptTitle: "What Gradia got done",
       receiptSubtitle:
         "A running receipt of the work caught and handled for you — counted conservatively, traced to your own records.",
       kpisEyebrow: "Today",
@@ -447,7 +473,7 @@ export const STRINGS = {
       unavailableBody: "Nothing is assumed ready or missing. Refresh to check again.",
       unknownHold: "This could not be read just now. Nothing is assumed ready or missing.",
       unavailableHold: "This is not available in this workspace yet. There is nothing for you to fix.",
-      groups: { basics: "Shop basics", connections: "Connections", proof: "Phone receptionist" },
+      groups: { basics: "Shop basics", connections: "Connections", proof: "Front Desk" },
       steps: {
         profile: "Shop profile",
         hours_services: "Hours and services",
@@ -510,7 +536,7 @@ export const STRINGS = {
         none: "No greeting or tone saved yet",
         noTone: "Greeting saved, tone not chosen",
         noGreeting: "Tone chosen, greeting not written",
-        hold: "Your receptionist opens calls with this greeting.",
+        hold: "Front Desk opens calls with this greeting.",
         action: "Edit greeting",
       },
       startingPoint: {
@@ -571,7 +597,7 @@ export const STRINGS = {
         missing: {
           deployment: "calls in this workspace",
           number: "a Gradia number connected for calls",
-          assistant: "a saved, up-to-date receptionist",
+          assistant: "a saved, up-to-date Front Desk",
           addon: "an active plan with Voice",
           phone: "a confirmed phone on your account",
         },
@@ -653,7 +679,7 @@ export const STRINGS = {
       optional: { email: "Email" },
       checklistTitle: "Setup details",
       checklistSummary: (done: number, total: number) =>
-        `${done} of ${total} on record. Channels and the phone receptionist switch on separately and do not block your first lead.`,
+        `${done} of ${total} on record. Channels and Front Desk switch on separately and do not block your first lead.`,
       /** The owner's path: set up -> configure -> test -> activate -> prove one real lead. */
       journey: {
         title: "Your path to a first lead",
@@ -847,7 +873,7 @@ export const STRINGS = {
           meta_lead_ads: "Facebook lead ad",
           import: "Imported list",
           manual: "Added by hand",
-          owner_agent: "Added through the assistant",
+          owner_agent: "Added by Gradia Manager",
           whisper: "Added through Whisper",
           mcp: "Connected app",
         },
@@ -1366,11 +1392,11 @@ export const STRINGS = {
       gone: "This page isn't taking requests right now. Please contact the shop directly.",
     },
     winBack: {
-      eyebrow: "Customers",
-      title: "Win back quiet customers",
+      eyebrow: "Comeback",
+      title: "Bring quiet customers back",
       subhead: "People who haven't been in for six months or more. Pick who to invite and check the message. Each one waits in Approvals until you send it.",
       back: "Back to Customers",
-      link: "Win back customers",
+      link: "Bring customers back",
       none: "Nobody has gone quiet. Customers show up here six months after their last visit.",
       unreadTitle: "Your customers couldn't be read.",
       unreadBody: "This doesn't mean nobody has gone quiet. Refresh to try again.",
@@ -1822,7 +1848,7 @@ export const STRINGS = {
     },
     activity: {
       eyebrow: "Activity",
-      title: "Everything your receptionist did",
+      title: "Everything Gradia did",
       subtitle:
         "Calls answered, texts staged, bookings proposed — routine wins log quietly, anything unsure gets flagged.",
       filters: { needsReview: "Needs review", handled: "Handled", escalated: "Escalated", all: "All" },
@@ -1845,7 +1871,7 @@ export const STRINGS = {
         "No summary was captured for this call — the full transcript below is the record.",
       backToActivity: "Back to Activity",
       caller: "Caller",
-      receptionist: "Receptionist",
+      receptionist: "Front Desk",
     },
     /** Call Copilot post-call review (PR F). Chrome copy only; reason/status wording lives in the review model. */
     callReview: {
@@ -1947,8 +1973,8 @@ export const STRINGS = {
       askHeading: "Ask Gradia",
     },
     receptionist: {
-      eyebrow: "Receptionist",
-      title: "What your receptionist runs",
+      eyebrow: "Gradia Crew",
+      title: "What Gradia runs",
       subtitle:
         "Answering, follow-ups, reminders — each one shows its status and stages everything for your approval.",
     },
@@ -2215,7 +2241,7 @@ export const STRINGS = {
   },
   errors: {
     aiBusy: "A lot of shops are asking at once. Give it a minute and try again.",
-    aiUnavailable: "We couldn't reach Gradia's AI just now. Nothing was changed. Try again shortly.",
+    aiUnavailable: "We couldn't reach Gradia just now. Nothing was changed. Try again shortly.",
     sendFailedPattern: (to: string) =>
       `The follow-up text to ${to} didn't send. We'll retry twice over the next 10 minutes.`,
     /** Dashboard route error boundary (P0-010) — honest, no invented excuse. */
@@ -2354,13 +2380,13 @@ export const STRINGS = {
       services:
         "Your menu is the one price list. Phone quotes, text drafts and the quote builder all read from it.",
       hours:
-        "Sets when a day counts as full on the Calendar and what your receptionist says about opening hours.",
+        "Sets when a day counts as full on the Calendar and what Front Desk says about opening hours.",
       automations:
         "Gradia prepares these messages when they're due. Unless you choose otherwise, each one waits for your approval.",
       knowledge:
         "Candidate facts stay inert until you review and publish an exact revision. Revoking a publication removes it from future Gradia retrieval.",
       reviews:
-        "The link customers get when your receptionist asks for a review after a finished job.",
+        "The link customers get when Gradia asks for a review after a finished job.",
       queueForApproval:
         "Queues the reviewed question as a pending approval. Nothing sends from here — approval and send-time checks still apply.",
 
@@ -2371,7 +2397,7 @@ export const STRINGS = {
       developer:
         "Tokens that let outside tools read this workspace through Gradia. Only create one if you asked for it.",
       autonomy:
-        "The default for how much your receptionist acts on its own. Bookings and money always wait for you.",
+        "The default for how much Gradia acts on its own. Bookings and money always wait for you.",
       shadow:
         "Reads and drafts as usual but sends nothing. Use it while you set up.",
       demoData:
@@ -2403,9 +2429,9 @@ export const STRINGS = {
     },
     builder: {
       greeting:
-        "The first sentence callers hear. Keep it short; your receptionist adds the rest.",
+        "The first sentence callers hear. Keep it short; Front Desk adds the rest.",
       voice:
-        "How your receptionist sounds on the phone. Use the test call to hear it.",
+        "How Front Desk sounds on the phone. Use the test call to hear it.",
       tone: "How formal the wording is. It changes phrasing, not what it can do.",
       hours:
         "Said to callers who ask when you're open, and used to decide when it's after hours.",
@@ -2420,7 +2446,7 @@ export const STRINGS = {
       goingLive:
         "Three steps before calls are answered: save it, connect a number, hear it once yourself.",
       budget:
-        "A monthly cap on answered minutes. At the cap your receptionist takes messages instead.",
+        "A monthly cap on answered minutes. At the cap, calls ring your transfer number, or Front Desk takes messages if you have none.",
     },
   },
 
@@ -2428,9 +2454,9 @@ export const STRINGS = {
   voiceTestCall: {
     needsVerifiedPhone:
       "Test calls only ring a phone you've verified on your own sign-in. No verified phone is on your account yet, so test calls are off.",
-    needsVoiceAddon: "Turn on the Voice add-on in Billing to place a test call.",
-    notReady: "Save the receptionist and connect your business number first.",
-    stale: "Your receptionist has unsaved changes. Save it, then place the test call.",
+    needsVoiceAddon: "Front Desk comes with Growth. Move up in Billing to place a test call.",
+    notReady: "Save Front Desk and connect your business number first.",
+    stale: "Front Desk has unsaved changes. Save it, then place the test call.",
     budgetExhausted: "This month's voice minutes are used up. Add minutes, then try again.",
     inProgress: "A test call is already ringing. Give it a minute.",
     tooSoon: "You just placed a test call. Wait a minute and try again.",
@@ -2439,7 +2465,7 @@ export const STRINGS = {
     placeFailed: "We couldn't place the test call. Try again.",
     ringing: "Ringing your verified phone now. Pick up and say hi.",
     callMe: "Call my verified phone",
-    callingLabel: (masked: string) => `We call ${masked}, you meet the receptionist.`,
+    callingLabel: (masked: string) => `We call ${masked}, you meet Front Desk.`,
   },
 
   /** Public quote page (/q/[token]) — P0-009. The expired state is the

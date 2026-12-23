@@ -172,7 +172,7 @@ function AutomationRow({ entry }: { entry: AutomationSettingsEntry }) {
         </button>
         <div className="flex shrink-0 items-center gap-2">
           {enabled && mode === "autopilot" ? (
-            <Zap className="size-3.5 text-primary" aria-label="Runs on autopilot" />
+            <Zap className="size-3.5 text-primary" aria-label="Runs on Autopilot" />
           ) : null}
           <label className="inline-flex cursor-pointer items-center">
             <input
@@ -207,7 +207,7 @@ function AutomationRow({ entry }: { entry: AutomationSettingsEntry }) {
               <SelectContent>
                 <SelectItem value="approval">Ask me first (Approvals)</SelectItem>
                 {entry.autopilotAllowed ? (
-                  <SelectItem value="autopilot">Send on its own (autopilot)</SelectItem>
+                  <SelectItem value="autopilot">Send on its own (Autopilot)</SelectItem>
                 ) : null}
               </SelectContent>
             </Select>

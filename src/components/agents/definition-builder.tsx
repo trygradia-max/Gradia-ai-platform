@@ -200,7 +200,7 @@ export function DefinitionBuilder({ resume, initialStep, catalog, confirmedTools
           <Lock className="mt-0.5 size-4 shrink-0" aria-hidden />
           <p>
             {resume.editBlockedReason === "legacy_agent_enabled"
-              ? "This is a legacy agent and it is turned on. Turn it off from the Receptionist page before saving its first governed revision. You can look around, but nothing here can be changed."
+              ? "This is a legacy agent and it is turned on. Turn it off from What Gradia runs before saving its first governed revision. You can look around, but nothing here can be changed."
               : "Only the workspace owner can edit or activate agents. You can review every step."}
           </p>
         </div>
