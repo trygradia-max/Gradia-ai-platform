@@ -7,7 +7,10 @@ export type ServiceMessage = {
     shopId: string; customerId: string; channel: "sms" | "email";
     destination: string; body: string; subject?: string; actionId?: string;
 };
-export type ServiceContext = { kind: "quote" | "appointment" | "payment" | "reply"; id: string; whisperAction?: string; whisperFingerprint?: string };
+/** Why a service message may be sent. `inquiry`: they asked through the website form or a
+ * Facebook lead ad. `call`: they called and nobody answered. */
+const CONTEXT_KINDS = ["quote", "appointment", "payment", "reply", "inquiry", "call"] as const;
+export type ServiceContext = { kind: (typeof CONTEXT_KINDS)[number]; id: string; whisperAction?: string; whisperFingerprint?: string };
 type Proof = {
     version: 2; nonce: string; actionId: string | null; shopId: string;
     customerId: string; channel: "sms" | "email"; destination: string;
@@ -28,7 +31,12 @@ function whisperFingerprint(anchor: {content: string; recorded_at: string; email
     return createHash("sha256").update(JSON.stringify([anchor.content,anchor.recorded_at,...(anchor.email_reply?[anchor.email_reply.account_id,anchor.email_reply.message_id,anchor.email_reply.thread_id]:[])])).digest("hex");
 }
 async function validContext(db: SupabaseClient, message: ServiceMessage, context: ServiceContext) {
-    const table = {quote:"quotes",appointment:"appointments",payment:"payments",reply:"interactions"}[context.kind];
+    if (context.kind === "inquiry") {
+        const {data: inquiry, error: inquiryError} = await db.rpc("inquiry_reply_evidence", {p_shop:message.shopId,p_customer:message.customerId,p_channel:message.channel,p_destination:message.destination,p_workflow:context.id});
+        if (inquiryError) throw new Error("Inquiry evidence lookup failed");
+        return inquiry === context.id;
+    }
+    const table = {quote:"quotes",appointment:"appointments",payment:"payments",reply:"interactions",call:"call_records"}[context.kind];
     const {data,error} = await db.from(table).select("*").eq("shop_id",message.shopId).eq("id",context.id).maybeSingle();
     if (error) throw new Error("Service context lookup failed");
     if (!data || data.shop_id !== message.shopId || data.customer_id !== message.customerId) return false;
@@ -36,6 +44,10 @@ async function validContext(db: SupabaseClient, message: ServiceMessage, context
         const age = Date.now() - Date.parse(data.created_at);
         const address = message.channel === "sms" ? data.metadata?.from_phone : data.metadata?.from_email;
         if (data.channel !== message.channel || data.role !== "customer" || data.metadata?.direction !== "inbound" || address !== message.destination || !Number.isFinite(age) || age < 0 || age > 48*60*60*1000) return false;
+    }
+    if (context.kind === "call") {
+        const age = Date.now() - Date.parse(data.started_at ?? "");
+        if (message.channel !== "sms" || !Number.isFinite(age) || age < 0 || age > 48*60*60*1000) return false;
     }
     if (context.whisperAction) {
         if (context.kind !== "reply" || context.whisperAction !== message.actionId) return false;
@@ -58,7 +70,7 @@ async function verifiedProof(db: SupabaseClient, message: ServiceMessage, proof:
     let p: Proof;
     try {
         p = JSON.parse(Buffer.from(proof,"base64url").toString()) as Proof;
-        if ((p.executionOnly !== undefined && (p.executionOnly !== true || !forExecution)) || p.version !== 2 || !uuid.test(p.nonce) || (p.actionId !== null && !uuid.test(p.actionId)) || !p.context || !["quote","appointment","payment","reply"].includes(p.context.kind) || typeof p.context.id !== "string" || (p.context.whisperAction !== undefined && (!uuid.test(p.context.whisperAction) || p.context.kind !== "reply" || !/^[0-9a-f]{64}$/.test(p.context.whisperFingerprint ?? ""))) || (p.context.whisperFingerprint !== undefined && !p.context.whisperAction) || !Number.isFinite(p.expires)) return {code:"invalid_proof"};
+        if ((p.executionOnly !== undefined && (p.executionOnly !== true || !forExecution)) || p.version !== 2 || !uuid.test(p.nonce) || (p.actionId !== null && !uuid.test(p.actionId)) || !p.context || !CONTEXT_KINDS.includes(p.context.kind) || typeof p.context.id !== "string" || (p.context.whisperAction !== undefined && (!uuid.test(p.context.whisperAction) || p.context.kind !== "reply" || !/^[0-9a-f]{64}$/.test(p.context.whisperFingerprint ?? ""))) || (p.context.whisperFingerprint !== undefined && !p.context.whisperAction) || !Number.isFinite(p.expires)) return {code:"invalid_proof"};
         const expected = createHmac("sha256",secret).update(encoded(p)).digest();
         const actual = Buffer.from(p.signature,"hex");
         if (actual.length !== expected.length || !timingSafeEqual(actual,expected)) return {code:"invalid_proof"};
@@ -120,6 +132,7 @@ export async function auditServiceActionRetry(db: SupabaseClient, shopId: string
     try { await db.rpc("audit_service_action_retry",{p_shop:shopId,p_action:actionId}); } catch { /* already-decided action never executes */ }
 }
 /** Used only at deterministic service producers, never for arbitrary proposals. */
+const NEW_LEAD_SOURCE = "automation:new_lead_instant";
 export async function servicePayload(db: SupabaseClient, shopId: string, payload: Record<string, unknown>, actionId?: string): Promise<Record<string, unknown>> {
     try {
         const channel = payload.to_phone ? "sms" : "email";
@@ -132,7 +145,7 @@ export async function servicePayload(db: SupabaseClient, shopId: string, payload
             if (!error)
                 customerId = data?.id;
         }
-        let context: ServiceContext | null = payload.quote_id ? { kind: "quote", id: String(payload.quote_id) } : payload.appointment_id ? { kind: "appointment", id: String(payload.appointment_id) } : payload.payment_id ? { kind: "payment", id: String(payload.payment_id) } : null;
+        let context: ServiceContext | null = payload.quote_id ? { kind: "quote", id: String(payload.quote_id) } : payload.appointment_id ? { kind: "appointment", id: String(payload.appointment_id) } : payload.payment_id ? { kind: "payment", id: String(payload.payment_id) } : payload.call_record_id ? { kind: "call", id: String(payload.call_record_id) } : null;
         if (!context && payload.stripe_invoice_id && customerId) {
             const { data, error } = await db.from("payments").select("id").eq("shop_id", shopId).eq("customer_id", customerId).eq("stripe_invoice_id", payload.stripe_invoice_id).maybeSingle();
             if (!error && data)
@@ -148,12 +161,19 @@ export async function servicePayload(db: SupabaseClient, shopId: string, payload
                 context={kind:"reply",id:anchor.interaction_id,whisperAction:actionId,whisperFingerprint:whisperFingerprint(anchor)};
             }
         }
-        if (!context && customerId && ["sms_auto_draft", "email_auto_draft", "verified_reply"].includes(String(payload.source))) {
+        if (!context && customerId && ["sms_auto_draft", "email_auto_draft", "verified_reply", NEW_LEAD_SOURCE].includes(String(payload.source))) {
             const { data, error } = await db.from("interactions").select("*").eq("shop_id", shopId).eq("customer_id", customerId).eq("channel", channel).eq("role", "customer").order("created_at", { ascending: false }).limit(1).maybeSingle();
             if (!error && data)
                 context = { kind: "reply", id: data.id };
         }
-        const service_proof = customerId && context ? await issueServiceProof(db, { shopId, customerId, channel, destination, body: String(payload.body ?? ""), subject: payload.subject as string | undefined, actionId }, context) : null;
+        const message = { shopId, customerId: customerId ?? "", channel, destination, body: String(payload.body ?? ""), subject: payload.subject as string | undefined, actionId } as const;
+        let service_proof = customerId && context ? await issueServiceProof(db, message, context) : null;
+        // No recent message from them: an inquiry they sent with this same phone or email also
+        // counts. The database finds it; an id in the payload is never trusted for this.
+        if (!service_proof && customerId && !context?.whisperAction && ["verified_reply", NEW_LEAD_SOURCE].includes(String(payload.source))) {
+            const { data: inquiry, error } = await db.rpc("inquiry_reply_evidence", { p_shop: shopId, p_customer: customerId, p_channel: channel, p_destination: destination });
+            if (!error && typeof inquiry === "string") service_proof = await issueServiceProof(db, message, { kind: "inquiry", id: inquiry });
+        }
         return { ...payload, [channel === "sms" ? "to_phone" : "to_email"]: destination, customer_id: customerId ?? null, service_proof };
     }
     catch {

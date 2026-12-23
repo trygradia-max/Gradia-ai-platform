@@ -17,6 +17,7 @@
  * floor exists so a future entry can't quietly cross it.
  */
 
+import { servicePayload } from "@/lib/service-purpose"
 import type { SupabaseClient } from "@supabase/supabase-js"
 
 import { isAutomationAutopilotAllowed } from "@/lib/autonomy"
@@ -353,10 +354,14 @@ export type AutomationTarget = {
   triggerRef: string
   reason: string
   category?: "marketing" | "transactional"
+  /** What a transactional text is about. Checked against the record, never taken on trust. */
+  appointmentId?: string
+  callRecordId?: string
 }
 
 export type AutomationRunOutcome =
-  | { ok: true; status: "sent" | "staged" | "skipped_duplicate" }
+  /** skipped_unverified: nothing on record shows this person asked, so no draft was made. */
+  | { ok: true; status: "sent" | "staged" | "skipped_duplicate" | "skipped_unverified" }
   | { ok: false; error: string }
 
 /**
@@ -394,6 +399,22 @@ export async function runAutomationForTarget(
     .limit(1)
     .maybeSingle()
   if (priorRun) return { ok: true, status: "skipped_duplicate" }
+
+  const draft: Record<string, unknown> = {
+    to_phone: target.toPhone,
+    body: target.body,
+    customer_name: target.customerName,
+    customer_id: target.customerId,
+    reason: target.reason,
+    source: `automation:${config.key}`,
+    category: target.category ?? "marketing",
+    ...(target.appointmentId ? { appointment_id: target.appointmentId } : {}),
+    ...(target.callRecordId ? { call_record_id: target.callRecordId } : {}),
+  }
+  // A service text is only sent with proof of why. Without it the send step refuses the
+  // text even after approval, so don't put one in front of the owner.
+  const payload = draft.category === "transactional" ? await servicePayload(supabase, shop.id, draft) : draft
+  if (draft.category === "transactional" && !payload.service_proof) return { ok: true, status: "skipped_unverified" }
 
   // Claim the run BEFORE staging anything. Two overlapping cron invocations
   // both reach this insert; the (automation_id, trigger_ref) unique lets
@@ -447,15 +468,7 @@ export async function runAutomationForTarget(
     .insert({
       shop_id: shop.id,
       action_type: "send_sms",
-      payload: {
-        to_phone: target.toPhone,
-        body: target.body,
-        customer_name: target.customerName,
-        customer_id: target.customerId,
-        reason: target.reason,
-        source: `automation:${config.key}`,
-        category: target.category ?? "marketing",
-      },
+      payload,
       requested_by: shop.owner_id,
     })
     .select("id")
