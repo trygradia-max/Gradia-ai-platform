@@ -40,7 +40,7 @@ export async function toggleVoiceAddon(
   const subId = (data as { stripe_subscription_id: string | null } | null)
     ?.stripe_subscription_id
   if (!subId) {
-    return { ok: false, error: "Subscribe to Gradia first — then add the voice receptionist." }
+    return { ok: false, error: "Choose a package in Billing first. Front Desk comes with Growth." }
   }
   try {
     await removeVoiceAddonItem(subId)

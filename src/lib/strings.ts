@@ -598,7 +598,7 @@ export const STRINGS = {
           deployment: "calls in this workspace",
           number: "a Gradia number connected for calls",
           assistant: "a saved, up-to-date Front Desk",
-          addon: "an active plan with Voice",
+          addon: "a package with Front Desk",
           phone: "a confirmed phone on your account",
         },
       },
@@ -1729,7 +1729,7 @@ export const STRINGS = {
         "Before Gradia can quote or book, add your services and working hours in Settings. Finishing setup does not activate a channel.",
       phoneOptionalTitle: "Phone help is optional.",
       phoneOptionalBody:
-        "Phone answering is an optional +$29/month add-on. Review the plan and setup before turning it on.",
+        "Front Desk answers your calls. It comes with Growth, and you set it up before it goes live.",
     },
     startingPoint: {
       eyebrow: "Starting point",
@@ -1843,7 +1843,7 @@ export const STRINGS = {
       homeUnavailableBody: "Open it to try again.",
       open: "Open",
       settingsBody: "Where your shop starts today, so Gradia can measure operational change honestly over time.",
-      agentsNotice: "Before you set an agent’s goals, record where your shop starts today. Pilot reviews compare against it.",
+      agentsNotice: "Record where your shop starts today, so you can see what Gradia changes.",
       agentsNoticeCta: "Open your starting point",
     },
     activity: {

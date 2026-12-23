@@ -204,7 +204,7 @@ export async function syncVoiceAssistant(input: {
       .eq("id", shop.id)
     if (error) {
       console.error("[voice] secret persist failed:", error)
-      return { ok: false, error: "Couldn't prepare the receptionist — try again." }
+      return { ok: false, error: "Couldn't prepare Front Desk — try again." }
     }
   }
 
@@ -257,7 +257,7 @@ export async function syncVoiceAssistant(input: {
       .eq("id", shop.id)
     if (error) {
       console.error("[voice] assistant persist failed:", error)
-      return { ok: false, error: "Couldn't save the receptionist — try again." }
+      return { ok: false, error: "Couldn't save Front Desk — try again." }
     }
     // Out of minutes: calls ring the owner instead of running up more. Otherwise the owner is the overflow line.
     const overflow = overflowPhone(shop)
@@ -312,7 +312,7 @@ export async function attachVoiceNumber(input: {
   const { supabase, shop, origin } = input
 
   if (!shop.vapi_assistant_id) {
-    return { ok: false, error: "Save the receptionist first." }
+    return { ok: false, error: "Save Front Desk first." }
   }
   if (!shop.gradia_number_e164 || !shop.gradia_number_sid) {
     return { ok: false, error: "Buy a business number first — voice attaches to it." }

@@ -79,15 +79,15 @@ export function callsReadiness(shop: ReadinessShop, configured: boolean): Channe
   if (!configured) return result("calls", "unavailable", ["server_not_configured"], "Calls aren't available on this deployment yet.")
   const gate = voiceLaunchGate(shop)
   const reasons: ReadinessReason[] = gate.missing.map((m) => (m === "number" ? "no_voice_number" : m === "assistant" ? "no_assistant" : "no_test_call"))
-  if (gate.missing.length === 3) return result("calls", "not_set_up", reasons, "Set up your phone receptionist to answer calls.")
+  if (gate.missing.length === 3) return result("calls", "not_set_up", reasons, "Set up Front Desk to answer calls.")
   if (!shop.voice_addon) reasons.push("voice_addon_inactive")
   if (reasons.length > 0) {
     const first = reasons[0]
     const message = {
       no_voice_number: "Connect a phone number for calls.",
-      no_assistant: "Finish setting up your phone receptionist.",
+      no_assistant: "Finish setting up Front Desk.",
       no_test_call: "Place a test call before going live.",
-      voice_addon_inactive: "Turn on the Voice add-on to answer calls.",
+      voice_addon_inactive: "Front Desk comes with Growth. Move up in Billing to answer calls.",
     } as Record<string, string>
     return result("calls", "action_needed", reasons, message[first])
   }

@@ -3891,3 +3891,9 @@ Not done: checkout is off, Stripe is still blocked, and the only webhook points 
 
 [AI: claude-code] [DATE: 2026-12-23] [AREA: brand] [STATUS: done — awaiting founder review]
 Harry asked in session for branded, outcome-first language instead of "AI assistant" and "AI receptionist". One source, `CREW` in `strings.ts`, now names the jobs; packages, upgrade notes, Home, Settings, Activity and the new crew page (`/agents`) read from it. The custom agent builder is folded under it, unchanged. UI wording only: no prompt, model, tool or permission changed, so what Gradia calls itself in a chat or on a call is still the eval-locked wording.
+
+[AI: claude-code] [DATE: 2026-12-23] [AREA: release] [STATUS: done — the founder said yes in session]
+PR #201 (the crew branding) merged and promoted (`539e82e`), build rule back to "Don't build anything". Stripe descriptions for the three plans and the credits pack now use the crew names. Checked live in the demo shop: crew page, billing, setup, and Ask Gradia answering an open quotes question correctly. Undo: promote `879c855`.
+
+[AI: claude-code] [DATE: 2026-12-23] [AREA: brand] [STATUS: done — awaiting founder review]
+Leftovers found in that live check, on `claude/brand-leftovers-20261223`: messages still quoting the retired "+$29/mo" voice add-on and "$10 / 950 credits" pack, and the old "receptionist" names in channel, agent and error text. A test now fails if a retired price returns. Left alone on purpose: the assistant's own tool text (`bi-tools.ts`) and `persona.ts` need an eval run first, and the privacy notice keeps its plain wording.

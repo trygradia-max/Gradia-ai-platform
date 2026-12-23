@@ -102,10 +102,10 @@ export function summarizeChannels(
 function voiceSummary(connected: boolean): ChannelSummary {
   return {
     id: "voice",
-    label: "Voice receptionist",
+    label: "Front Desk",
     description: "Answers calls, quotes from your menu, and proposes bookings.",
     status: connected ? "connected" : "off",
-    hint: connected ? null : "Build your receptionist and connect a number in Settings.",
+    hint: connected ? null : "Set up Front Desk and connect a number in Settings.",
     href: "/settings#voice",
   }
 }
@@ -113,7 +113,7 @@ function voiceSummary(connected: boolean): ChannelSummary {
 function emailSummary(connected: boolean): ChannelSummary {
   return {
     id: "email",
-    label: "Email receptionist",
+    label: "Email",
     description: "Reads your inbox — every inquiry becomes a drafted reply waiting in Approvals.",
     status: connected ? "connected" : "off",
     hint: connected ? null : "Connect Gmail in Settings.",
@@ -124,7 +124,7 @@ function emailSummary(connected: boolean): ChannelSummary {
 function smsSummary(connected: boolean): ChannelSummary {
   return {
     id: "sms",
-    label: "SMS receptionist",
+    label: "Texting",
     description: "Catches texts to your business number and drafts replies.",
     status: connected ? "connected" : "off",
     hint: connected ? null : "Pick a business number in Settings.",
