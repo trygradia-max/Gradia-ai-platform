@@ -18,6 +18,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js"
 
+import { allRows } from "@/lib/scale"
 import { sendOpsAlert } from "@/lib/alerts"
 import { tryDecryptSecret } from "@/lib/crypto"
 import { fetchMonthToDateUsageCents } from "@/lib/twilio"
@@ -130,12 +131,16 @@ export async function reconcileTwilioUsage(
       continue
     }
 
-    const { data: rows, error: ledgerError } = await supabase
-      .from("usage_events")
-      .select("wholesale_cost")
-      .eq("shop_id", shop.id)
-      .in("kind", [...TWILIO_LEDGER_KINDS])
-      .gte("created_at", since)
+    const { data: rows, error: ledgerError } = await allRows((from, to) =>
+      supabase
+        .from("usage_events")
+        .select("wholesale_cost")
+        .eq("shop_id", shop.id)
+        .in("kind", [...TWILIO_LEDGER_KINDS])
+        .gte("created_at", since)
+        .order("id")
+        .range(from, to)
+    )
     if (ledgerError) {
       console.error(`[reconcile] ledger query failed for ${shop.id}:`, ledgerError)
       summary.skipped++

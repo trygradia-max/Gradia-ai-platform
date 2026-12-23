@@ -19,6 +19,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js"
 
+import { allRows } from "@/lib/scale"
 import { sendOpsAlert } from "@/lib/alerts"
 
 export type UsageAnomaly = {
@@ -89,10 +90,14 @@ export async function detectUsageAnomalies(
   supabase: SupabaseClient
 ): Promise<UsageAnomaly[]> {
   const since = new Date(Date.now() - LOOKBACK_DAYS * 86_400_000).toISOString()
-  const { data, error } = await supabase
-    .from("usage_events")
-    .select("shop_id, created_at, retail_cost, wholesale_cost")
-    .gte("created_at", since)
+  const { data, error } = await allRows((from, to) =>
+    supabase
+      .from("usage_events")
+      .select("shop_id, created_at, retail_cost, wholesale_cost")
+      .gte("created_at", since)
+      .order("id")
+      .range(from, to)
+  )
   if (error) {
     console.error("[monitoring] usage read failed:", error)
     return []

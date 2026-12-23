@@ -70,6 +70,8 @@ function builder(db: Db, table: keyof Omit<Db, "authUsers" | "failTable" | "cloc
     update: (p: Row) => ((patch = p), api),
     eq: (col: string, v: unknown) => (filters.push((r) => r[col] === v), api),
     gte: (col: string, v: string) => (filters.push((r) => String(r[col]) >= v), api),
+    order: () => api,
+    range: () => api,
     maybeSingle: async () => {
       const res = run()
       return { data: (res.data as Row[] | null)?.[0] ?? null, error: res.error }

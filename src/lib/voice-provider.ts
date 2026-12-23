@@ -17,6 +17,7 @@ import { randomBytes } from "node:crypto"
 
 import type { SupabaseClient } from "@supabase/supabase-js"
 
+import { allRows } from "@/lib/scale"
 import { encryptSecret, tryDecryptSecret } from "@/lib/crypto"
 import { listShopKnowledge } from "@/lib/knowledge"
 import { PLAN } from "@/lib/pricing"
@@ -416,12 +417,16 @@ export async function voiceBudgetState(
     Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)
   ).toISOString()
   const [usageRes, grantsRes] = await Promise.all([
-    supabase
-      .from("usage_events")
-      .select("quantity")
-      .eq("shop_id", shop.id)
-      .eq("kind", "voice_minute")
-      .gte("created_at", monthStart),
+    allRows((from, to) =>
+      supabase
+        .from("usage_events")
+        .select("quantity")
+        .eq("shop_id", shop.id)
+        .eq("kind", "voice_minute")
+        .gte("created_at", monthStart)
+        .order("id")
+        .range(from, to)
+    ),
     supabase
       .from("credit_grants")
       .select("minutes")

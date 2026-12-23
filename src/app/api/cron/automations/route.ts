@@ -10,6 +10,7 @@
  * can never double-send or bypass anything.
  */
 
+import { allRows, eachLimit, rotate } from "@/lib/scale"
 import { runCron } from "@/lib/cron-run"
 import { closeOldPaidJobs } from "@/lib/jobs"
 import { runAutomationSweeps, type SweepStats } from "@/lib/automation-sweeps"
@@ -39,11 +40,14 @@ async function handle(request: Request) {
   const leadAlerts = await deliverLeadAlerts(supabase)
 
   // Shops with something to send from: a texting number, or a connected mailbox.
-  const { data, error } = await supabase
-    .from("shops")
-    .select(`id, owner_id, name, plan, voice_addon, credit_period_start, ${ROUTE_SHOP_COLUMNS}`)
-    .or("twilio_phone_number.not.is.null,aurinko_access_token_enc.not.is.null")
-    .limit(500)
+  const { data, error } = await allRows((from, to) =>
+    supabase
+      .from("shops")
+      .select(`id, owner_id, name, plan, voice_addon, credit_period_start, ${ROUTE_SHOP_COLUMNS}`)
+      .or("twilio_phone_number.not.is.null,aurinko_access_token_enc.not.is.null")
+      .order("id")
+      .range(from, to)
+  )
   if (error) {
     return Response.json({ ok: false, error: error.message }, { status: 500 })
   }
@@ -52,13 +56,14 @@ async function handle(request: Request) {
 
   const perShop: Record<string, SweepStats> = {}
   let whisperStaged = 0
-  for (const shop of shops) {
+  // A few shops at once, each shop still one step at a time. Stops in time to finish cleanly.
+  const waiting = await eachLimit(rotate(shops, Math.floor(Date.now() / 300_000)), 8, async (shop) => {
     try {
       perShop[shop.id] = await runAutomationSweeps(supabase, shop)
     } catch (err) {
       console.error("[cron/automations] sweeps failed for", shop.id, err)
     }
-    if (!shop.twilio_phone_number) continue // Suggested texts need a number to text from.
+    if (!shop.twilio_phone_number) return // Suggested texts need a number to text from.
     try {
       // C6a Whisper suggestions — metered per draft with credit pre-check
       // (fail closed inside), idempotent per suggestion ref.
@@ -67,13 +72,15 @@ async function handle(request: Request) {
     } catch (err) {
       console.error("[cron/automations] whisper sweep failed for", shop.id, err)
     }
-  }
+  }, 230_000)
+  if (waiting > 0) console.warn(`[cron/automations] ${waiting} of ${shops.length} shops wait for the next run`)
 
   const closed = await closeOldPaidJobs(supabase)
 
   return Response.json({
     ok: true,
     shops: shops.length,
+    waiting,
     closed: closed.closed,
     whisperStaged,
     leadAlerts,
