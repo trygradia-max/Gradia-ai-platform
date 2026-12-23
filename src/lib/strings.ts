@@ -2170,6 +2170,8 @@ export const STRINGS = {
     },
   },
   errors: {
+    aiBusy: "A lot of shops are asking at once. Give it a minute and try again.",
+    aiUnavailable: "We couldn't reach Gradia's AI just now. Nothing was changed. Try again shortly.",
     sendFailedPattern: (to: string) =>
       `The follow-up text to ${to} didn't send. We'll retry twice over the next 10 minutes.`,
     /** Dashboard route error boundary (P0-010) — honest, no invented excuse. */

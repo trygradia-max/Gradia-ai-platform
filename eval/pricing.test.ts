@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest"
+import { paged } from "./_paged"
 
 import type { SupabaseClient } from "@supabase/supabase-js"
 
@@ -51,7 +52,7 @@ function mockLedger(spentRows: { credits: number }[]): SupabaseClient {
       select: () => ({
         eq: () => ({
           gte: () =>
-            Promise.resolve({
+            paged({
               // usage spend rows; no grants — allowance is plan-included only
               data: table === "credit_grants" ? [] : spentRows,
               error: null,

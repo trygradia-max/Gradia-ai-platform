@@ -18,6 +18,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { z } from "zod"
 
+import { STRINGS } from "@/lib/strings"
 import { BI_TOOLS, findBiTool } from "@/lib/bi-tools"
 
 const ANTHROPIC_API = "https://api.anthropic.com/v1/messages"
@@ -162,7 +163,7 @@ export async function* streamOneTurn(
   system: unknown = SYSTEM_BLOCKS,
   tools: unknown = buildToolDefinitions()
 ): AsyncGenerator<AgentEvent, StreamTurnResult, void> {
-  const res = await fetch(ANTHROPIC_API, {
+  const call = () => fetch(ANTHROPIC_API, {
     method: "POST",
     headers: {
       "x-api-key": apiKey(),
@@ -180,9 +181,19 @@ export async function* streamOneTurn(
     }),
   })
 
+  // Every shop shares one AI account, so a rush can be told to wait. Nothing has streamed yet, so asking again is safe.
+  let res = await call()
+  for (let tries = 0; tries < 2 && (res.status === 429 || res.status >= 500); tries++) {
+    const asked = Number(res.headers?.get?.("retry-after"))
+    if (asked > 10) break
+    await res.body?.cancel().catch(() => {})
+    await new Promise((done) => setTimeout(done, asked > 0 ? asked * 1000 : 800 * 2 ** tries))
+    res = await call()
+  }
+
   if (!res.ok || !res.body) {
-    const errText = await res.text()
-    throw new Error(`Anthropic (${res.status}): ${errText.slice(0, 300)}`)
+    console.error(`[bi-agent] model call refused (${res.status}):`, (await res.text()).slice(0, 300))
+    throw new Error(res.status === 429 || res.status >= 500 ? STRINGS.errors.aiBusy : STRINGS.errors.aiUnavailable)
   }
 
   const state: StreamingState = { blocks: [], partialJson: {} }

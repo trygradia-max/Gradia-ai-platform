@@ -13,6 +13,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js"
 
+import { allRows } from "@/lib/scale"
 import { isPaid } from "@/lib/entitlements"
 import { FEATURES } from "@/lib/features"
 import { PLAN } from "@/lib/pricing"
@@ -121,11 +122,15 @@ export async function creditsSpentThisPeriod(
   supabase: SupabaseClient,
   shop: Pick<ShopRow, "id" | "credit_period_start">
 ): Promise<number> {
-  const { data, error } = await supabase
-    .from("usage_events")
-    .select("credits")
-    .eq("shop_id", shop.id)
-    .gte("created_at", shop.credit_period_start)
+  const { data, error } = await allRows((from, to) =>
+    supabase
+      .from("usage_events")
+      .select("credits")
+      .eq("shop_id", shop.id)
+      .gte("created_at", shop.credit_period_start)
+      .order("id")
+      .range(from, to)
+  )
   if (error) {
     console.error("[credits] spend query failed:", error)
     return 0

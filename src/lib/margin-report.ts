@@ -12,6 +12,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js"
 
+import { allRows } from "@/lib/scale"
 import { PLAN } from "@/lib/pricing"
 import type { UsageEventKind } from "@/lib/types/database"
 
@@ -182,11 +183,15 @@ export async function buildMarginReport(
     new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString()
 
   const [{ data: rows, error }, { data: shopRows }] = await Promise.all([
-    supabase
-      .from("usage_events")
-      .select("shop_id, kind, quantity, wholesale_cost, retail_cost")
-      .gte("created_at", since),
-    supabase.from("shops").select("id, name, plan, voice_addon"),
+    allRows((from, to) =>
+      supabase
+        .from("usage_events")
+        .select("shop_id, kind, quantity, wholesale_cost, retail_cost")
+        .gte("created_at", since)
+        .order("id")
+        .range(from, to)
+    ),
+    allRows((from, to) => supabase.from("shops").select("id, name, plan, voice_addon").order("id").range(from, to)),
   ])
   if (error) throw new Error(`usage query failed: ${error.message}`)
 

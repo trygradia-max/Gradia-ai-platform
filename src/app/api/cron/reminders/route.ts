@@ -20,6 +20,7 @@
  * the header doesn't match.
  */
 
+import { eachLimit } from "@/lib/scale"
 import { runCron } from "@/lib/cron-run"
 import {
   afterCatalogStage,
@@ -100,11 +101,11 @@ async function handle(request: Request) {
   // C5 catalog gate (#6 appt_reminder) — cached per shop. Defaults are
   // enabled + approval, i.e. EXACTLY the pre-catalog behavior of this cron.
   const gates = new Map<string, AutomationConfig>()
-  for (const appt of appointments) {
+  const waiting = await eachLimit(appointments, 6, async (appt) => {
     const channel = reminderChannel(appt)
     if (!channel || !appt.shop) {
       skipped += 1
-      continue
+      return
     }
     let gate = gates.get(appt.shop.id)
     if (!gate) {
@@ -113,7 +114,7 @@ async function handle(request: Request) {
     }
     if (!gate.enabled) {
       skipped += 1
-      continue
+      return
     }
     try {
       const ok = channel === "email"
@@ -125,7 +126,8 @@ async function handle(request: Request) {
       console.error("[cron/reminders] stage failed for", appt.id, err)
       failed += 1
     }
-  }
+  }, 45_000)
+  if (waiting > 0) console.warn(`[cron/reminders] ${waiting} of ${appointments.length} wait for the next run`)
 
   return Response.json({
     ok: true,

@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest"
+import { paged } from "./_paged"
 
 import type { SupabaseClient } from "@supabase/supabase-js"
 
@@ -121,7 +122,7 @@ describe("minute allowance — 60 included + packs; warn 80%, fail closed 100%",
             table === "credit_grants"
               ? {
                   gte: () =>
-                    Promise.resolve({
+                    paged({
                       data: packMinutes ? [{ minutes: packMinutes }] : [],
                       error: null,
                     }),
@@ -129,7 +130,7 @@ describe("minute allowance — 60 included + packs; warn 80%, fail closed 100%",
               : {
                   eq: () => ({
                     gte: () =>
-                      Promise.resolve({
+                      paged({
                         data: [{ quantity: minutes }],
                         error: null,
                       }),

@@ -1,4 +1,5 @@
 import { afterEach, describe, it, expect } from "vitest"
+import { paged } from "./_paged"
 
 import type { SupabaseClient } from "@supabase/supabase-js"
 
@@ -20,7 +21,7 @@ function mockUsage(rows: Row[]): SupabaseClient {
   return {
     from: () => ({
       select: () => ({
-        gte: () => Promise.resolve({ data: rows, error: null }),
+        gte: () => paged({ data: rows, error: null }),
       }),
     }),
   } as unknown as SupabaseClient

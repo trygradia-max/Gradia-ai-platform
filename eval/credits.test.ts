@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest"
+import { paged } from "./_paged"
 
 import type { SupabaseClient } from "@supabase/supabase-js"
 
@@ -31,7 +32,7 @@ function mockSupabase(input: {
       select: () => ({
         eq: () => ({
           gte: () =>
-            Promise.resolve({
+            paged({
               data: table === "credit_grants" ? (input.grants ?? []) : (input.spent ?? []),
               error: null,
             }),

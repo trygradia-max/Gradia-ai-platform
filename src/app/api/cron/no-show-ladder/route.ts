@@ -12,6 +12,7 @@
  * Vercel cron auth: `Authorization: Bearer <CRON_SECRET>`. Fails closed.
  */
 
+import { eachLimit } from "@/lib/scale"
 import { runCron } from "@/lib/cron-run"
 import {
   afterCatalogStage,
@@ -95,10 +96,10 @@ async function handle(request: Request) {
   // C5 catalog gate (#5 appt_confirmation) — defaults are enabled +
   // approval, i.e. EXACTLY this cron's pre-catalog behavior.
   const gates = new Map<string, AutomationConfig>()
-  for (const appt of appointments) {
+  const waiting = await eachLimit(appointments, 6, async (appt) => {
     if (!appt.shop?.twilio_phone_number || !appt.customer?.phone) {
       skipped += 1
-      continue
+      return
     }
     let gate = gates.get(appt.shop.id)
     if (!gate) {
@@ -107,7 +108,7 @@ async function handle(request: Request) {
     }
     if (!gate.enabled) {
       skipped += 1
-      continue
+      return
     }
     try {
       const ok = await stageConfirm(supabase, appt, gate)
@@ -117,7 +118,8 @@ async function handle(request: Request) {
       console.error("[cron/no-show-ladder] stage failed for", appt.id, err)
       failed += 1
     }
-  }
+  }, 45_000)
+  if (waiting > 0) console.warn(`[cron/no-show-ladder] ${waiting} of ${appointments.length} wait for the next run`)
 
   return Response.json({ ok: true, considered: appointments.length, staged, skipped, failed })
 }
