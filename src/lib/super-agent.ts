@@ -10,6 +10,7 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 import { z } from "zod"
 
 import { stagingAvailability } from "@/lib/availability"
+import { loadIntakeReview } from "@/lib/data/intake-review"
 import { customerFile, dailyBrief, jobResults } from "@/lib/mcp/business-reads"
 import { buildQuoteLineItem, computeQuoteTotals, matchMenuServices } from "@/lib/quotes"
 import { formatPriceUsd } from "@/lib/service-pricing"
@@ -57,7 +58,7 @@ const schemas = {
   change_booking: z.object({
     customer_query: person,
     change: z.enum(["move", "cancel"]),
-    new_time: z.string().min(10).max(40).optional().describe("For a move: shop-local time with no offset, like 2026-01-17T15:00"),
+    new_time: z.string().min(5).max(40).optional().describe("For a move. New time on the SAME day as the booking, or no day given: just the 24-hour time, like 14:00. Another day: shop-local with no offset, like 2026-01-17T15:00"),
     job_day: day.optional().describe("Which booking, by its current shop-local day, when they have more than one"),
     reason: z.string().max(300).optional(),
   }),
@@ -91,11 +92,13 @@ export function superToolDefinitions(): { name: string; description: string; inp
 export const SUPER_AGENT_NOTE = `You can see the whole business, so connect it. These tools go further than the ones above:
 - business_today for "catch me up" or "what needs me": lead with what is waiting on the owner, then today's jobs, then money at risk (accepted quotes with no booking, open quotes, leads going cold). Offer the one most useful next step.
 - schedule, job_money and open_quotes for work, money and quotes. Give money exactly as returned. Say it is the agreed price of jobs, not cash collected, and mention jobs with no price when there are any.
-- propose_quote prepares a draft at menu prices. If a service isn't on the menu, ask which one they mean. Never invent a price or a discount.
-- change_booking prepares a move or a cancellation.
+- propose_quote prepares a draft at menu prices. Shop shorthand counts: when only one menu service fits (PPF is paint protection film), use its menu name without asking. If a service isn't on the menu, ask which one they mean. Never invent a price or a discount.
+- If they ask for a discount, say you only quote menu prices and that they can add a discount when they build the quote themselves under Customers, Quotes. A discount can't be added in Approvals.
+- change_booking prepares a move or a cancellation. "The same day" means the day the booking is on now, not today. Say the old and new day and time, and ask first if you aren't sure which day they mean.
 - Everything you prepare waits in Approvals. Say "ready for your approval", never "done", "sent", "booked", "moved" or "canceled".
 - A campaign reaches only people who said yes to offers. When many are skipped for that reason (skipped_no_permission), say so plainly and suggest asking them the next time they're in.
-- You can't assign work to a teammate yourself. Say to open the job on the Calendar and tap a name.`
+- You can't assign work to a teammate yourself. Say to open the job on the Calendar and tap a name.
+- Write like a short text message: plain sentences, and short lists with a dash when there are several things. No tables, headings, dividers or emoji. The owner is on a phone.`
 
 const money = (cents: number | null | undefined) => (typeof cents === "number" && cents > 0 ? formatPriceUsd(cents) : null)
 function rows<T>(result: { data: unknown; error: unknown }, what: string): T[] {
@@ -127,7 +130,11 @@ async function names(db: SupabaseClient, shopId: string, ids: string[]): Promise
 
 async function businessToday(ctx: SuperContext, zone: string, now: Date) {
   const db = ctx.supabase
-  const brief = await dailyBrief(db, ctx.shop.id, now)
+  const brief = await dailyBrief(db, ctx.shop.id, now, async () => {
+    const review = await loadIntakeReview(db, ctx.shop.id, 0, 25)
+    if (!review.ok) throw new Error("Inquiries could not be read")
+    return review.queue.items
+  })
   const jobs = brief.jobs_yesterday_through_next_7_days as { customer_id: string | null; service_name: string | null; scheduled_at: string; status: string | null }[]
   const accepted = brief.accepted_quotes_without_a_booking as { id: string; customer_id: string | null; total_cents: number; responded_at: string | null }[]
   const who = await names(db, ctx.shop.id, unique([...jobs, ...accepted].map((r) => r.customer_id)))
@@ -328,9 +335,12 @@ async function proposeQuote(ctx: SuperContext, deps: SuperDeps, input: { custome
 }
 
 async function changeBooking(ctx: SuperContext, deps: SuperDeps, zone: string, now: Date, input: { customer_query: string; change: "move" | "cancel"; new_time?: string; job_day?: string; reason?: string }) {
-  const start = input.change === "move" ? (input.new_time ? parseShopTime(input.new_time, zone) : null) : null
-  if (input.change === "move" && !start) return { blocked: "Ask for the exact new day and time." }
-  if (start && start.getTime() <= now.getTime()) return { blocked: "That new time has already passed. Ask for a later one." }
+  // A bare time keeps the booking's own day, so "2pm the same day" can never land on today by mistake.
+  const sameDay = /^\d{2}:\d{2}$/.test(input.new_time ?? "")
+  const passed = { blocked: "That new time has already passed. Ask for a later one." }
+  let start = input.change === "move" && input.new_time && !sameDay ? parseShopTime(input.new_time, zone) : null
+  if (input.change === "move" && !start && !sameDay) return { blocked: "Ask for the exact new day and time." }
+  if (start && start.getTime() <= now.getTime()) return passed
   const people = await deps.findCustomers(input.customer_query)
   if (people.length === 0) return { blocked: `No customer matching "${input.customer_query}" is on file.` }
   if (people.length > 1) return { candidates: people.map(deps.describe), note: "More than one match. Ask which person. Nothing was prepared." }
@@ -344,6 +354,12 @@ async function changeBooking(ctx: SuperContext, deps: SuperDeps, zone: string, n
   if (matching.length === 0) return { blocked: `${c.name ?? "That customer"} has no upcoming booking${input.job_day ? " that day" : ""}.` }
   if (matching.length > 1) return { bookings: matching.map((j) => ({ when: formatDateTime(j.scheduled_at, zone), day: shopDate(new Date(j.scheduled_at), zone), service: j.service_name })), note: "More than one booking. Ask which one. Nothing was prepared." }
   const job = matching[0]
+  const jobDay = shopDate(new Date(job.scheduled_at), zone)
+  if (input.change === "move" && sameDay) {
+    start = parseShopTime(`${jobDay}T${input.new_time}`, zone)
+    if (!start) return { blocked: "Ask for the exact new day and time." }
+    if (start.getTime() <= now.getTime()) return passed
+  }
   const availability = start
     ? await stagingAvailability(ctx.supabase, ctx.shop.id, { start, end: new Date(start.getTime() + (job.duration_minutes ?? 90) * 60_000), excludeAppointmentId: job.id, path: "stage:super_agent_move" })
     : null
@@ -365,7 +381,7 @@ async function changeBooking(ctx: SuperContext, deps: SuperDeps, zone: string, n
     for: c.name,
     service: job.service_name,
     now: formatDateTime(job.scheduled_at, zone),
-    ...(start ? { new_time: formatDateTime(start, zone, { withZone: true }) } : { change: "cancel" }),
+    ...(start ? { new_time: formatDateTime(start, zone, { withZone: true }), moves_to_another_day: shopDate(start, zone) !== jobDay } : { change: "cancel" }),
     ...(availability && availability.blocking.length > 0 ? { conflict: `Overlaps ${availability.blocking[0].label}. Tell the owner plainly.` } : {}),
     next: "Waiting in Approvals. Approving changes the booking. It doesn't message the customer; offer to draft that text or email.",
   }

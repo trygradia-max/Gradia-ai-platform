@@ -65,6 +65,8 @@ export default async function ConversationsPage({
             </p>
             <BiChat
               key={loaded?.conversation.id ?? "fresh"}
+              // One Ask Gradia everywhere: the same agent as the top bar once it is on.
+              {...(FEATURES.superAgent ? { endpoint: "/api/agent/chat", business: true } : {})}
               initial={
                 loaded
                   ? {

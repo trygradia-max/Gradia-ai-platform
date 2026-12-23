@@ -356,11 +356,12 @@ function Week({ initial, google, googleAvailable = false }: { initial: CalendarW
                       onClick={() => setOpenJobId(job.id)}
                       style={{ top, height, left: `calc(${(lane / across) * 100}% + 2px)`, width: `calc(${100 / across}% - 4px)` }}
                       className={cn(
-                        "absolute overflow-hidden rounded-lg border bg-card px-2 py-1 text-left transition-colors hover:border-border",
+                        "absolute flex flex-col items-start justify-start overflow-hidden rounded-lg border bg-card py-1 text-left transition-colors hover:border-border",
+                        across > 1 ? "px-1" : "px-2",
                         job.isBlock ? "border-dashed border-border/60 opacity-70" : tone.block
                       )}
                     >
-                      <p className="flex items-center gap-1 truncate text-[11px] font-medium text-foreground">
+                      <p className={cn("flex max-w-full items-center gap-1 text-[11px] font-medium text-foreground", across > 1 ? "flex-wrap" : "truncate")}>
                         <span className={cn("size-1.5 shrink-0 rounded-full", tone.dot)} aria-hidden />
                         {formatTime(job.scheduledAt, zone)}
                         {job.bay ? (
@@ -372,7 +373,7 @@ function Week({ initial, google, googleAvailable = false }: { initial: CalendarW
                           <CloudRain className="size-3 text-status-warning-fg" aria-label="Weather risk" />
                         ) : null}
                       </p>
-                      <p className="truncate text-[11px] text-muted-foreground">
+                      <p className={cn("max-w-full text-[11px] text-muted-foreground", across > 1 ? "break-words" : "truncate")}>
                         {job.isBlock ? job.serviceName : (job.customerName ?? job.serviceName ?? "Job")}
                       </p>
                     </button>

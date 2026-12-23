@@ -29,14 +29,14 @@ import { canOpenTeamApprovals, presetFor, ROLE_PRESETS, teamCommandSchema, type 
 type Row = Record<string, unknown>
 const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`
 const NOW = new Date("2026-12-22T18:00:00Z") // Tuesday, 10:00 in Los Angeles
-const h = { rows: {} as Record<string, Row[]>, fail: null as string | null }
+const h = { rows: {} as Record<string, Row[]>, fail: null as string | null, intake: null as unknown }
 const db = {
-  rpc: async () => ({ data: null, error: null }),
+  rpc: async (name: string) => (name === "list_lead_intake_review" ? { data: h.intake, error: null } : { data: null, error: null }),
   from(table: string) {
     let rows = [...(h.rows[table] ?? [])]
     const q: Record<string, unknown> = {}
     const keep = (fn: (r: Row) => boolean) => ((rows = rows.filter(fn)), q)
-    for (const m of ["select", "order", "limit", "gt"]) q[m] = () => q
+    for (const m of ["select", "order", "limit", "gt", "lte"]) q[m] = () => q
     q.eq = (c: string, v: unknown) => keep((r) => r[c] === undefined || r[c] === v)
     q.neq = (c: string, v: unknown) => keep((r) => r[c] !== v)
     q.in = (c: string, v: unknown[]) => keep((r) => r[c] === undefined || v.includes(r[c]))
@@ -51,7 +51,7 @@ const db = {
     return q
   },
 } as never
-const shop = { id: "shop", name: "Shine Co", timezone: "America/Los_Angeles", settings: {}, simulation_mode: false } as never
+const shop = { id: ID(9), name: "Shine Co", timezone: "America/Los_Angeles", settings: {}, simulation_mode: false } as never
 const SAM: SuperPerson = { id: "sam", name: "Sam Carter", phone: "+15035550142", email: null, vehicle: "2018 Ford F-150" }
 
 describe("Super Agent", () => {
@@ -146,7 +146,25 @@ describe("Super Agent", () => {
     expect(staged).toEqual([["cancel_appointment", expect.objectContaining({ appointment_id: "j2" })]])
     expect(staged[0][1]).not.toHaveProperty("iso_new_start_time")
   })
-  it.each([[undefined], ["Saturday at 3pm"], ["2026-12-01T10:00"]])("won't prepare a move to %s", async (new_time) => {
+  it("reads the whole shop with the owner's own access, which can't open the intake table", async () => {
+    h.fail = "lead_workflows"
+    h.rows.shops = [{ name: "Shine Co", timezone: "America/Los_Angeles" }]
+    h.rows.appointments = [job()]
+    h.rows.pending_actions = [{ id: "p", action_type: "send_sms", payload: { customer_name: "Sam Carter", reason: "Asked a question" }, created_at: "2026-12-22T17:00:00Z", status: "pending" }]
+    h.intake = { total: 1, items: [{ id: ID(1), channel: "website_form", provider: "gradia", state: "identity_review", revision: 1, event_count: 1, last_received_at: "2026-12-22T17:30:00Z", payload: {} }] }
+    const { data, isError } = await run("business_today")
+    expect(isError).toBeFalsy()
+    expect(data).toMatchObject({ waiting_for_your_approval: [{ for: "Sam Carter" }], new_inquiries_to_sort: [{ channel: "website_form" }], jobs: [{ customer: "Sam Carter" }] })
+    h.intake = null
+    expect((await run("business_today")).isError).toBe(true)
+  })
+  it("keeps the booking's own day when only a time is given", async () => {
+    h.rows.appointments = [job()]
+    const { data } = await run("change_booking", { customer_query: "sam", change: "move", new_time: "16:30" })
+    expect(staged[0][1]).toMatchObject({ iso_new_start_time: "2026-12-25T00:30:00.000Z" })
+    expect(data.moves_to_another_day).toBe(false)
+  })
+  it.each([[undefined], ["Saturday at 3pm"], ["2026-12-01T10:00"], ["99:99"]])("won't prepare a move to %s", async (new_time) => {
     h.rows.appointments = [job()]
     expect((await run("change_booking", { customer_query: "sam", change: "move", new_time })).data.blocked).toBeTruthy()
     expect(staged).toEqual([])
