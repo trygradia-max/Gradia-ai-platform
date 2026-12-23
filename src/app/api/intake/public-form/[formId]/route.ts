@@ -1,4 +1,6 @@
 import { z } from "zod"
+import { alertOwnersAfterResponse } from "@/lib/lead-alerts"
+import { approvedOptInVersion } from "@/lib/marketing-opt-in"
 import { FormBodyTooLarge, FormBodyTimeout, publicFormOriginSchema, publicFormSubmissionSchema, readPublicFormBody } from "@/lib/public-form-intake"
 import { createServiceClient } from "@/lib/supabase/service"
 
@@ -56,16 +58,20 @@ export async function POST(request: Request, context: Context) {
   }
   const parsed = publicFormSubmissionSchema.safeParse(body)
   if (!parsed.success) return response(400, bound.origin)
-  const { submission_id, ...payload } = parsed.data
+  const { submission_id, marketing_opt_in, ...payload } = parsed.data
+  // Only the wording approved for this deployment counts as a yes. The inquiry is kept either way.
+  const optIn = marketing_opt_in !== undefined && marketing_opt_in === approvedOptInVersion() ? marketing_opt_in : null
   try {
-    const result = await bound.db.rpc("submit_public_intake_form", {
-      p_form: bound.formId, p_origin: bound.origin, p_submission: submission_id, p_payload: payload,
-    })
+    const submission = { p_form: bound.formId, p_origin: bound.origin, p_submission: submission_id, p_payload: payload }
+    const result = optIn
+      ? await bound.db.rpc("submit_public_intake_form_opt_in", { ...submission, p_wording: optIn })
+      : await bound.db.rpc("submit_public_intake_form", submission)
     if (result.error) {
       const status = ({ "42501": 403, "22023": 400, PT409: 409, PT429: 429 } as Record<string, number>)[result.error.code] ?? 503
       return response(status, status === 403 ? undefined : bound.origin)
     }
     if (result.data?.accepted !== true) return response(503, bound.origin)
+    alertOwnersAfterResponse(bound.db)
     return response(202, bound.origin)
   } catch { return response(503, bound.origin) }
 }

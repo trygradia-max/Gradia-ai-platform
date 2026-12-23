@@ -18,7 +18,9 @@ import { DoNotContactToggle } from "@/components/gradia/do-not-contact-toggle"
 import { HeatBadge } from "@/components/gradia/heat-badge"
 import { InteractionTimeline } from "@/components/gradia/interaction-timeline"
 import { SmsQuickReply } from "@/components/gradia/sms-quick-reply"
+import { getMarketingChoices } from "@/app/actions/marketing-choice"
 import { DetailSection } from "@/components/gradia/detail-section"
+import { MarketingChoices } from "@/components/gradia/marketing-choices"
 import { SectionHeader } from "@/components/gradia/section-header"
 import {
   buildHeatContext,
@@ -86,6 +88,7 @@ export default async function CustomerDetailPage({
     .single()
   const shop = shopRow as Pick<ShopRow, "twilio_phone_number" | "timezone"> | null
   const { zone } = resolveTimeZone(shop?.timezone)
+  const marketing = await getMarketingChoices(customer.id)
   // One connection truth (UX-001): same predicate as Home/Settings.
   const canSms = Boolean(connectionStatus(shop).sms.connected && customer.phone)
 
@@ -159,6 +162,10 @@ export default async function CustomerDetailPage({
         <PipelineCard leads={leads} appointments={appointments} quotes={quotes} zone={zone} />
       </div>
 
+      <DetailSection eyebrow={M.eyebrow} title={M.title} subhead={M.subhead}>
+        <MarketingChoices shopId={shopCtx.id} customerId={customer.id} zone={zone} choices={marketing} />
+      </DetailSection>
+
       {canSms ? (
         <SmsQuickReply
           toPhone={customer.phone!}
@@ -170,6 +177,7 @@ export default async function CustomerDetailPage({
   )
 }
 
+const M = STRINGS.pages.customers.marketing
 const R = STRINGS.pages.customers.record
 const RA = STRINGS.pages.approvals
 

@@ -1,3 +1,5 @@
+import type { SupabaseClient } from "@supabase/supabase-js"
+
 import { getAccessTokenForShop, listCalendarEvents } from "@/lib/aurinko"
 import { appointmentBusyRange, isBusyStatus } from "@/lib/availability"
 import { connectionStatus } from "@/lib/data/connections"
@@ -16,11 +18,12 @@ const ROW_LIMIT = 1_000
 /** Only start times and the zone reach the public page: never what fills the rest. */
 export type QuoteOpenTimes = { zone: string; zoneName: string; days: OpenDay[] }
 
+export type ShopForTimes = Pick<
+  ShopRow,
+  "id" | "timezone" | "settings" | "aurinko_account_id" | "aurinko_access_token_enc" | "aurinko_token_expires_at"
+>
 type QuoteForTimes = Pick<QuoteRow, "shop_id" | "status" | "valid_until" | "line_items" | "vehicle_id"> & {
-  shops: Pick<
-    ShopRow,
-    "id" | "timezone" | "settings" | "voice_config" | "aurinko_account_id" | "aurinko_access_token_enc" | "aurinko_token_expires_at"
-  > | null
+  shops: (ShopForTimes & Pick<ShopRow, "voice_config">) | null
 }
 
 /**
@@ -44,16 +47,31 @@ export async function loadQuoteOpenTimes(token: string, now: Date = new Date()):
     if (error || !quote || !shop) return null
     if (!["sent", "viewed"].includes(quote.status) || isQuoteExpired(quote.valid_until)) return null
     if (shop.voice_config?.booking_mode === "calendar_link") return null
+    if (shop.id !== quote.shop_id) return null
+    const { minutes } = await quotedDurationMinutes(db, quote)
+    return await loadShopOpenTimes(db, shop, minutes, now)
+  } catch (err) {
+    console.warn(`[data/quote-times] unavailable (${err instanceof Error ? err.name : "unknown"})`)
+    return null
+  }
+}
+
+/** The same answer for one shop and job length. The caller has authorized the shop. Never throws. */
+export async function loadShopOpenTimes(
+  db: SupabaseClient,
+  shop: ShopForTimes,
+  minutes: number,
+  now: Date = new Date()
+): Promise<QuoteOpenTimes | null> {
+  try {
     const { zone, fallback } = resolveTimeZone(shop.timezone)
     if (fallback) return null
-
-    const { minutes } = await quotedDurationMinutes(db, quote)
     const range = openTimesWindow(now, zone, minutes)
     const [appointments, google] = await Promise.all([
       db
         .from("appointments")
         .select("scheduled_at, duration_minutes, ends_at, status")
-        .eq("shop_id", quote.shop_id)
+        .eq("shop_id", shop.id)
         .gte("scheduled_at", new Date(range.start.getTime() - LOOKBACK_MS).toISOString())
         .lt("scheduled_at", range.end.toISOString())
         .limit(ROW_LIMIT),
@@ -78,8 +96,8 @@ export async function loadQuoteOpenTimes(token: string, now: Date = new Date()):
 
 /** Busy time from Google; [] when no calendar is connected; null when one is but can't be read in full. */
 async function readGoogleBusy(
-  db: ReturnType<typeof createServiceClient>,
-  shop: NonNullable<QuoteForTimes["shops"]>,
+  db: SupabaseClient,
+  shop: ShopForTimes,
   range: { start: Date; end: Date }
 ): Promise<BusyRange[] | null> {
   if (!connectionStatus(shop).calendar.connected) return []

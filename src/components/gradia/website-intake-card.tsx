@@ -8,6 +8,7 @@ import {
 } from "@/app/actions/public-intake-forms"
 import { HelpTip } from "@/components/gradia/help-tip"
 import { STRINGS } from "@/lib/strings"
+import type { MarketingOptIn } from "@/lib/marketing-opt-in"
 import type { publicFormResultSchema } from "@/lib/public-form-intake"
 import { Globe, Loader2 } from "lucide-react"
 import { toast } from "sonner"
@@ -74,11 +75,13 @@ export function WebsiteIntakeCard({
   initial,
   appOrigin = "",
   evidence = { ok: false },
+  optIn = null,
 }: {
   shopId: string
   initial: WebsiteIntakeInitial
   appOrigin?: string
   evidence?: PublicFormEvidenceResult
+  optIn?: MarketingOptIn | null
 }) {
   const [current, setCurrent] = React.useState(initial)
   const busy = React.useRef(false)
@@ -329,6 +332,7 @@ export function WebsiteIntakeCard({
                       enabled={form.enabled}
                       appOrigin={appOrigin}
                       evidence={evidence}
+                      optIn={optIn}
                     />
                   </>
                 )}

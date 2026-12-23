@@ -1,23 +1,21 @@
 "use server"
 
-import { servicePayload } from "@/lib/service-purpose"
+import { resolveAppOrigin } from "@/lib/app-origin"
+import { sendQuoteMessage, type SendQuoteResult } from "@/lib/quote-send"
 import { validQuoteReferences } from "@/lib/tenant-references"
-import { headers } from "next/headers"
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 
-import { executeApproval, finishQuoteSent, QUOTE_SENT_FROM_STAGES } from "@/lib/approvals"
+import { finishQuoteSent, QUOTE_SENT_FROM_STAGES } from "@/lib/approvals"
 import { recordInteraction } from "@/lib/memory"
 import { moveLeadToStage } from "@/lib/pipeline"
 import {
   buildQuoteLineItem,
   computeQuoteTotals,
-  quoteEmailBody,
-  quotePath,
-  quoteSmsBody,
   type QuotableService,
 } from "@/lib/quotes"
-import { quoteSendState, readQuoteSends, SEND_ACTION, type QuoteSendState } from "@/lib/quote-send-state"
+import { quoteSendState, readQuoteSends, type QuoteSendState } from "@/lib/quote-send-state"
+import { VEHICLE_SIZE_CLASSES } from "@/lib/service-pricing"
 import { requireShop, requireUser } from "@/lib/shop"
 import { STRINGS } from "@/lib/strings"
 import { createClient } from "@/lib/supabase/server"
@@ -39,22 +37,6 @@ import type {
  * /approvals rather than silently dropping.
  */
 
-async function publicBaseUrl(): Promise<string> {
-  const configured = process.env.GRADIA_DASHBOARD_URL?.trim()
-  if (configured) {
-    try {
-      return new URL(configured).origin
-    } catch {
-      // fall through
-    }
-  }
-  const h = await headers()
-  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000"
-  const proto =
-    h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https")
-  return `${proto}://${host}`
-}
-
 const createQuoteSchema = z.object({
   customerId: z.string().uuid(),
   vehicleId: z.string().uuid().nullable().optional(),
@@ -71,6 +53,8 @@ const createQuoteSchema = z.object({
   customerNote: z.string().max(2000).nullable().optional(),
   internalNote: z.string().max(2000).nullable().optional(),
   validDays: z.number().int().min(1).max(365).optional(),
+  /** The size the owner chose, for a vehicle with none saved. */
+  sizeClass: z.enum(VEHICLE_SIZE_CLASSES as unknown as [VehicleSizeClass, ...VehicleSizeClass[]]).nullable().optional(),
 })
 
 export type CreateQuoteResult =
@@ -112,6 +96,7 @@ export async function createOwnerQuote(
       .maybeSingle()
     sizeClass = (veh as { size_class: VehicleSizeClass | null } | null)?.size_class ?? null
   }
+  sizeClass ??= parsed.data.sizeClass ?? null
 
   const lineItems = parsed.data.selections
     .map((sel) => {
@@ -178,18 +163,13 @@ export async function createOwnerQuote(
   return { ok: true, quoteId: q.id, publicToken: q.public_token, totalCents: q.total_cents }
 }
 
-export type SendQuoteResult =
-  | { ok: true; via: "sms" | "email" }
-  /** `send`: where this quote's message stands now, when there is one. */
-  | { ok: false; held: boolean; error: string; send?: QuoteSendState }
+export type { SendQuoteResult }
 
 const SEND = STRINGS.pages.customers.quoteSend
 
 /**
- * Send a quote — the owner's click is the approval. We stage the exact
- * send_sms/send_email pending action every other outbound uses, then execute
- * it immediately as this user. If the send path holds it (quiet hours, A2P
- * pending, opt-out), it stays waiting in /approvals and we say so.
+ * Send a quote — the owner's click is the approval. If the send path holds it
+ * (quiet hours, A2P pending, opt-out), it stays waiting in /approvals and we say so.
  */
 export async function sendQuote(
   quoteId: string,
@@ -198,125 +178,9 @@ export async function sendQuote(
   const user = await requireUser()
   const shop = await requireShop()
   const supabase = await createClient()
-
-  const { data: quoteData } = await supabase
-    .from("quotes")
-    .select("*")
-    .eq("id", quoteId)
-    .eq("shop_id", shop.id)
-    .maybeSingle()
-  const quote = quoteData as QuoteRow | null
-  if (!quote || !await validQuoteReferences(supabase, shop.id, quote)) return { ok: false, held: false, error: "Quote references not found for this customer and shop." }
-  if (!quote.public_token) {
-    return { ok: false, held: false, error: "Quote has no public link yet." }
-  }
-  // A draft's text can already be waiting, or have gone out without the quote being marked.
-  // A second one from here would reach the customer twice.
-  if (quote.status === "draft") {
-    const sends = await readQuoteSends(supabase, shop.id, [quoteId])
-    if (!sends) return { ok: false, held: false, error: SEND.unreadable }
-    const send = quoteSendState((sends.get(quoteId) ?? []).filter((r) => r.action_type === SEND_ACTION[via]))
-    if (send) return { ok: false, held: false, error: SEND.state[send.state][send.via], send }
-  }
-
-  const { data: custData } = await supabase
-    .from("customers")
-    .select("id, name, phone, email")
-    .eq("id", quote.customer_id)
-    .eq("shop_id", shop.id)
-    .maybeSingle()
-  const customer = custData as Pick<CustomerRow, "id" | "name" | "phone" | "email"> | null
-  if (!customer) return { ok: false, held: false, error: "Customer not found." }
-
-  const url = `${await publicBaseUrl()}${quotePath(quote.public_token)}`
-
-  let pendingPayload: Record<string, unknown>
-  let actionType: "send_sms" | "send_email"
-  if (via === "sms") {
-    if (!customer.phone) {
-      return { ok: false, held: false, error: "No phone on file — try email." }
-    }
-    actionType = "send_sms"
-    pendingPayload = {
-      to_phone: customer.phone,
-      body: quoteSmsBody({
-        shopName: shop.name,
-        customerName: customer.name,
-        totalCents: quote.total_cents,
-        url,
-      }),
-      customer_name: customer.name,
-      customer_id: customer.id,
-      reason: `Quote ${quoteId}`,
-      category: "transactional",
-      quote_id: quoteId,
-    }
-  } else {
-    if (!customer.email) {
-      return { ok: false, held: false, error: "No email on file — try text." }
-    }
-    actionType = "send_email"
-    const email = quoteEmailBody({
-      shopName: shop.name,
-      customerName: customer.name,
-      totalCents: quote.total_cents,
-      url,
-      validUntil: quote.valid_until,
-    })
-    pendingPayload = {
-      to_email: customer.email,
-      subject: email.subject,
-      body: email.body,
-      customer_name: customer.name,
-      customer_id: customer.id,
-      reason: `Quote ${quoteId}`,
-      category: "transactional",
-      quote_id: quoteId,
-    }
-  }
-
-  const { data: pending, error: pendingErr } = await supabase
-    .from("pending_actions")
-    .insert({
-      shop_id: shop.id,
-      action_type: actionType,
-      payload: await servicePayload(supabase, shop.id, pendingPayload),
-      requested_by: user.id,
-    })
-    .select("id")
-    .single()
-  if (pendingErr || !pending) {
-    return { ok: false, held: false, error: pendingErr?.message ?? "Couldn't stage the send." }
-  }
-
-  const result = await executeApproval(
-    supabase,
-    (pending as { id: string }).id,
-    shop.id,
-    { userId: user.id }
-  )
-  if (!result.ok) {
-    // The send path held it (A2P / quiet hours / opt-out) — it's rolled back
-    // to pending, visible in /approvals, and goes out when approvable.
-    const sends = await readQuoteSends(supabase, shop.id, [quoteId])
-    const send = sends ? quoteSendState(sends.get(quoteId) ?? []) : null
-    return { ok: false, held: true, error: result.error, ...(send ? { send } : {}) }
-  }
-
-  // The executor marked the quote sent and moved its lead forward to
-  // quote_sent, the same way it does when a held send is approved later.
-
-  await recordInteraction(supabase, {
-    shopId: shop.id,
-    customerId: customer.id,
-    channel: "note",
-    role: "system",
-    content: `Quote sent by ${via === "sms" ? "text" : "email"}.`,
-    metadata: { kind: "quote", quote_id: quoteId, event: "sent", via },
-  })
-
-  revalidatePath("/customers")
-  return { ok: true, via }
+  const result = await sendQuoteMessage(supabase, shop, user, { quoteId, via, baseUrl: await resolveAppOrigin() })
+  if (result.ok) revalidatePath("/customers")
+  return result
 }
 
 /**

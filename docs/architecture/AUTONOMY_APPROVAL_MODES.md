@@ -124,7 +124,7 @@ Role revocation or a connector being switched Off while an action waits blocks i
 | Operational evidence and audit recording | AUTONOMOUS | No inferred consent or reusable-rule publication |
 | Reusable memory publication | APPROVAL REQUIRED | Manager customer-specific scope; owner shop-wide rules |
 | Manager notifications | AUTONOMOUS after setup | Deduplication, quiet hours, retry state |
-| Campaigns and bulk outreach | OFF / POST-MVP | Not enabled by Custom |
+| Campaigns and bulk outreach | OFF until built; then APPROVAL REQUIRED for each campaign | Win-back campaigns returned to launch scope 2026-12-22. Not enabled by Custom |
 
 Direct human actions use that human's authority and do not need a second Gradia
 approval. Human action still obeys ownership, consent, hard capacity and other safety

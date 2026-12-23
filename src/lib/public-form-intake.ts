@@ -18,6 +18,8 @@ export const publicFormSubmissionSchema = z.object({
   message: z.string().trim().min(1).max(4000).optional(),
   vehicle_text: text.optional(),
   service_text: text.optional(),
+  /** The opt-in wording version of a ticked box. Never part of the inquiry itself. */
+  marketing_opt_in: z.string().regex(/^[a-z0-9-]{1,32}$/).optional(),
 }).strict().refine(value => Boolean(value.phone || value.email))
 
 export const publicFormConfigurationSchema = z.object({

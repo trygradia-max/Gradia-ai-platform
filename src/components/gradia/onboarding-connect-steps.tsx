@@ -17,6 +17,7 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import type { GoogleWeek } from "@/lib/google-week"
+import type { MarketingOptIn } from "@/lib/marketing-opt-in"
 import { publicFormInstallSnippet } from "@/lib/public-form-install"
 import { formatDateTime } from "@/lib/shop-day"
 import { STRINGS } from "@/lib/strings"
@@ -163,12 +164,13 @@ export function CustomersStep({ canImport, onBack, onContinue }: {
 
 // ---------- Your leads ----------
 
-export function LeadsStep({ shopId, shopName, website, evidence, appOrigin, onBack }: {
+export function LeadsStep({ shopId, shopName, website, evidence, appOrigin, optIn = null, onBack }: {
   shopId: string
   shopName: string
   website: WebsiteIntakeInitial
   evidence: PublicFormEvidenceResult
   appOrigin: string
+  optIn?: MarketingOptIn | null
   onBack: () => void
 }) {
   const L = T.leads
@@ -181,7 +183,7 @@ export function LeadsStep({ shopId, shopName, website, evidence, appOrigin, onBa
   const attempt = React.useRef<{ formId: string; origin: string } | null>(null)
 
   const form = forms.ok ? forms.forms.find((f) => f.enabled) : undefined
-  const snippet = form ? publicFormInstallSnippet({ appOrigin, formId: form.id }) : null
+  const snippet = form ? publicFormInstallSnippet({ appOrigin, formId: form.id, optIn }) : null
 
   async function turnOn(event: React.FormEvent) {
     event.preventDefault()
@@ -267,7 +269,7 @@ export function LeadsStep({ shopId, shopName, website, evidence, appOrigin, onBa
               {L.copyMessage}
             </Button>
           ) : null}
-          <WebsiteFormProof shopId={shopId} formId={form.id} enabled appOrigin={appOrigin} evidence={evidence} />
+          <WebsiteFormProof shopId={shopId} formId={form.id} enabled appOrigin={appOrigin} evidence={evidence} optIn={optIn} />
         </div>
       ) : (
         <form onSubmit={(e) => void turnOn(e)} className="grid gap-2">

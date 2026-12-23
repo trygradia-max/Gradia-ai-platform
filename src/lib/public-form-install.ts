@@ -1,20 +1,28 @@
 import { z } from "zod"
+import type { MarketingOptIn } from "@/lib/marketing-opt-in"
 import { publicFormOriginSchema } from "@/lib/public-form-intake"
 
 /**
  * Copy-and-paste form for the shop's own website. It follows the submission
  * contract in docs/architecture/PUBLIC_FORM_INTAKE.md: one submission id per
  * inquiry, reused unchanged until the outcome is known, no cookies, no
- * automatic retry. It asks for no consent and claims none.
+ * automatic retry. It asks for marketing consent only when given approved wording,
+ * in a separate box that starts empty and is never required.
  *
  * Both inputs are validated before they reach the markup: an exact HTTPS
  * origin and a UUID cannot carry quotes, tags or script.
  */
-export function publicFormInstallSnippet(input: { appOrigin: string; formId: string }): string | null {
+const escapeHtml = (s: string) =>
+  s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!)
+
+export function publicFormInstallSnippet(input: { appOrigin: string; formId: string; optIn?: MarketingOptIn | null }): string | null {
   const origin = publicFormOriginSchema.safeParse(input.appOrigin)
   const formId = z.string().uuid().safeParse(input.formId)
   if (!origin.success || !formId.success) return null
   const id = `gradia-${formId.data}`
+  const optIn = input.optIn && /^[a-z0-9-]{1,32}$/.test(input.optIn.version)
+    ? `\n    <label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" name="marketing_opt_in" value="${input.optIn.version}"> <span>${escapeHtml(input.optIn.text)}</span></label>`
+    : ""
   return `<form id="${id}">
   <fieldset style="border:0;padding:0;margin:0;display:grid;gap:12px;max-width:480px">
     <label>Name <input name="display_name" maxlength="200" autocomplete="name"></label>
@@ -22,7 +30,7 @@ export function publicFormInstallSnippet(input: { appOrigin: string; formId: str
     <label>Email <input name="email" type="email" maxlength="200" autocomplete="email"></label>
     <label>Vehicle <input name="vehicle_text" maxlength="200"></label>
     <label>Service <input name="service_text" maxlength="200"></label>
-    <label>Message <textarea name="message" maxlength="4000" rows="4"></textarea></label>
+    <label>Message <textarea name="message" maxlength="4000" rows="4"></textarea></label>${optIn}
   </fieldset>
   <button type="submit">Send inquiry</button>
   <p role="status" aria-live="polite"></p>

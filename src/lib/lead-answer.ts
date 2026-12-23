@@ -1,0 +1,113 @@
+/**
+ * One reply to one new lead: a price from the shop's own menu, real openings and
+ * a link to the quote. Pure and fixed wording. Nothing here is written by a model
+ * and nothing the visitor typed is repeated back, except a first name and a
+ * vehicle Gradia recognized, because their text could be anything.
+ */
+
+import { createHash } from "node:crypto"
+
+import type { QuoteOpenTimes } from "@/lib/data/quote-times"
+import { buildQuoteLineItem, type QuotableService } from "@/lib/quotes"
+import { formatPriceUsd, resolveDurationMinutes, resolvePriceCents, VEHICLE_SIZE_CLASSES } from "@/lib/service-pricing"
+import { formatDateTime } from "@/lib/shop-day"
+import type { VehicleSizeClass } from "@/lib/types/database"
+import type { ParsedVehicle } from "@/lib/vehicle"
+
+/** Stands in for the quote's link until the quote exists. */
+export const QUOTE_LINK = "{quote link}"
+const OPENINGS_SHOWN = 3
+
+export type LeadAnswerChannel = "sms" | "email"
+
+/** The one menu service the request clearly names, or null. Never a best guess. */
+export function requestedService<T extends { name: string }>(menu: readonly T[], request: string | null | undefined): T | null {
+  const clean = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()
+  const wanted = clean(request ?? "")
+  if (wanted.length < 3) return null
+  const exact = menu.filter((s) => clean(s.name) === wanted)
+  if (exact.length > 0) return exact.length === 1 ? exact[0] : null
+  const near = menu.filter((s) => {
+    const name = clean(s.name)
+    return name.length >= 3 && (` ${wanted} `.includes(` ${name} `) || ` ${name} `.includes(` ${wanted} `))
+  })
+  return near.length === 1 ? near[0] : null
+}
+
+/** Sizes that change this service's price. Empty when one price fits every vehicle. */
+export function pricedSizes(service: QuotableService): VehicleSizeClass[] {
+  return VEHICLE_SIZE_CLASSES.filter((size) => resolvePriceCents({ price_cents: 0, base_price_by_size: service.base_price_by_size }, size) > 0)
+}
+
+/** "2022 Tesla Model Y" from recognized parts only, or null. */
+export function recognizedVehicle(v: ParsedVehicle): string | null {
+  if (!v.make) return null
+  const model = v.model && /^[\p{L}\p{N} .\-]{1,30}$/u.test(v.model) ? v.model : null
+  return [v.year, v.make, model].filter(Boolean).join(" ")
+}
+
+/** A first name that can only be a name: no digits, links or symbols. */
+export function greetingName(name: string | null | undefined): string | null {
+  const first = (name ?? "").trim().split(/\s+/)[0] ?? ""
+  return /^[\p{L}][\p{L}'’-]{0,29}$/u.test(first) ? first : null
+}
+
+/** The next opening on each of the first few days. */
+export function firstOpenings(times: QuoteOpenTimes | null): string[] {
+  return (times?.days ?? []).slice(0, OPENINGS_SHOWN).map((day) => day.times[0]).filter(Boolean)
+}
+
+function lengthPhrase(minutes: number): string | null {
+  if (!Number.isFinite(minutes) || minutes <= 0) return null
+  if (minutes < 90) return `about ${Math.round(minutes)} minutes`
+  const hours = Math.round((minutes / 60) * 2) / 2
+  return `about ${hours} hours`
+}
+
+export type LeadAnswer = {
+  totalCents: number
+  minutes: number
+  openings: string[]
+  subject: string
+  body: string
+  /** Binds the owner's click to exactly this price and wording. */
+  digest: string
+}
+
+export function buildLeadAnswer(input: {
+  shopName: string
+  leadName: string | null
+  vehicle: ParsedVehicle
+  service: QuotableService
+  size: VehicleSizeClass | null
+  times: QuoteOpenTimes | null
+  channel: LeadAnswerChannel | null
+}): LeadAnswer {
+  const { shopName, service, size, times } = input
+  const item = buildQuoteLineItem(service, size)
+  const price = formatPriceUsd(item.price_cents)
+  const minutes = service.duration_minutes == null ? 0 : resolveDurationMinutes({ duration_minutes: service.duration_minutes, duration_by_size: service.duration_by_size }, size)
+  const name = greetingName(input.leadName)
+  const vehicle = recognizedVehicle(input.vehicle)
+  const work = vehicle ? `${service.name} for your ${vehicle}` : service.name
+  const openings = firstOpenings(times)
+  const length = lengthPhrase(minutes)
+
+  const email = [
+    name ? `Hi ${name},` : "Hi,",
+    `Thanks for reaching out to ${shopName}. ${work} is ${price}${length ? ` and takes ${length}` : ""}.`,
+    openings.length > 0 && times
+      ? `Our next openings:\n${openings.map((iso) => `- ${formatDateTime(iso, times.zone, { withZone: true })}`).join("\n")}`
+      : null,
+    `See your quote and pick a time: ${QUOTE_LINK}`,
+    shopName,
+  ].filter(Boolean).join("\n\n")
+  const text = `${name ? `Hi ${name}, it's` : "Hi, it's"} ${shopName}. ${work} is ${price}. See your quote and pick a time: ${QUOTE_LINK}`
+
+  const subject = `Your ${service.name} quote from ${shopName}`
+  const body = input.channel === "sms" ? text : email
+  const digest = createHash("sha256")
+    .update(JSON.stringify(["lead-answer.v1", input.channel, service.id, size, item.price_cents, subject, body]))
+    .digest("hex")
+  return { totalCents: item.price_cents, minutes, openings, subject, body, digest }
+}

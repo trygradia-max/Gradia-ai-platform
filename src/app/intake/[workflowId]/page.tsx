@@ -8,12 +8,14 @@ import { IntakeHistoryView } from "@/components/gradia/intake-history"
 import { IntakeIdentityReview } from "@/components/gradia/intake-identity-review"
 import { IntakePipeline } from "@/components/gradia/intake-pipeline"
 import { IntakeVehicleForm } from "@/components/gradia/intake-vehicle-form"
+import { LeadAnswerCard } from "@/components/gradia/lead-answer-card"
 import { Pagination } from "@/components/gradia/pagination"
 import { QualificationReview } from "@/components/gradia/qualification-review"
 import { SectionHeader } from "@/components/gradia/section-header"
 import { TeamChrome } from "@/components/gradia/team-chrome"
 import { loadIntakeHistory } from "@/lib/data/intake-history"
 import { loadIntakePipeline } from "@/lib/data/intake-pipeline"
+import { leadAnswerView, loadLeadAnswer } from "@/lib/data/lead-answer"
 import { loadLeadQualification, loadLeadQualificationHistory } from "@/lib/data/lead-qualification"
 import { intakeCustomerSchema } from "@/lib/intake-identity"
 import { intakeVehicleChoicesSchema } from "@/lib/intake-vehicle"
@@ -214,17 +216,14 @@ export default async function IntakeHistoryPage({
     isOwner && customerId
       ? { sms: queueThread(smsThread, "sms"), email: queueThread(emailThread, "email") }
       : null
-  return (
-    <TeamChrome>
-      <Link href={`/intake?shop=${encodeURIComponent(shopId)}`} className={backLink}>
-        Back to intake review
-      </Link>
-      <SectionHeader
-        level={1}
-        eyebrow="Intake"
-        title={STRINGS.pages.inquiry.title}
-        subhead={STRINGS.pages.inquiry.subhead}
-      />
+  // A brand-new person with contact details can be answered in one approval. Everything
+  // else, and any read that fails, keeps the step-by-step review.
+  const leadAnswer =
+    identity?.new_person === "ready" && result.ok
+      ? await loadLeadAnswer(db, { shopId, workflowId, revision: result.history.revision })
+      : null
+  const review = (
+    <>
       {pipeline ? (
         <IntakePipeline result={pipeline} shopId={shopId} commandId={randomUUID()} isOwner={isOwner} />
       ) : null}
@@ -237,6 +236,33 @@ export default async function IntakeHistoryPage({
           query={customerQuery}
         />
       ) : null}
+    </>
+  )
+  return (
+    <TeamChrome>
+      <Link href={`/intake?shop=${encodeURIComponent(shopId)}`} className={backLink}>
+        Back to intake review
+      </Link>
+      <SectionHeader
+        level={1}
+        eyebrow="Intake"
+        title={STRINGS.pages.inquiry.title}
+        subhead={leadAnswer ? STRINGS.pages.inquiry.answer.subhead : STRINGS.pages.inquiry.subhead}
+      />
+      {leadAnswer ? (
+        <>
+          <LeadAnswerCard key={`${workflowId}:${leadAnswer.revision}`} initial={leadAnswerView(leadAnswer)} commandId={randomUUID()} />
+          {/* Searching for a customer reloads this page, so the review stays open then. */}
+          <details className="space-y-6" open={customerQuery !== ""}>
+            <summary className="inline-flex min-h-11 cursor-pointer items-center text-sm text-accent-text underline-offset-4 hover:underline">
+              {STRINGS.pages.inquiry.answer.stepByStep}
+            </summary>
+            <div className="space-y-6 pt-2">{review}</div>
+          </details>
+        </>
+      ) : (
+        review
+      )}
       {canChoose ? (
         candidates && addVehicle ? (
           candidates.vehicles.length === 0 ? (
@@ -270,7 +296,7 @@ export default async function IntakeHistoryPage({
           />
         )
       ) : null}
-      {result.ok && result.history.state === "closed" ? null : (
+      {leadAnswer || (result.ok && result.history.state === "closed") ? null : (
         <QualificationReview
           result={qualification}
           history={qualificationHistory}

@@ -56,13 +56,17 @@ keeping the shop's own number are proven.
 The owner approves customer-facing actions until they explicitly turn one
 action on. The CRM still works with the AI off.
 
+## Back in launch scope
+
+Win-back campaigns. The founder put them back on December 22, 2026, after opt-in
+capture. Not built yet. See `docs/roadmap/POST_MVP_IDEAS.md`.
+
 ## Not this MVP
 
 Do not build or claim these. They are future products unless noted.
 
 - Payments and point of sale
 - Full work orders
-- Win-back campaigns
 - “Please leave a Google review” texts
 - On-the-go owner access: text a Gradia number, or an in-app chat like Meta Muse
 - Fleet accounts (described only, not scheduled)

@@ -11,6 +11,7 @@ import {
 } from "@/app/actions/public-intake-tests"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
+import type { MarketingOptIn } from "@/lib/marketing-opt-in"
 import { publicFormInstallSnippet } from "@/lib/public-form-install"
 import { STRINGS } from "@/lib/strings"
 
@@ -29,19 +30,22 @@ export function WebsiteFormProof({
   enabled,
   appOrigin,
   evidence,
+  optIn = null,
 }: {
   shopId: string
   formId: string
   enabled: boolean
   appOrigin: string
   evidence: PublicFormEvidenceResult
+  /** Approved marketing wording for the form, or null while there is none. */
+  optIn?: MarketingOptIn | null
 }) {
   const router = useRouter()
   const [busy, start] = React.useTransition()
   const [problem, setProblem] = React.useState<string | null>(null)
   const row = evidence.ok ? evidence.evidence.find((e) => e.form_id === formId) : undefined
   const openTest = row?.open_test_id ?? null
-  const snippet = enabled ? publicFormInstallSnippet({ appOrigin, formId }) : null
+  const snippet = enabled ? publicFormInstallSnippet({ appOrigin, formId, optIn }) : null
 
   function act(work: () => Promise<{ ok: boolean; message: string }>) {
     if (busy) return

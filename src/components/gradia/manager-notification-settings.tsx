@@ -3,7 +3,8 @@ import {useState,useTransition} from 'react'
 import {useRouter} from 'next/navigation'
 import {saveManagerNotifications} from '@/app/actions/manager-notifications'
 import type {ManagerNotificationRead} from '@/lib/manager-notification-settings'
-export function ManagerNotificationSettings({initial}:{initial:ManagerNotificationRead|null}){
+import {STRINGS} from '@/lib/strings'
+export function ManagerNotificationSettings({initial,leadAlerts=false}:{initial:ManagerNotificationRead|null;leadAlerts?:boolean}){
  const router=useRouter(),[pending,startTransition]=useTransition(),[submitted,setSubmitted]=useState(false),[message,setMessage]=useState('')
  const [values,setValues]=useState(initial?.settings)
  if(!initial||!values)return <p role="alert">Manager notification preferences are unavailable. No changes can be saved.</p>
@@ -11,6 +12,7 @@ export function ManagerNotificationSettings({initial}:{initial:ManagerNotificati
  return <section className="mt-6 space-y-4 rounded border p-5" aria-label="Manager notifications">
   <h2 className="text-lg font-semibold">Manager notifications</h2>
   <p>Notify the assigned eligible manager or owner through independent email, never the customer mailbox. Delivery is not scheduled or activated by saving these preferences.</p>
+  <p>{leadAlerts?STRINGS.pages.leadAlerts.on:STRINGS.pages.leadAlerts.unavailable}</p>
   <form className="space-y-3" onSubmit={event=>{event.preventDefault();if(pending||submitted)return;setSubmitted(true);startTransition(async()=>{try{const r=await saveManagerNotifications(values);setMessage(r.message);if(r.ok)router.refresh()}catch{setMessage('Result uncertain. Refresh before trying again.')}})}}>
    <label className="block" htmlFor="manager-email-mode">Email mode</label>
    <select id="manager-email-mode" value={values.mode} disabled={pending||submitted} onChange={e=>setValues({...values,mode:e.target.value as typeof values.mode})}>
