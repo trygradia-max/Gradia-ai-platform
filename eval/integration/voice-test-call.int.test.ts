@@ -195,7 +195,7 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("voice test call guard (real Postgres
       await setShop(b.shopId, { plan: "free" })
       expect(await run(b)).toMatchObject({ ok: false, reason: "not_entitled" })
       await setShop(b.shopId, { plan: "active" })
-      await sb.from("usage_events").insert({ shop_id: b.shopId, kind: "voice_minute", quantity: 60 })
+      await sb.from("usage_events").insert({ shop_id: b.shopId, kind: "voice_minute", quantity: 400 })
       expect(await run(b)).toMatchObject({ ok: false, reason: "budget_exhausted" })
       expect(placeCall).not.toHaveBeenCalled()
       expect(await attempts(b.shopId)).toHaveLength(0)
