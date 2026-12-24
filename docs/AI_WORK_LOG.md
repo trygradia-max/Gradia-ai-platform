@@ -3923,3 +3923,4 @@ Packages: Core $199 (5 people) and Growth $499 (20 people, calls, campaigns, Key
 Migration `20261227120000_gradia_runs.sql` must be applied before this code goes live.
 Verified: unit suite, types, lint, build, all migrations on a local PostgreSQL 16. The whole loop is in `eval/integration/gradia-runs.int.test.ts` (CI).
 Not built: the daily summary email (Home shows today's results), reading photos, Instagram and Messenger, deposits. Texts still need Twilio unblocked, so in real shops this works by email only today.
+Automatic bookings now always run the calendar conflict check and the no-overlap write, even while `NEXT_PUBLIC_GRADIA_CONFLICT_ENFORCEMENT` is off (that setting still decides for people's own approvals). CI caught it: with the setting off, Gradia could not tell whether a time was free and handed every booking to the owner.
