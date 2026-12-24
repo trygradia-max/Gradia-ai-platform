@@ -222,6 +222,7 @@ export const STRINGS = {
       removeRow: (name: string) => `Remove ${name || "this row"}`,
       typical: "Typical time. Change it to yours.",
       startingAt: "Your list says “from”. Put the price Gradia should quote.",
+      leftOut: (n: number) => (n === 1 ? "One has no price or time yet, so it won't be added. Fill it in now or add it later." : `${n} have no price or time yet, so they won't be added. Fill them in now or add them later.`),
       incomplete: "Every service needs a price and how long it takes.",
       needs: "Needs a price or a time",
       startOver: "Start over",

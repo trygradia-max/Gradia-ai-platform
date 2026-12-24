@@ -11,9 +11,9 @@ describe("one home for every model", () => {
     expect(named).toEqual([])
   })
   it("a default has to be on the scorecard, and a scored one has to pass", () => {
-    const { models } = JSON.parse(readFileSync("docs/model-scorecard.json", "utf8")) as { models: Record<string, { role: string; score: number | null }> }
+    const { models } = JSON.parse(readFileSync("docs/model-scorecard.json", "utf8")) as { models: Record<string, { role: string | string[]; score: number | null }> }
     for (const [role, model] of Object.entries(MODEL_DEFAULTS)) {
-      expect(models[model], model).toMatchObject({ role })
+      expect([models[model]?.role].flat(), model).toContain(role)
       if (models[model].score !== null) expect(models[model].score).toBeGreaterThanOrEqual(95)
     }
   })

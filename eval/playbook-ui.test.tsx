@@ -41,6 +41,16 @@ describe("filling the menu", () => {
       { name: "Interior", priceDollars: 150, bySize: {}, minutes: 120 },
     ])
   })
+  it("a long list is saved as far as it goes, and says what's left out", async () => {
+    render(<MenuFiller readerOn={false} />)
+    press(T.menu.ways.paste)
+    fireEvent.change(screen.getByLabelText(T.menu.pasteLabel), { target: { value: "Full Detail $250 4 hours\nPet Hair Removal $25\nExtreme Restoration $650" } })
+    press(T.menu.read)
+    expect(screen.getByText(T.menu.leftOut(1))).toBeTruthy()
+    press(T.looksRight)
+    await waitFor(() => expect(actions.saveMenu).toHaveBeenCalledOnce())
+    expect((actions.saveMenu.mock.calls[0][0] as { name: string; minutes: number }[]).map((r) => [r.name, r.minutes])).toEqual([["Full Detail", 240], ["Pet Hair Removal", 30]])
+  })
   it("the common list has no prices in it, and adds only what the owner priced", async () => {
     render(<MenuFiller readerOn={false} />)
     press(T.menu.ways.common)
