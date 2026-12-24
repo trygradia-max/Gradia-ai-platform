@@ -36,7 +36,9 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("the conversation agent", () => {
     const password = randomUUID()
     shop = await seedShop(db, { password }); other = await seedShop(db)
     owner = await ownerSessionClient(shop.email, password)
-    expect((await db.from("shops").update({ name: "Fictional Detail Co", timezone: "America/Los_Angeles", twilio_phone_number: "+15550003333", quiet_hours_start: 0, quiet_hours_end: 0 }).eq("id", shop.shopId)).error).toBeNull()
+    expect((await db.from("shops").update({ name: "Fictional Detail Co", timezone: "America/Los_Angeles", twilio_phone_number: "+15550003333", quiet_hours_start: 0, quiet_hours_end: 0,
+      // Open times are only offered where the hours and calendar are known.
+      settings: { calendar: { only_gradia: true, working_hours: { mon: { open: "09:00", close: "17:00" }, tue: { open: "09:00", close: "17:00" }, wed: { open: "09:00", close: "17:00" }, thu: { open: "09:00", close: "17:00" }, fri: { open: "09:00", close: "17:00" }, sat: null, sun: null } } } }).eq("id", shop.shopId)).error).toBeNull()
     row = (await db.from("shops").select("*").eq("id", shop.shopId).single()).data as ConversationShop
     const c = await db.from("customers").insert({ shop_id: shop.shopId, name: "Ada Fictional", phone, do_not_contact: false }).select("id").single()
     expect(c.error).toBeNull(); customer = c.data!.id
