@@ -1,7 +1,7 @@
 import { ChatAnthropic } from "@langchain/anthropic"
 import { ChatPromptTemplate } from "@langchain/core/prompts"
 import { z } from "zod"
-import { modelFor } from "@/lib/models"
+import { modelFor, withTemperature } from "@/lib/models"
 
 export type ExtractedLeadJson = {
   name: string
@@ -223,7 +223,7 @@ async function extractWithModel(
 ): Promise<ExtractedLeadJson> {
   const baseModel = new ChatAnthropic({
     model: modelId,
-    temperature: 0,
+    ...withTemperature(modelId, 0),
     maxTokens: 1024,
     apiKey: anthropicApiKey(),
   })

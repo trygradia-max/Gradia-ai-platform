@@ -26,7 +26,7 @@ import { z } from "zod"
 import { GRADIA_SIGNATURE_RULE, GRADIA_VOICE } from "@/lib/persona"
 import { describePrice } from "@/lib/service-pricing"
 import type { ServiceRow } from "@/lib/types/database"
-import { modelFor } from "@/lib/models"
+import { modelFor, withTemperature } from "@/lib/models"
 
 // Sonnet 4.6 — a stronger, independent model than the Haiku drafters, so the
 // verifier is a real second opinion. Unmetered plumbing (runs once per draft).
@@ -123,7 +123,7 @@ function defaultInvoke(): CriticInvoke | null {
   if (!apiKey) return null
   const llm = new ChatAnthropic({
     model: CLAUDE_MODEL,
-    temperature: 0,
+    ...withTemperature(CLAUDE_MODEL, 0),
     maxTokens: 400,
     apiKey,
   }).withStructuredOutput(verdictSchema, { name: TOOL_NAME })

@@ -2,7 +2,7 @@ import { ChatAnthropic } from "@langchain/anthropic"
 import { z } from "zod"
 
 import type { ShopKnowledgeRow } from "@/lib/types/database"
-import { modelFor } from "@/lib/models"
+import { modelFor, withTemperature } from "@/lib/models"
 
 /**
  * How Gradia gets better at a shop's way of working. An owner's edit becomes one suggested house rule, the owner
@@ -57,7 +57,7 @@ Write the rule as one short instruction that says exactly what the edit shows an
 function defaultInvoke(): Invoke | null {
   const apiKey = process.env.ANTHROPIC_API_KEY?.trim()
   if (!apiKey) return null
-  const llm = new ChatAnthropic({ model: MODEL, temperature: 0, maxTokens: 250, apiKey, maxRetries: 1 }).withStructuredOutput(answer, { name: "house_rule" })
+  const llm = new ChatAnthropic({ model: MODEL, ...withTemperature(MODEL, 0), maxTokens: 250, apiKey, maxRetries: 1 }).withStructuredOutput(answer, { name: "house_rule" })
   return async ({ before, after }) =>
     answer.parse(await llm.invoke([["system", SYSTEM], ["human", `<drafted>\n${before}\n</drafted>\n\n<owner_sent>\n${after}\n</owner_sent>`]]))
 }

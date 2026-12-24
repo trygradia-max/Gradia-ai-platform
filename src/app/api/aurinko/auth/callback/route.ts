@@ -23,6 +23,7 @@ import { parseGoogleAccess, withGoogleAccess } from "@/lib/google-access"
 import { finishOauth } from "@/lib/oauth-popup"
 import { safeInternalPath } from "@/lib/safe-internal-path"
 import { matchesConnectionState } from "@/lib/connection-state"
+import { pickedCalendars } from "@/lib/shop-calendars"
 import { requireShop, requireUser } from "@/lib/shop"
 import { createClient } from "@/lib/supabase/server"
 
@@ -155,7 +156,7 @@ export async function GET(request: Request) {
   const supabase = await createClient()
   const { data: current, error: readErr } = await supabase
     .from("shops")
-    .select("settings")
+    .select("settings, aurinko_account_id")
     .eq("id", shop.id)
     .eq("owner_id", owner.id)
     .maybeSingle()
@@ -163,7 +164,11 @@ export async function GET(request: Request) {
     console.error("[aurinko callback] shop settings read failed")
     return failed("save_failed")
   }
-  const settings = (current as { settings: Record<string, unknown> | null }).settings ?? {}
+  const before = current as { settings: Record<string, unknown> | null; aurinko_account_id: number | null }
+  const settings = before.settings ?? {}
+  // A different Google account has different calendars. The same one keeps what the owner picked.
+  const keep = before.aurinko_account_id === account.id && pickedCalendars(settings)
+  const next = keep ? settings : { ...settings, calendar: { ...((settings.calendar ?? {}) as Record<string, unknown>), google: { choose: true } } }
 
   const { data: saved, error: updateErr } = await supabase
     .from("shops")
@@ -173,7 +178,7 @@ export async function GET(request: Request) {
       aurinko_access_token_enc: encryptedToken,
       aurinko_token_expires_at: token.expiresAt,
       aurinko_subscription_id: subscriptionId,
-      settings: withGoogleAccess(settings, access),
+      settings: withGoogleAccess(next, access),
     })
     .eq("id", shop.id)
     .eq("owner_id", owner.id)

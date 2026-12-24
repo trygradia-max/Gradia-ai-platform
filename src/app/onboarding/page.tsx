@@ -16,6 +16,7 @@ import { STRINGS } from "@/lib/strings"
 import { getOptionalShop, requireUser } from "@/lib/shop"
 import { loadLearnedHours } from "@/lib/data/playbook"
 import { usesOnlyGradia } from "@/lib/playbook"
+import { needsCalendarPick, pickedCalendars, readCalendars } from "@/lib/shop-calendars"
 import { shopDate } from "@/lib/shop-day"
 import { readShopTimeZone } from "@/lib/shop-time-zone"
 import { createClient } from "@/lib/supabase/server"
@@ -131,6 +132,8 @@ async function loadConnections(
     optIn: marketingOptInFor(shop.name ?? ""),
     menuReader: FEATURES.menuReader,
     onlyGradia: usesOnlyGradia(shop.settings),
+    calendarChoose: needsCalendarPick(shop.settings),
+    calendarNames: pickedCalendars(shop.settings) ? readCalendars(shop.settings).read.map((c) => c.name) : [],
     today,
     ...learned,
   }

@@ -435,15 +435,24 @@ export type AurinkoCalendarEvent = {
   location: string | null
   /** The dates of an all-day entry, last day included. Its start and end are then null; read it with `eventSpan`. */
   allDay?: { from: string; to: string }
+  /** Marked as free time, or a cancelled meeting. It takes nothing up. */
+  free?: boolean
+  /** On a calendar other than the shop's main one, when several are read. */
+  side?: boolean
 }
 
 type RawCalendarEvent = {
   id?: string
   subject?: string | null
-  start?: { dateTime?: string | null; date?: string | null; timezone?: string | null } | string | null
-  end?: { dateTime?: string | null; date?: string | null; timezone?: string | null } | string | null
+  start?: RawEventTime
+  end?: RawEventTime
   location?: string | null
+  /** "free" is an entry its owner marked as not taking up their time. */
+  showAs?: string | null
+  meetingInfo?: { canceled?: boolean | null } | null
 }
+/** `dateOnly` is what the provider sends for an all-day entry. */
+type RawEventTime = { dateTime?: string | null; dateOnly?: string | null; date?: string | null; timezone?: string | null } | string | null
 
 /** ISO datetime carries its own UTC anchor: `Z` or a ±hh[:]mm offset. */
 const HAS_UTC_ANCHOR = /(Z|[+-]\d{2}:?\d{2})$/
@@ -523,7 +532,7 @@ function normalizeEventDateTime(
 const DATE_ONLY = /^(\d{4}-\d{2}-\d{2})(?:T00:00(?::00(?:\.0+)?)?)?$/
 /** The dates an all-day event covers, last day included, or null for a timed one. It has no time zone: the shop's applies. */
 function allDayDates(raw: RawCalendarEvent): { from: string; to: string } | null {
-  const date = (v: RawCalendarEvent["start"]) => DATE_ONLY.exec((typeof v === "string" ? v : (v?.date ?? v?.dateTime ?? "")).trim())?.[1] ?? null
+  const date = (v: RawCalendarEvent["start"]) => DATE_ONLY.exec((typeof v === "string" ? v : (v?.dateOnly ?? v?.date ?? v?.dateTime ?? "")).trim())?.[1] ?? null
   const from = date(raw.start)
   const until = date(raw.end)
   if (!from || !until || until < from) return null
@@ -534,8 +543,11 @@ function allDayDates(raw: RawCalendarEvent): { from: string; to: string } | null
 
 function normalizeEvent(raw: RawCalendarEvent): AurinkoCalendarEvent {
   const allDay = allDayDates(raw)
-  if (allDay) return { id: raw.id ?? "", subject: raw.subject ?? null, start: null, end: null, location: raw.location ?? null, allDay }
+  // Google marks every all-day entry "free" unless somebody changes it, so that only means something on a timed one.
+  const free = raw.meetingInfo?.canceled === true || (!allDay && raw.showAs === "free") ? { free: true } : {}
+  if (allDay) return { id: raw.id ?? "", subject: raw.subject ?? null, start: null, end: null, location: raw.location ?? null, allDay, ...free }
   return {
+    ...free,
     id: raw.id ?? "",
     subject: raw.subject ?? null,
     start: normalizeEventDateTime(raw.start),
@@ -544,39 +556,49 @@ function normalizeEvent(raw: RawCalendarEvent): AurinkoCalendarEvent {
   }
 }
 
-/**
- * Lists events from a calendar in a time range. Aurinko's range
- * endpoint is POST /v1/calendars/{id}/events/range with timeMin/
- * timeMax in ISO 8601.
- */
+async function getPage<T>(path: string, query: Record<string, string>, accessToken: string, signal?: AbortSignal | null): Promise<{ records: T[]; next: string | null }> {
+  const res = await fetch(`${AURINKO_API_BASE}${path}?${new URLSearchParams(query)}`, {
+    headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" },
+    signal: signal ?? null,
+  })
+  const body = await res.text()
+  if (!res.ok) throw new AurinkoError(res.status, `Calendar read failed: ${body.slice(0, 200)}`)
+  const page = JSON.parse(body) as { records?: T[]; nextPageToken?: string | null }
+  if (!Array.isArray(page.records)) throw new AurinkoError(502, "Calendar read returned no list")
+  return { records: page.records, next: page.nextPageToken?.trim() || null }
+}
+
+const MAX_PAGES = 40
+/** Every page, or an error. A calendar read halfway would show busy time as free. */
+async function getAll<T>(path: string, query: Record<string, string>, accessToken: string, signal?: AbortSignal | null): Promise<T[]> {
+  const out: T[] = []
+  let pageToken: string | null = null
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    const got: { records: T[]; next: string | null } = await getPage<T>(path, pageToken ? { ...query, pageToken } : query, accessToken, signal)
+    out.push(...got.records)
+    if (!got.next) return out
+    pageToken = got.next
+  }
+  throw new AurinkoError(502, "Calendar read has too many pages")
+}
+
+/** Lists events from one calendar in a time range. Endpoint: GET /v1/calendars/{id}/events/range, a page at a time. */
 export async function listCalendarEvents(
   accessToken: string,
   calendarId: string,
   range: { timeMin: string; timeMax: string },
   options?: { signal?: AbortSignal }
 ): Promise<AurinkoCalendarEvent[]> {
-  const url = `${AURINKO_API_BASE}/calendars/${encodeURIComponent(
-    calendarId
-  )}/events/range`
-  const res = await fetch(url, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    body: JSON.stringify({
-      timeMin: range.timeMin,
-      timeMax: range.timeMax,
-    }),
-    signal: options?.signal ?? null,
-  })
-  const body = await res.text()
-  if (!res.ok) {
-    throw new AurinkoError(res.status, `Event list failed: ${body.slice(0, 200)}`)
-  }
-  const obj = JSON.parse(body) as { records?: RawCalendarEvent[] }
-  return (obj.records ?? []).map(normalizeEvent)
+  const records = await getAll<RawCalendarEvent>(`/calendars/${encodeURIComponent(calendarId)}/events/range`, { timeMin: range.timeMin, timeMax: range.timeMax }, accessToken, options?.signal)
+  return records.map(normalizeEvent)
+}
+
+export type AurinkoCalendar = { id: string; name: string; primary: boolean; /** Gradia may add events to it. */ writable: boolean }
+
+/** Every calendar this account can see, shared ones included. Endpoint: GET /v1/calendars. */
+export async function listCalendars(accessToken: string, options?: { signal?: AbortSignal }): Promise<AurinkoCalendar[]> {
+  const records = await getAll<{ id?: string; name?: string | null; primary?: boolean | null; accessRole?: string | null }>("/calendars", { withShared: "true" }, accessToken, options?.signal)
+  return records.flatMap((c) => (c.id ? [{ id: c.id, name: c.name?.trim() || "Untitled calendar", primary: c.primary === true, writable: c.accessRole === "owner" || c.accessRole === "writer" }] : []))
 }
 
 export type CreateEventInput = {

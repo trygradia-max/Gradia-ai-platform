@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 
-import { MODEL_DEFAULTS, modelFor } from "@/lib/models"
+import { MODEL_DEFAULTS, modelFor, withTemperature } from "@/lib/models"
 
 describe("one home for every model", () => {
   it("no other file names one", () => {
@@ -22,5 +22,19 @@ describe("one home for every model", () => {
     expect(modelFor("smart", { GRADIA_LLM_MODEL: "older-name" })).toBe("older-name")
     expect(modelFor("smart", { GRADIA_MODEL_SMART: "" })).toBe(MODEL_DEFAULTS.smart)
     expect(modelFor("search", { GRADIA_MODEL_SEARCH: "x" })).toBe(MODEL_DEFAULTS.search)
+  })
+})
+
+describe("the wording setting", () => {
+  it("goes only to models that take it: newer ones refuse the whole request over it", () => {
+    expect(withTemperature("claude-haiku-4-5-20251001", 0)).toEqual({ temperature: 0 })
+    expect(withTemperature("claude-sonnet-4-6", 0.4)).toEqual({ temperature: 0.4 })
+    for (const model of ["claude-haiku-5-5", "claude-sonnet-5-6", "claude-haiku-40", "gpt-4o-mini"]) expect(withTemperature(model, 0), model).toEqual({})
+  })
+  it("no model call sets it any other way", () => {
+    for (const file of readdirSync("src/lib", { recursive: true }).map(String).filter((f) => f.endsWith(".ts"))) {
+      const code = readFileSync(`src/lib/${file}`, "utf8")
+      for (const call of code.split("new ChatAnthropic(").slice(1)) expect(call.slice(0, 200), file).not.toMatch(/temperature:/)
+    }
   })
 })

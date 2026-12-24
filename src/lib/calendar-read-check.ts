@@ -80,17 +80,14 @@ export async function probePrimaryCalendarRead(
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
-    const res = await fetchImpl(`${apiBase()}/calendars/primary/events/range`, {
-      method: "POST",
+    const res = await fetchImpl(`${apiBase()}/calendars/primary/events/range?${new URLSearchParams({
+      timeMin: now.toISOString(),
+      timeMax: new Date(now.getTime() + CALENDAR_READ_WINDOW_MS).toISOString(),
+    })}`, {
       headers: {
         Authorization: `Bearer ${accessToken}`,
-        "Content-Type": "application/json",
         Accept: "application/json",
       },
-      body: JSON.stringify({
-        timeMin: now.toISOString(),
-        timeMax: new Date(now.getTime() + CALENDAR_READ_WINDOW_MS).toISOString(),
-      }),
       cache: "no-store",
       redirect: "error",
       signal: controller.signal,

@@ -75,6 +75,12 @@ export function acceptTurn(value: z.infer<typeof schema>, context: Pick<Conversa
   return { ok: true, value: { action: "reply", text: checked.text } }
 }
 
+/** Adds the shop's name when the reply doesn't say it already. */
+export function signed(text: string, shopName: string | null): string {
+  const name = shopName?.trim()
+  return !name || text.toLowerCase().includes(name.toLowerCase()) ? text : `${text.trimEnd()} ${signatureLine(shopName)}`
+}
+
 export async function writeTurn(context: ConversationContext, deps: { client?: BoundaryModelClient } = {}): Promise<BoundaryResult<Turn>> {
   const known = [context.customer.phone, context.customer.email]
   const talk = context.messages
@@ -82,7 +88,7 @@ export async function writeTurn(context: ConversationContext, deps: { client?: B
     .join("\n")
   const facts = prepareForModel(context.facts, { maxLength: 4_000, known })
   const first = prepareForModel(context.customer.name ?? "", { maxLength: 40, singleLine: true, known }).split(" ")[0]
-  return runBoundaryTask({
+  const result = await runBoundaryTask({
     task: "continue_conversation",
     toolName: "conversation_turn",
     schema,
@@ -95,4 +101,6 @@ export async function writeTurn(context: ConversationContext, deps: { client?: B
     timeoutMs: 25_000,
     accept: (value) => acceptTurn(value, { openings: context.openings, facts }),
   }, deps.client)
+  // The person always sees who is writing, whether or not the model remembered.
+  return result.status === "ok" && result.value.action === "reply" ? { ...result, value: { ...result.value, text: signed(result.value.text, context.shopName) } } : result
 }

@@ -45,6 +45,8 @@ export type SetupConnections = {
   hasServices: boolean
   menuReader: boolean
   onlyGradia: boolean
+  calendarChoose: boolean
+  calendarNames: string[]
   lastRead: string | null
   /** What the calendar suggests, or what is saved, ready to check. */
   hours: ShopHours
@@ -64,6 +66,8 @@ const NOTHING_CONNECTED: SetupConnections = {
   hasServices: false,
   menuReader: false,
   onlyGradia: false,
+  calendarChoose: false,
+  calendarNames: [],
   lastRead: null,
   hours: { hours: DEFAULT_WORKING_HOURS, openHolidays: false, bays: 1, daysOff: [] },
   hoursLearned: 0,
@@ -187,7 +191,7 @@ export function OnboardingWizard({
                 available={connections.calendarAvailable}
                 problem={connections.calendarProblem}
                 zone={readShopTimeZone(liveShop).zone}
-                facts={{ connected: connections.calendarConnected, available: connections.calendarAvailable, onlyGradia: connections.onlyGradia, demo: false, lastRead: connections.lastRead }}
+                facts={{ connected: connections.calendarConnected, available: connections.calendarAvailable, onlyGradia: connections.onlyGradia, demo: false, choose: connections.calendarChoose, names: connections.calendarNames, lastRead: connections.lastRead }}
                 onBack={() => void remember(beside(-1))}
                 onContinue={() => void remember(beside(1))}
               />

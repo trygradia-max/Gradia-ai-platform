@@ -34,11 +34,12 @@ export function PlaybookView({ p, readerOn, emailOn }: { p: PlaybookData; reader
           <ul className="mt-3 grid gap-3">
             {BASICS.map((key) => {
               const done = !p.missing.includes(key)
+              const say = key === "calendar" && p.calendar.choose ? T.basics.pick : T.basics[key]
               return (
                 <li key={key} className="flex items-start gap-3">
                   {done ? <Check className="mt-0.5 size-4 shrink-0 text-status-success-fg" aria-label="Done" /> : <CircleDashed className="mt-0.5 size-4 shrink-0 text-status-warning-fg" aria-label="To do" />}
                   <div className="min-w-0">
-                    {done ? <p className="text-sm text-muted-foreground">{T.basics[key].title}</p> : <><a href={`#${key}`} className="text-sm font-medium text-accent-text underline-offset-4 hover:underline">{T.basics[key].title}</a><p className="text-sm text-muted-foreground">{T.basics[key].body}</p></>}
+                    {done ? <p className="text-sm text-muted-foreground">{say.title}</p> : <><a href={`#${key}`} className="text-sm font-medium text-accent-text underline-offset-4 hover:underline">{say.title}</a><p className="text-sm text-muted-foreground">{say.body}</p></>}
                   </div>
                 </li>
               )

@@ -3,6 +3,7 @@
  * rules are in the database (`playbook_missing`), which is what stops Gradia from being started too early.
  */
 import { connectionStatus } from "@/lib/data/connections"
+import { needsCalendarPick } from "@/lib/shop-calendars"
 import { addDaysToKey, weekdayOfKey, type DateKey } from "@/lib/shop-day"
 import type { ServiceRow, ShopRow } from "@/lib/types/database"
 
@@ -81,7 +82,7 @@ export const menuConfirmed = (settings: Settings): boolean => confirmed(settings
 
 /** Gradia can see everything that fills this shop's day. */
 export const calendarKnown = (shop: Parameters<typeof connectionStatus>[0] & Partial<Pick<ShopRow, "settings" | "is_demo">>): boolean =>
-  shop?.is_demo === true || usesOnlyGradia(shop?.settings) || connectionStatus(shop).calendar.connected
+  shop?.is_demo === true || (connectionStatus(shop).calendar.connected ? !needsCalendarPick(shop?.settings) : usesOnlyGradia(shop?.settings))
 
 type MenuFacts = Pick<ServiceRow, "price_cents" | "duration_minutes" | "active"> & Partial<Pick<ServiceRow, "base_price_by_size">>
 export const priceable = (s: MenuFacts): boolean => s.active !== false && Number(s.duration_minutes) > 0 && (s.price_cents > 0 || Object.values(s.base_price_by_size ?? {}).some((c) => Number(c) > 0))

@@ -31,7 +31,7 @@ import {
   type BoundaryResult,
 } from "@/lib/provider-boundary"
 import { formatDateTime } from "@/lib/shop-day"
-import { modelFor } from "@/lib/models"
+import { modelFor, withTemperature } from "@/lib/models"
 
 const CLAUDE_MODEL = modelFor("fast")
 const TOOL_NAME = "draft_email_reply"
@@ -179,7 +179,7 @@ export async function draftCustomEmailForCustomer(input: {
 }): Promise<EmailDraft | null> {
   const llm = new ChatAnthropic({
     model: CLAUDE_MODEL,
-    temperature: 0.4,
+    ...withTemperature(CLAUDE_MODEL, 0.4),
     maxTokens: 1024,
     apiKey: anthropicKey(),
   }).withStructuredOutput(customEmailSchema, { name: CUSTOM_EMAIL_TOOL })
@@ -264,7 +264,7 @@ export async function draftAppointmentReminderEmail(input: {
 }): Promise<EmailDraft | null> {
   const llm = new ChatAnthropic({
     model: CLAUDE_MODEL,
-    temperature: 0.4,
+    ...withTemperature(CLAUDE_MODEL, 0.4),
     maxTokens: 1024,
     apiKey: anthropicKey(),
   }).withStructuredOutput(reminderSchema, { name: REMINDER_TOOL })

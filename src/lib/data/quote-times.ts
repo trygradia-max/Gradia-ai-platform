@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 
-import { getAccessTokenForShop, listCalendarEvents } from "@/lib/aurinko"
+import { getAccessTokenForShop } from "@/lib/aurinko"
+import { listShopEvents } from "@/lib/shop-calendars"
 import { appointmentBusyRange, isBusyStatus } from "@/lib/availability"
 import { eventSpan } from "@/lib/calendar-span"
 import { connectionStatus } from "@/lib/data/connections"
@@ -109,9 +110,9 @@ async function readGoogleBusy(
   if (!connectionStatus(shop).calendar.connected) return []
   const token = await getAccessTokenForShop(db, shop)
   if (!token) return null
-  const events = await listCalendarEvents(
+  const events = await listShopEvents(
     token,
-    "primary",
+    shop.settings,
     { timeMin: range.start.toISOString(), timeMax: range.end.toISOString() },
     { signal: AbortSignal.timeout(GOOGLE_TIMEOUT_MS) }
   )

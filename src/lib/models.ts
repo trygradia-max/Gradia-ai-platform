@@ -35,3 +35,10 @@ export function modelFor(role: ModelRole, env: Record<string, string | undefined
   }
   return DEFAULTS[role]
 }
+
+/**
+ * How much a model varies its wording. Models from the 5 series on refuse the setting outright, so it is only sent to
+ * the ones that take it. Found by the scorecard: every short task failed on the newer models because of it.
+ */
+export const withTemperature = (model: string, temperature: number): { temperature?: number } =>
+  /^claude-(haiku|sonnet|opus)-4\b/.test(model) ? { temperature } : {}
