@@ -705,7 +705,8 @@ async function evaluateConflictGate(
   exec: CalendarExecutionContext,
   range: { start: Date; end: Date; excludeAppointmentId?: string | null }
 ): Promise<ConflictGateResult> {
-  if (!FEATURES.conflictEnforcement) {
+  // The setting is about people's own approvals. Nothing books by itself without this check.
+  if (!FEATURES.conflictEnforcement && exec.context !== "automatic") {
     return { allowed: true, summary: null, override: null }
   }
   const checkedAt = new Date().toISOString()
@@ -1707,7 +1708,7 @@ async function executeBookAppointment(
       serviceName: proposal.service,
       timezone: proposal.timezone,
       // Overlap refusal follows the rollout flag; lock + idempotency always on.
-      enforceConflicts: FEATURES.conflictEnforcement,
+      enforceConflicts: FEATURES.conflictEnforcement || exec.context === "automatic",
     })
   } catch (err) {
     // Persistence failure: never "executed" without a durable row.

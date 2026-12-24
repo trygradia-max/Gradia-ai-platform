@@ -264,7 +264,7 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("shops protected columns are server-w
         await resetA()
         const v1 = c.server()
         await serverSet({ [c.col]: v1 })
-        expect((await row())[c.col]).toEqual(c.col.endsWith("_at") || c.col === "credit_period_start" ? expect.any(String) : v1)
+        expect((await row())[c.col]).toEqual(c.col.endsWith("_at") || c.col === "credit_period_start" || c.col === "run_since" ? expect.any(String) : v1)
         if (c.cleared !== undefined) {
           await serverSet({ [c.col]: c.cleared })
           expect((await row())[c.col]).toBeNull()

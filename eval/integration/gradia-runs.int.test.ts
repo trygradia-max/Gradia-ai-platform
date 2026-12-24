@@ -106,7 +106,7 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("Gradia does the work", () => {
     const after = await work(demo)
     const { data: job, error } = await db.from("appointments").select("id, scheduled_at, duration_minutes, customer_id").eq("shop_id", demo.shopId).maybeSingle()
     expect(error).toBeNull()
-    expect(job, JSON.stringify([after, (await db.from("pending_actions").select("action_type, status, run_note, conflict_summary").eq("shop_id", demo.shopId)).data])).toMatchObject({ duration_minutes: 180, customer_id: quote!.customer_id })
+    expect(job, JSON.stringify([after, (await db.from("pending_actions").select("action_type, status, run_note").eq("shop_id", demo.shopId)).data])).toMatchObject({ duration_minutes: 180, customer_id: quote!.customer_id })
     expect(Date.parse(job!.scheduled_at)).toBe(when.getTime())
     expect((await db.from("pending_actions").select("status, resolution").eq("shop_id", demo.shopId).eq("payload->>source", "booking_confirmation")).data).toEqual([{ status: "approved", resolution: "auto" }])
     noProvider()

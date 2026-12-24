@@ -153,11 +153,14 @@ async function messageHold(db: SupabaseClient, shop: RunShop, card: Card, now: D
   return null
 }
 
-/** By itself, Gradia books only a time that is certainly open: every calendar was read and nothing at all is in the way. */
+/**
+ * By itself, Gradia books only a time that is certainly open: every calendar was read and nothing at all is in the way.
+ * This check always runs here, whatever the conflict setting for people's own approvals says.
+ */
 async function bookingHold(db: SupabaseClient, shop: RunShop, card: Card, now: Date): Promise<Outcome | null> {
   const start = new Date(String(card.payload.iso_start_time ?? ""))
   if (Number.isNaN(start.getTime()) || start <= now) return { did: "ask", note: T.why.timePassed }
-  const { summary } = await stagingAvailability(db, shop.id, { start, end: new Date(start.getTime() + Number(card.payload.duration_minutes) * 60_000), path: "run:book" })
+  const { summary } = await stagingAvailability(db, shop.id, { start, end: new Date(start.getTime() + Number(card.payload.duration_minutes) * 60_000), path: "run:book", enabled: true })
   if (!summary || summary.error || (summary.calendar === "unchecked" && summary.calendar_unchecked_reason !== "not_connected")) return { did: "ask", note: T.why.calendarUnread }
   return summary.conflicts.length > 0 ? { did: "ask", note: T.why.timeTaken } : null
 }
