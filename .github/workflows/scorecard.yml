@@ -1,7 +1,7 @@
 name: scorecard
 
 # Scores Gradia's AI on its own test questions with real model calls. Costs model usage, so it only runs when somebody
-# starts it, or pushes a branch named scorecard/*. Needs the repository secret ANTHROPIC_API_KEY.
+# starts it, or pushes a branch named scorecard/*. Needs the repository secret ANTHROPIC_API_KEY (or CLAUDE_API).
 on:
   workflow_dispatch:
     inputs:
@@ -35,7 +35,7 @@ jobs:
       - run: npm ci
       - name: Score
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY || secrets.CLAUDE_API }}
           GRADIA_MODEL_FAST: ${{ inputs.fast || matrix.fast }}
           GRADIA_MODEL_SMART: ${{ inputs.smart || matrix.smart }}
         run: npm run scorecard -- --record
