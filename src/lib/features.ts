@@ -49,6 +49,13 @@ export const FEATURES = {
   get superAgent(): boolean {
     return process.env.GRADIA_SUPER_AGENT?.trim() === "true"
   },
+  /**
+   * Setup can read a shop's website or a photo of its price list into a menu to check. A new prompt, so it waits for
+   * its live test (eval/menu-reader.eval.test.ts). Pasting a price list works without it. Exact "true" only.
+   */
+  get menuReader(): boolean {
+    return process.env.GRADIA_MENU_READER?.trim() === "true"
+  },
   /** Whether an owner can buy or change a package. Exact "true" only, so real cards wait for the founder's yes. */
   get checkout(): boolean {
     return process.env.GRADIA_CHECKOUT?.trim() === "true"

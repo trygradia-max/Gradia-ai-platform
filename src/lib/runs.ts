@@ -15,6 +15,7 @@ import { stagingAvailability } from "@/lib/availability"
 import { creditStop } from "@/lib/credits"
 import { canEmail, canText, ROUTE_SHOP_COLUMNS, type RouteShop } from "@/lib/follow-up-route"
 import { pricedSizes } from "@/lib/lead-answer"
+import { calendarKnown, hoursConfirmed, menuConfirmed } from "@/lib/playbook"
 import { GRADIA_QUOTE_SOURCE, sendQuoteMessage } from "@/lib/quote-send"
 import type { QuotableService } from "@/lib/quotes"
 import { isQuietHours } from "@/lib/send-policy"
@@ -158,6 +159,7 @@ async function messageHold(db: SupabaseClient, shop: RunShop, card: Card, now: D
  * This check always runs here, whatever the conflict setting for people's own approvals says.
  */
 async function bookingHold(db: SupabaseClient, shop: RunShop, card: Card, now: Date): Promise<Outcome | null> {
+  if (!calendarKnown(shop) || !hoursConfirmed(shop.settings)) return { did: "ask", note: T.why.playbook }
   const start = new Date(String(card.payload.iso_start_time ?? ""))
   if (Number.isNaN(start.getTime()) || start <= now) return { did: "ask", note: T.why.timePassed }
   const { summary } = await stagingAvailability(db, shop.id, { start, end: new Date(start.getTime() + Number(card.payload.duration_minutes) * 60_000), path: "run:book", enabled: true })
@@ -172,7 +174,8 @@ async function bookingHold(db: SupabaseClient, shop: RunShop, card: Card, now: D
  */
 export async function sendMenuQuote(db: SupabaseClient, shop: RunShop, quoteId: string, compose?: (url: string) => { subject: string; body: string }): Promise<boolean> {
   const baseUrl = configuredAppOrigin()
-  if (!baseUrl) return false
+  // Prices nobody has confirmed (a starter menu, a website read) are never sent.
+  if (!baseUrl || !menuConfirmed(shop.settings)) return false
   const { data, error } = await db.from("quotes").select("id, status, is_range, total_cents, line_items, customer_id, vehicle_id, internal_note").eq("shop_id", shop.id).eq("id", quoteId).maybeSingle()
   const quote = data as { status: string; is_range: boolean; total_cents: number; line_items: QuoteLineItem[] | null; customer_id: string; vehicle_id: string | null; internal_note: string | null } | null
   const lines = quote?.line_items ?? []

@@ -2,6 +2,7 @@ import { getAccessTokenForShop, listCalendarEvents } from "@/lib/aurinko"
 import { connectionStatus } from "@/lib/data/connections"
 import { toGoogleWeek, type GoogleWeek } from "@/lib/google-week"
 import { requireShop } from "@/lib/shop"
+import { resolveTimeZone } from "@/lib/shop-day"
 import { createClient } from "@/lib/supabase/server"
 import type { ShopRow } from "@/lib/types/database"
 
@@ -9,7 +10,7 @@ const TIMEOUT_MS = 6_000
 
 type ShopFields = Pick<
   ShopRow,
-  "id" | "aurinko_account_id" | "aurinko_access_token_enc" | "aurinko_token_expires_at"
+  "id" | "timezone" | "aurinko_account_id" | "aurinko_access_token_enc" | "aurinko_token_expires_at"
 >
 
 /**
@@ -23,7 +24,7 @@ export async function loadGoogleWeek(range: { startIso: string; endIso: string }
     const db = await createClient()
     const { data, error } = await db
       .from("shops")
-      .select("id, aurinko_account_id, aurinko_access_token_enc, aurinko_token_expires_at")
+      .select("id, timezone, aurinko_account_id, aurinko_access_token_enc, aurinko_token_expires_at")
       .eq("id", shop.id)
       .maybeSingle()
     if (error || !data) return { state: "unavailable" }
@@ -48,7 +49,7 @@ export async function loadGoogleWeek(range: { startIso: string; endIso: string }
     ])
     if (mirrored.error) return { state: "unavailable" }
     const ids = new Set(((mirrored.data as { aurinko_event_id: string }[] | null) ?? []).map((r) => r.aurinko_event_id))
-    return toGoogleWeek(events, ids)
+    return toGoogleWeek(events, ids, resolveTimeZone(fields.timezone).zone)
   } catch (err) {
     // The provider's message can echo account details: log the kind only.
     console.warn(`[data/google-week] read failed (${err instanceof Error ? err.name : "unknown"})`)

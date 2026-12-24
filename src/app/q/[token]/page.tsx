@@ -115,6 +115,7 @@ export default async function PublicQuotePage({
           expired={expired}
           calendarLink={calendarLink}
           openTimes={openTimes}
+          booksItself={quote.booksItself}
           shopPhone={shop.phone}
         />
 

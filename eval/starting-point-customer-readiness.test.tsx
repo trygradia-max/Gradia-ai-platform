@@ -41,7 +41,7 @@ vi.mock("@/lib/supabase/server", () => ({
 import TeamPage from "@/app/team/page"
 import { StartingPointExperience } from "@/components/gradia/starting-point/starting-point-experience"
 import { StartingPointStatusCard } from "@/components/gradia/starting-point/starting-point-status-card"
-import { WIZARD_STEP_ORDER, resolveInitialWizardStep } from "@/lib/onboarding"
+import { WIZARD_STEP_ORDER, wizardSteps, resolveInitialWizardStep } from "@/lib/onboarding"
 import { delegatedBaselineWorkspace, type TeamCapability, type TeamRole, type TeamWorkspace } from "@/lib/team-permissions"
 
 const SHOP_A = "11111111-1111-4111-8111-111111111111"
@@ -72,11 +72,12 @@ describe("wizard sequencing and legacy deep links", () => {
   const at = (stepParam: string | undefined, over: Partial<{ shop: typeof shop | null; startFresh: boolean }> = {}) =>
     resolveInitialWizardStep({ stepParam, shop: "shop" in over ? (over.shop ?? null) : shop, startFresh: over.startFresh ?? false })
 
-  it("puts the calendar, customers and leads after the shop profile", () => {
-    expect(WIZARD_STEP_ORDER).toEqual([1, 5, 6, 7])
+  it("puts the calendar, prices, hours, customers and leads after the shop profile", () => {
+    expect(WIZARD_STEP_ORDER).toEqual([1, 5, 8, 9, 6, 7])
+    expect(wizardSteps(false)).toEqual([1, 5, 8, 9, 7]) // importing needs a package; without one that step is a dead end
   })
   it("opens the newer steps by name, so the older numbers keep their meaning", () => {
-    expect([at("calendar"), at("customers"), at("leads")]).toEqual([5, 6, 7])
+    expect([at("calendar"), at("prices"), at("hours"), at("customers"), at("leads")]).toEqual([5, 8, 9, 6, 7])
     expect(at("toString")).toBe(5) // not a step name
   })
   it("opens stable step ids directly", () => {

@@ -84,7 +84,7 @@ async function ownerConflictGate(input: {
     }
   | { proceed: false; result: JobActionResult }
 > {
-  const { summary, blocking, failure } = await stagingAvailability(
+  const { summary, blocking, failure, shared } = await stagingAvailability(
     input.supabase,
     input.shopId,
     {
@@ -111,7 +111,7 @@ async function ownerConflictGate(input: {
     }
   }
   if (blocking.length === 0) {
-    return { proceed: true, overridden: false, summary, coveredIds: [] }
+    return { proceed: true, overridden: false, summary, coveredIds: shared ?? [] }
   }
   const reason = input.overrideReason?.trim()
   if (!reason) {

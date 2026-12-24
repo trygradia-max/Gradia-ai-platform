@@ -26,6 +26,7 @@ export function QuoteResponsePanel({
   calendarLink,
   openTimes,
   shopPhone,
+  booksItself = false,
 }: {
   token: string
   status: QuoteStatus
@@ -35,6 +36,8 @@ export function QuoteResponsePanel({
   /** Times the shop could do. Null means ask for a preferred time instead. */
   openTimes?: Promise<QuoteOpenTimes | null>
   shopPhone: string | null
+  /** Gradia books an open time here without anyone confirming it first. */
+  booksItself?: boolean
 }) {
   const [state, setState] = React.useState<QuoteStatus>(status)
   const [busy, setBusy] = React.useState(false)
@@ -107,7 +110,9 @@ export function QuoteResponsePanel({
         </p>
         <p className="mt-1 text-sm text-muted-foreground">
           {bookingStaged
-            ? "The shop received your preferred time. Your appointment is waiting for confirmation."
+            ? booksItself && !ownTime
+              ? T.bookingNow
+              : "The shop received your preferred time. Your appointment is waiting for confirmation."
             : calendarLink
               ? "Grab a time that works below."
               : `We'll reach out shortly to schedule.${shopPhone ? ` Or call us at ${shopPhone}.` : ""}`}
@@ -170,7 +175,7 @@ export function QuoteResponsePanel({
               </div>
             </div>
           ))}
-          <p className="text-xs text-muted-foreground">{T.timesNote(offered.zoneName)}</p>
+          <p className="text-xs text-muted-foreground">{(booksItself ? T.timesNoteBooked : T.timesNote)(offered.zoneName)}</p>
           <button
             type="button"
             onClick={() => { setWhen(""); setOwnTime(true) }}

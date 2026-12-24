@@ -94,9 +94,17 @@ describe("times on a public quote", () => {
     expect(JSON.stringify(result)).not.toMatch(/dentist|Secret/)
   })
   it("reads only the quote's own shop", async () => {
+    connect()
     await loadQuoteOpenTimes(TOKEN, NOW)
     for (const [table, col, value] of h.filters) expect([table, col, value]).toEqual(table === "quotes" ? ["quotes", "public_token", TOKEN] : [table, "shop_id", "shop-a"])
     expect(h.filters.some(([t]) => t === "appointments")).toBe(true)
+  })
+  it("offers nothing when nobody set the hours or connected a calendar: those times would be a guess", async () => {
+    expect(await loadQuoteOpenTimes(TOKEN, NOW)).toBeNull()
+    connect()
+    expect(await loadQuoteOpenTimes(TOKEN, NOW)).not.toBeNull()
+    Object.assign(h.quote!.shops as object, { settings: {} })
+    expect(await loadQuoteOpenTimes(TOKEN, NOW)).toBeNull()
   })
   it("a connected calendar that can't be read in full offers nothing instead of guessing", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {})

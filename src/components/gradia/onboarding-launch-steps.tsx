@@ -32,7 +32,7 @@ import {
 
 /**
  * Working-hours fields for the business step, plus the number and phone-help
- * steps that open from a direct link once the four-step setup is behind the
+ * steps that open from a direct link once the setup is behind the
  * owner. Each embeds the existing owner card for that job.
  */
 
@@ -83,8 +83,8 @@ export function HoursFields({ hours, onChange }: { hours: WorkingHours; onChange
       {WEEKDAYS.map((day) => {
         const h = hours[day]
         return (
-          <div key={day} className="flex min-h-11 flex-wrap items-center gap-3">
-            <span className="w-24 shrink-0 text-sm text-muted-foreground">
+          <div key={day} className="flex min-h-11 flex-wrap items-center gap-x-3">
+            <span className="w-20 flex-1 sm:w-24 sm:flex-none shrink-0 text-sm text-muted-foreground">
               {WEEKDAY_LABELS[day]}
             </span>
             <label className="flex min-h-11 items-center gap-1.5 text-xs text-muted-foreground">
@@ -97,12 +97,12 @@ export function HoursFields({ hours, onChange }: { hours: WorkingHours; onChange
               Closed
             </label>
             {h ? (
-              <>
+              <div className="flex w-full items-center gap-2 pb-2 sm:w-auto sm:pb-0">
                 <Input
                   type="time"
                   value={h.open}
                   onChange={(e) => setDay(day, { open: e.target.value })}
-                  className="h-8 w-28"
+                  className="h-11 min-w-0 flex-1 sm:h-8 sm:w-32 sm:flex-none"
                   aria-label={`${WEEKDAY_LABELS[day]} opening time`}
                 />
                 <span className="text-xs text-muted-foreground">to</span>
@@ -110,10 +110,10 @@ export function HoursFields({ hours, onChange }: { hours: WorkingHours; onChange
                   type="time"
                   value={h.close}
                   onChange={(e) => setDay(day, { close: e.target.value })}
-                  className="h-8 w-28"
+                  className="h-11 min-w-0 flex-1 sm:h-8 sm:w-32 sm:flex-none"
                   aria-label={`${WEEKDAY_LABELS[day]} closing time`}
                 />
-              </>
+              </div>
             ) : null}
           </div>
         )

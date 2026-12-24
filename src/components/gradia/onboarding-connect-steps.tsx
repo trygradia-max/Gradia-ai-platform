@@ -7,9 +7,13 @@ import { ArrowRight, CalendarDays, Check, Copy, Globe, Loader2 } from "lucide-re
 import { toast } from "sonner"
 
 import { getGoogleUpcoming } from "@/app/actions/google-calendar"
+import { setOnlyGradia } from "@/app/actions/playbook"
 import { completeOnboarding } from "@/app/actions/onboarding"
 import { configurePublicIntakeForm, listPublicIntakeForms } from "@/app/actions/public-intake-forms"
 import type { PublicFormEvidenceResult } from "@/app/actions/public-intake-tests"
+import { CalendarPanel, type CalendarFacts } from "@/components/gradia/playbook/calendar-panel"
+import { HoursForm, type ShopHours } from "@/components/gradia/playbook/hours-form"
+import { MenuFiller } from "@/components/gradia/playbook/menu-filler"
 import { RecoveryFlow } from "@/components/gradia/recovery-flow"
 import { WebsiteFormProof } from "@/components/gradia/website-form-proof"
 import type { WebsiteIntakeInitial } from "@/components/gradia/website-intake-card"
@@ -68,16 +72,24 @@ function ContinueButton({ done, onClick }: { done: boolean; onClick: () => void 
 
 // ---------- Your calendar ----------
 
-export function CalendarStep({ connected, available, problem, zone, onBack, onContinue }: {
+export function CalendarStep({ connected, available, problem, zone, facts, onBack, onContinue }: {
   connected: boolean
   available: boolean
   /** Why the last attempt didn't connect, from the return address. */
   problem: string | null
   zone: string
+  facts?: CalendarFacts
   onBack: () => void
   onContinue: () => void
 }) {
   const C = T.calendar
+  const router = useRouter()
+  async function onlyGradia() {
+    const result = await setOnlyGradia(true).catch(() => ({ ok: false as const, error: STRINGS.playbook.failed }))
+    if (!result.ok) return void toast.error(result.error)
+    router.refresh()
+    onContinue()
+  }
   return (
     <Shell title={T.steps.calendar} blurb={C.blurb} onBack={onBack} action={<ContinueButton done={connected} onClick={onContinue} />}>
       {problem && !connected ? (
@@ -85,7 +97,12 @@ export function CalendarStep({ connected, available, problem, zone, onBack, onCo
           {problem === "calendar_denied" ? C.denied : C.failed}
         </p>
       ) : null}
-      {connected ? <UpcomingEvents zone={zone} /> : available ? (
+      {connected ? (
+        <>
+          <UpcomingEvents zone={zone} />
+          {facts ? <CalendarPanel facts={facts} back="/onboarding?step=calendar" /> : null}
+        </>
+      ) : available ? (
         <div className="flex flex-col items-center gap-3 rounded-md border border-dashed border-border/60 bg-muted/10 px-6 py-10 text-center">
           <a
             href={`/api/aurinko/auth/start?access=calendar&next=${encodeURIComponent("/onboarding?step=calendar")}`}
@@ -100,6 +117,11 @@ export function CalendarStep({ connected, available, problem, zone, onBack, onCo
         <p className="rounded-md border border-border/60 bg-muted/10 px-4 py-3 text-sm text-muted-foreground">
           {STRINGS.connections.notAvailableReason.calendar}
         </p>
+      )}
+      {connected || facts?.onlyGradia ? null : (
+        <button type="button" onClick={() => void onlyGradia()} className="inline-flex min-h-11 items-center justify-self-start text-sm text-accent-text underline-offset-4 hover:underline">
+          {STRINGS.playbook.calendar.noCalendar}
+        </button>
       )}
     </Shell>
   )
@@ -138,6 +160,30 @@ function UpcomingEvents({ zone }: { zone: string }) {
         )}
       </div>
     </div>
+  )
+}
+
+// ---------- Your prices ----------
+
+/** Whatever the shop already has, turned into a menu they only have to check. */
+export function PricesStep({ hasServices, readerOn, onBack, onContinue }: { hasServices: boolean; readerOn: boolean; onBack: () => void; onContinue: () => void }) {
+  return (
+    <Shell title={T.steps.prices} blurb={T.prices.blurb} onBack={onBack} action={<ContinueButton done={hasServices} onClick={onContinue} />}>
+      {hasServices ? (
+        <p className="flex items-center gap-2 text-sm font-medium text-foreground"><Check className="size-4 text-status-success-fg" aria-hidden />{T.prices.done}</p>
+      ) : null}
+      <MenuFiller readerOn={readerOn} onSaved={onContinue} />
+    </Shell>
+  )
+}
+
+// ---------- Your hours ----------
+
+export function HoursStep({ initial, learned, today, onBack, onContinue }: { initial: ShopHours; /** Jobs on their calendar these came from. */ learned: number; today: string; onBack: () => void; onContinue: () => void }) {
+  return (
+    <Shell title={T.steps.hours} blurb={learned > 0 ? T.hours.learned(learned) : T.hours.blurb} onBack={onBack} action={<ContinueButton done={false} onClick={onContinue} />}>
+      <HoursForm key={JSON.stringify(initial)} initial={initial} today={today} onSaved={onContinue} />
+    </Shell>
   )
 }
 

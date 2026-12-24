@@ -247,3 +247,9 @@ export function zoneDisplayName(zone: string, at: Date = new Date()): string {
   }
   return zone.replace(/_/g, " ")
 }
+
+/** "Jan 4" or "Jan 4 to Jan 6". */
+export function dayOffLabel(d: { from: DateKey; to: DateKey }): string {
+  const short = (key: DateKey) => formatDateKey(key, { month: "short", day: "numeric" })
+  return d.from === d.to ? short(d.from) : `${short(d.from)} to ${short(d.to)}`
+}

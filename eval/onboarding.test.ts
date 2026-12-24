@@ -21,7 +21,7 @@ describe("deriveWizardStep — saved progress", () => {
     for (const step of [1, 5, 6, 7]) expect(deriveWizardStep({ settings: { onboarding_step: step } })).toBe(step)
   })
   it("a place saved under the earlier order, or none, resumes at the calendar", () => {
-    for (const step of [2, 3, 4, 8, "5", undefined]) expect(deriveWizardStep({ settings: { onboarding_step: step } })).toBe(5)
+    for (const step of [2, 3, 4, 10, "5", undefined]) expect(deriveWizardStep({ settings: { onboarding_step: step } })).toBe(5)
   })
 })
 

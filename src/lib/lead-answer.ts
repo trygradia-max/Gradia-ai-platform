@@ -82,10 +82,13 @@ export function buildLeadAnswer(input: {
   size: VehicleSizeClass | null
   times: QuoteOpenTimes | null
   channel: LeadAnswerChannel | null
+  /** An offer the owner is running, already worked out for this price. */
+  offer?: { title: string; savesCents: number } | null
 }): LeadAnswer {
   const { shopName, service, size, times } = input
   const item = buildQuoteLineItem(service, size)
-  const price = formatPriceUsd(item.price_cents)
+  const saves = input.offer?.savesCents ?? 0
+  const price = `${formatPriceUsd(item.price_cents - saves)}${saves > 0 ? ` with ${input.offer!.title} (usually ${formatPriceUsd(item.price_cents)})` : ""}`
   const minutes = service.duration_minutes == null ? 0 : resolveDurationMinutes({ duration_minutes: service.duration_minutes, duration_by_size: service.duration_by_size }, size)
   const name = greetingName(input.leadName)
   const vehicle = recognizedVehicle(input.vehicle)
@@ -107,7 +110,7 @@ export function buildLeadAnswer(input: {
   const subject = `Your ${service.name} quote from ${shopName}`
   const body = input.channel === "sms" ? text : email
   const digest = createHash("sha256")
-    .update(JSON.stringify(["lead-answer.v1", input.channel, service.id, size, item.price_cents, subject, body]))
+    .update(JSON.stringify(["lead-answer.v1", input.channel, service.id, size, item.price_cents - saves, subject, body]))
     .digest("hex")
-  return { totalCents: item.price_cents, minutes, openings, subject, body, digest }
+  return { totalCents: item.price_cents - saves, minutes, openings, subject, body, digest }
 }

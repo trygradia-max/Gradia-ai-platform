@@ -43,6 +43,7 @@ import { ConnectionTile } from "@/components/gradia/connection-tile"
 import { HelpTip } from "@/components/gradia/help-tip"
 import { SectionHeader } from "@/components/gradia/section-header"
 import { RunCard } from "@/components/gradia/run-card"
+import { loadMissingBasics } from "@/lib/data/playbook"
 import { loadRunToday } from "@/lib/data/run-status"
 import { AutonomyDefaultCard } from "@/components/gradia/autonomy-default-card"
 import { SimulationModeCard } from "@/components/gradia/simulation-mode-card"
@@ -132,7 +133,7 @@ export default async function SettingsPage({
   const shop = (data as ShopRow | null) ?? null
   // Where Gradia has its one switch, the older choices step aside instead of competing with it.
   const released = Boolean(shop?.run_mode)
-  const runToday = released && shop ? await loadRunToday(shopCtx.id, shop) : null
+  const [runToday, missing] = released && shop ? await Promise.all([loadRunToday(shopCtx.id, shop), shop.run_mode === "paused" ? loadMissingBasics(shopCtx.id) : null]) : [null, null]
   const autonomyDefault = readAutonomy(shop).default
   const knowledgeEntries = await listReviewedMemory(supabase, shopCtx.id)
   const mcpTokens = await listMcpTokensForCurrentShop()
@@ -239,7 +240,7 @@ export default async function SettingsPage({
       />
 
       <div className="space-y-8 pt-2">
-        {released && shop ? <RunCard state={shop} today={runToday} /> : null}
+        {released && shop ? <RunCard state={shop} today={runToday} needs={missing?.length} /> : null}
         {released ? null : (<>
         <Link href="/control-center" className="block rounded-md bg-card p-4 ring-1 ring-border">
           <span className="font-medium">Control Center policy drafts</span>

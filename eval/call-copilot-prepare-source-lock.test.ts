@@ -41,8 +41,8 @@ describe("the Prepare path (TypeScript)", () => {
     for (const f of PREPARE_FILES) expect(read(join(ROOT, f)), f).toMatch(/call-copilot|call_copilot/)
   })
 
-  it("vendor code lives only in the provider boundary: one file imports the model SDK, and the Call Copilot module imports neither it nor the boundary", () => {
-    expect(importers("@anthropic-ai/sdk")).toEqual(["src/lib/provider-boundary/call-extractor.ts"])
+  it("vendor code lives only in the provider boundary: two files import the model SDK, and the Call Copilot module imports neither it nor the boundary", () => {
+    expect(importers("@anthropic-ai/sdk")).toEqual(["src/lib/provider-boundary/call-extractor.ts", "src/lib/provider-boundary/menu-reader.ts"])
     for (const p of walk(LIB)) expect(code(read(p)), rel(p)).not.toMatch(/@anthropic-ai|@\/lib\/provider-boundary|provider-boundary\//)
     // only the server action builds the extractor; the slot reads availability and identity constants only
     expect(importers("@/lib/provider-boundary/call-extractor")).toEqual(["src/app/actions/call-copilot-prepare.ts", "src/components/gradia/call-review/prepare-slot.tsx"])

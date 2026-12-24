@@ -433,13 +433,15 @@ export type AurinkoCalendarEvent = {
   start: string | null
   end: string | null
   location: string | null
+  /** The dates of an all-day entry, last day included. Its start and end are then null; read it with `eventSpan`. */
+  allDay?: { from: string; to: string }
 }
 
 type RawCalendarEvent = {
   id?: string
   subject?: string | null
-  start?: { dateTime?: string | null; timezone?: string | null } | string | null
-  end?: { dateTime?: string | null; timezone?: string | null } | string | null
+  start?: { dateTime?: string | null; date?: string | null; timezone?: string | null } | string | null
+  end?: { dateTime?: string | null; date?: string | null; timezone?: string | null } | string | null
   location?: string | null
 }
 
@@ -518,7 +520,21 @@ function normalizeEventDateTime(
   return null
 }
 
+const DATE_ONLY = /^(\d{4}-\d{2}-\d{2})(?:T00:00(?::00(?:\.0+)?)?)?$/
+/** The dates an all-day event covers, last day included, or null for a timed one. It has no time zone: the shop's applies. */
+function allDayDates(raw: RawCalendarEvent): { from: string; to: string } | null {
+  const date = (v: RawCalendarEvent["start"]) => DATE_ONLY.exec((typeof v === "string" ? v : (v?.date ?? v?.dateTime ?? "")).trim())?.[1] ?? null
+  const from = date(raw.start)
+  const until = date(raw.end)
+  if (!from || !until || until < from) return null
+  // Providers end an all-day event on the morning after its last day.
+  const last = until === from ? from : new Date(Date.parse(`${until}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10)
+  return { from, to: last }
+}
+
 function normalizeEvent(raw: RawCalendarEvent): AurinkoCalendarEvent {
+  const allDay = allDayDates(raw)
+  if (allDay) return { id: raw.id ?? "", subject: raw.subject ?? null, start: null, end: null, location: raw.location ?? null, allDay }
   return {
     id: raw.id ?? "",
     subject: raw.subject ?? null,

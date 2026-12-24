@@ -7,12 +7,17 @@ import { GrainOverlay } from "@/components/gradia/grain-overlay"
 import { MeshBackground } from "@/components/gradia/mesh-background"
 import { OnboardingWizard, type SetupConnections } from "@/components/gradia/onboarding-wizard"
 import { connectionStatus, integrationAvailability } from "@/lib/data/connections"
+import { FEATURES } from "@/lib/features"
 import { isPaid } from "@/lib/entitlements"
 import { resolveAppOrigin } from "@/lib/app-origin"
 import { marketingOptInFor } from "@/lib/marketing-opt-in"
 import { resolveInitialWizardStep } from "@/lib/onboarding"
 import { STRINGS } from "@/lib/strings"
 import { getOptionalShop, requireUser } from "@/lib/shop"
+import { loadLearnedHours } from "@/lib/data/playbook"
+import { usesOnlyGradia } from "@/lib/playbook"
+import { shopDate } from "@/lib/shop-day"
+import { readShopTimeZone } from "@/lib/shop-time-zone"
 import { createClient } from "@/lib/supabase/server"
 import { listVoiceOptions } from "@/lib/voice-provider"
 import type { ShopRow } from "@/lib/types/database"
@@ -51,7 +56,9 @@ export default async function OnboardingPage({
   }
 
   // Old links used step 5 for the number and step 6 for phone help; see resolveInitialWizardStep.
-  const initialStep = resolveInitialWizardStep({ stepParam, shop, startFresh })
+  const resumed = resolveInitialWizardStep({ stepParam, shop, startFresh })
+  // Importing customers needs a package, so a place saved there opens the step after it.
+  const initialStep = resumed === 6 && shop && !isPaid(shop) ? 7 : resumed
 
   const isResuming = Boolean(shop) && !startFresh
   const a2pState = shop ? await getA2pState() : { status: "none" as const, failureReason: null, business: null }
@@ -102,11 +109,14 @@ async function loadConnections(
   shop: ShopRow,
   problem: string | string[] | undefined
 ): Promise<SetupConnections> {
-  const [website, websiteEvidence, services, appOrigin] = await Promise.all([
+  const zone = readShopTimeZone(shop).zone
+  const today = shopDate(new Date(), zone)
+  const [website, websiteEvidence, services, appOrigin, learned] = await Promise.all([
     listPublicIntakeForms(shop.id),
     listPublicIntakeEvidence(shop.id),
     supabase.from("services").select("id", { count: "exact", head: true }).eq("shop_id", shop.id),
     resolveAppOrigin(),
+    loadLearnedHours(supabase, shop, zone),
   ])
   return {
     calendarConnected: connectionStatus(shop).calendar.connected,
@@ -119,5 +129,9 @@ async function loadConnections(
     websiteEvidence,
     appOrigin,
     optIn: marketingOptInFor(shop.name ?? ""),
+    menuReader: FEATURES.menuReader,
+    onlyGradia: usesOnlyGradia(shop.settings),
+    today,
+    ...learned,
   }
 }
