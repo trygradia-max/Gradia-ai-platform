@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 
-import { MODEL_DEFAULTS, modelFor, withTemperature } from "@/lib/models"
+import { MODEL_DEFAULTS, modelFor, mustUse, roomToThink, withTemperature } from "@/lib/models"
 
 describe("one home for every model", () => {
   it("no other file names one", () => {
@@ -36,5 +36,12 @@ describe("the wording setting", () => {
       const code = readFileSync(`src/lib/${file}`, "utf8")
       for (const call of code.split("new ChatAnthropic(").slice(1)) expect(call.slice(0, 200), file).not.toMatch(/temperature:/)
     }
+  })
+})
+
+describe("what newer models need", () => {
+  it("gets room to think on top of the answer, and is asked rather than made to use a tool where it refuses", () => {
+    expect([roomToThink("claude-sonnet-4-6", 400), roomToThink("claude-haiku-5-5", 400)]).toEqual([400, 1_936])
+    expect([mustUse("claude-sonnet-4-6", "x"), mustUse("claude-haiku-5-5", "x"), mustUse("claude-sonnet-5-6", "x")]).toEqual([{ type: "tool", name: "x" }, { type: "tool", name: "x" }, { type: "auto" }])
   })
 })

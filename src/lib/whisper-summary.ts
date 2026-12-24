@@ -10,7 +10,7 @@ import { ChatAnthropic } from "@langchain/anthropic"
 import { ChatPromptTemplate } from "@langchain/core/prompts"
 
 import { formatPriceUsd } from "@/lib/service-pricing"
-import { modelFor, withTemperature } from "@/lib/models"
+import { modelFor, roomToThink, withTemperature } from "@/lib/models"
 
 const CLAUDE_MODEL = modelFor("fast")
 
@@ -115,7 +115,7 @@ export async function summarizeFacts(facts: string[]): Promise<string> {
     const llm = new ChatAnthropic({
       model: CLAUDE_MODEL,
       ...withTemperature(CLAUDE_MODEL, 0),
-      maxTokens: 200,
+      maxTokens: roomToThink(CLAUDE_MODEL, 200),
       apiKey: key,
     })
     const result = await prompt.pipe(llm).invoke({

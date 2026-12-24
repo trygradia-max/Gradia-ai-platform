@@ -33,7 +33,7 @@ import {
   type BoundaryResult,
 } from "@/lib/provider-boundary"
 import { formatDateTime } from "@/lib/shop-day"
-import { modelFor, withTemperature } from "@/lib/models"
+import { modelFor, roomToThink, withTemperature } from "@/lib/models"
 
 const CLAUDE_MODEL = modelFor("fast")
 const TOOL_NAME = "draft_sms_reply"
@@ -222,7 +222,7 @@ export async function draftBookingConfirmationSms(input: {
   const llm = new ChatAnthropic({
     model: CLAUDE_MODEL,
     ...withTemperature(CLAUDE_MODEL, 0.4),
-    maxTokens: 400,
+    maxTokens: roomToThink(CLAUDE_MODEL, 400),
     apiKey: anthropicKey(),
   }).withStructuredOutput(confirmationSchema, { name: CONFIRMATION_TOOL })
 
@@ -347,7 +347,7 @@ export async function draftCustomSmsForCustomer(input: {
   const llm = new ChatAnthropic({
     model: CLAUDE_MODEL,
     ...withTemperature(CLAUDE_MODEL, 0.4),
-    maxTokens: 400,
+    maxTokens: roomToThink(CLAUDE_MODEL, 400),
     apiKey: anthropicKey(),
   }).withStructuredOutput(customSchema, { name: CUSTOM_TOOL })
 
@@ -378,7 +378,7 @@ export async function draftAppointmentReminderSms(input: {
   const llm = new ChatAnthropic({
     model: CLAUDE_MODEL,
     ...withTemperature(CLAUDE_MODEL, 0.4),
-    maxTokens: 400,
+    maxTokens: roomToThink(CLAUDE_MODEL, 400),
     apiKey: anthropicKey(),
   }).withStructuredOutput(reminderSchema, { name: REMINDER_TOOL })
 

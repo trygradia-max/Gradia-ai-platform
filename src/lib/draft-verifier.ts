@@ -26,9 +26,9 @@ import { z } from "zod"
 import { GRADIA_SIGNATURE_RULE, GRADIA_VOICE } from "@/lib/persona"
 import { describePrice } from "@/lib/service-pricing"
 import type { ServiceRow } from "@/lib/types/database"
-import { modelFor, withTemperature } from "@/lib/models"
+import { modelFor, mustUse, roomToThink, withTemperature } from "@/lib/models"
 
-// Sonnet 4.6 — a stronger, independent model than the Haiku drafters, so the
+// A stronger, independent model than the one that drafts, so the
 // verifier is a real second opinion. Unmetered plumbing (runs once per draft).
 const CLAUDE_MODEL = modelFor("smart")
 const TOOL_NAME = "verify_draft"
@@ -124,11 +124,16 @@ function defaultInvoke(): CriticInvoke | null {
   const llm = new ChatAnthropic({
     model: CLAUDE_MODEL,
     ...withTemperature(CLAUDE_MODEL, 0),
-    maxTokens: 400,
+    maxTokens: roomToThink(CLAUDE_MODEL, 400),
     apiKey,
-  }).withStructuredOutput(verdictSchema, { name: TOOL_NAME })
-  const chain = critic.pipe(llm)
-  return async (input) => verdictSchema.parse(await chain.invoke(input))
+  })
+  const choice = mustUse(CLAUDE_MODEL, TOOL_NAME)
+  const chain = critic.pipe(llm.bindTools(
+    [{ name: TOOL_NAME, description: "Give the verdict on the draft.", input_schema: z.toJSONSchema(verdictSchema) as { type: "object" } }],
+    { tool_choice: choice.type === "auto" ? "auto" : choice.name }
+  ))
+  // An answer without the tool isn't a verdict: this throws, and the draft is marked as not checked.
+  return async (input) => verdictSchema.parse((await chain.invoke(input)).tool_calls?.find((c) => c.name === TOOL_NAME)?.args)
 }
 
 /**

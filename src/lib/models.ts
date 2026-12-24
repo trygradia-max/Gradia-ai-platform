@@ -36,9 +36,21 @@ export function modelFor(role: ModelRole, env: Record<string, string | undefined
   return DEFAULTS[role]
 }
 
+const SERIES_4 = /^claude-(haiku|sonnet|opus)-4\b/
+
 /**
  * How much a model varies its wording. Models from the 5 series on refuse the setting outright, so it is only sent to
  * the ones that take it. Found by the scorecard: every short task failed on the newer models because of it.
  */
 export const withTemperature = (model: string, temperature: number): { temperature?: number } =>
-  /^claude-(haiku|sonnet|opus)-4\b/.test(model) ? { temperature } : {}
+  SERIES_4.test(model) ? { temperature } : {}
+
+/**
+ * Newer models think before they answer, and that counts against the limit. Without room for it a short answer is cut
+ * off before it starts.
+ */
+export const roomToThink = (model: string, answerTokens: number): number => (SERIES_4.test(model) ? answerTokens : answerTokens + 1_536)
+
+/** The larger newer models refuse to be made to use a tool, so they're asked to and the caller checks that they did. */
+export const mustUse = (model: string, tool: string): { type: "tool"; name: string } | { type: "auto" } =>
+  SERIES_4.test(model) || model.startsWith("claude-haiku-") ? { type: "tool", name: tool } : { type: "auto" }

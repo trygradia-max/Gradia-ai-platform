@@ -17,7 +17,7 @@ import type { z } from "zod"
 
 import { logBoundary, type BoundaryTask } from "./log"
 import type { HoldReason } from "./preflight"
-import { modelFor, withTemperature } from "@/lib/models"
+import { modelFor, roomToThink, withTemperature } from "@/lib/models"
 
 export type BoundaryMessage = { role: "system" | "user"; content: string }
 
@@ -47,7 +47,7 @@ export const anthropicBoundaryClient: BoundaryModelClient = async (req) => {
   const llm = new ChatAnthropic({
     model: MODEL_ID,
     ...withTemperature(MODEL_ID, req.temperature),
-    maxTokens: req.maxTokens,
+    maxTokens: roomToThink(MODEL_ID, req.maxTokens),
     apiKey: anthropicKey(),
     maxRetries: 1,
   }).withStructuredOutput(req.schema, { name: req.toolName })

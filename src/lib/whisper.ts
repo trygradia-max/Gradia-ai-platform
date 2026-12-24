@@ -11,7 +11,7 @@
 import { ChatAnthropic } from "@langchain/anthropic"
 import { ChatPromptTemplate } from "@langchain/core/prompts"
 import { z } from "zod"
-import { modelFor, withTemperature } from "@/lib/models"
+import { modelFor, roomToThink, withTemperature } from "@/lib/models"
 
 const CLAUDE_MODEL = modelFor("fast")
 const TOOL_NAME = "submit_whisper_intent"
@@ -168,7 +168,7 @@ export async function parseWhisperIntent(
   const baseModel = new ChatAnthropic({
     model: CLAUDE_MODEL,
     ...withTemperature(CLAUDE_MODEL, 0),
-    maxTokens: 1024,
+    maxTokens: roomToThink(CLAUDE_MODEL, 1024),
     apiKey: anthropicKey(),
   })
 

@@ -54,6 +54,15 @@ export function CalendarPanel({ facts, back, onLearned }: { facts: CalendarFacts
   if (facts.connected && picking) {
     return <CalendarPicker onCancel={facts.choose ? undefined : () => setPicking(false)} onSaved={() => { setPicking(false); void learn() }} />
   }
+  if (facts.connected && facts.choose) {
+    // Connected, but which calendars are the shop's is still open. Nothing here says it's being checked yet.
+    return (
+      <div className="grid gap-3">
+        <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">{busy || !note ? <><Loader2 className="size-4 animate-spin" aria-hidden />{T.listing}</> : note}</p>
+        {busy || !note ? null : <Button type="button" variant="outline" className="min-h-11 gap-2 justify-self-start" onClick={() => void learn()}><RefreshCw className="size-4" aria-hidden />{T.learn}</Button>}
+      </div>
+    )
+  }
   if (facts.connected) {
     return (
       <div className="grid gap-3">
