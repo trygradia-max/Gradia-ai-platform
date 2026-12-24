@@ -14,12 +14,12 @@ import { isRecordAction, type RecordCommand } from "@/lib/control-center/record-
  */
 
 import { followUpFooter, needsFooter } from "@/lib/email-footer"
-import { canText } from "@/lib/follow-up-route"
+import { canEmail, canText } from "@/lib/follow-up-route"
 import { staleMessageReason } from "@/lib/message-freshness"
 import { servicePayload, claimServiceExecution, completeServiceExecution, auditServiceActionRetry, serviceActionIsUnspent } from "@/lib/service-purpose"
 import { validTenantReferences } from "@/lib/tenant-references"
 import { recheckBeforeEffect } from "@/lib/approval-pre-effect"
-import { hasMailCredential, readGoogleAccess } from "@/lib/google-access"
+import { readGoogleAccess } from "@/lib/google-access"
 import { linkRefusalMessage, namesLead, readLinkedDraftOutcome, resolveNamedQuoteLead, type QuoteLeadLink } from "@/lib/quote-lead-link"
 import type { SupabaseClient } from "@supabase/supabase-js"
 
@@ -1627,7 +1627,9 @@ async function executeBookAppointment(
       console.warn("[approvals] Aurinko token refresh failed:", err)
     }
   }
-  if (!shop || !accessToken) {
+  // A demo shop books in Gradia only. It has no outside calendar to write to.
+  const demo = shop?.is_demo === true
+  if (!shop || (!demo && !accessToken)) {
     await rollbackClaim(supabase, claimed)
     return {
       ok: false,
@@ -1881,8 +1883,8 @@ async function executeBookAppointment(
 
   let calendarEventId: string | null = null
   let calendarUnconfirmed = false
-  try {
-    const created = await createCalendarEvent(accessToken, calendarId, {
+  if (!demo) try {
+    const created = await createCalendarEvent(accessToken!, calendarId, {
       subject,
       startIso: start.toISOString(),
       endIso: end.toISOString(),
@@ -2096,7 +2098,7 @@ async function queueBookingConfirmation(
   appointmentId: string
 ): Promise<string | null> {
   const email = proposal.email?.trim()
-  if (email && hasMailCredential(shop) && !(proposal.phone?.trim() && canText(shop))) {
+  if (email && canEmail(shop) && !(proposal.phone?.trim() && canText(shop))) {
     return queueBookingConfirmationEmail(supabase, shop, proposal, email, customerId, appointmentId)
   }
   return queueBookingConfirmationSms(supabase, shop, proposal, customerId, appointmentId)
@@ -2151,7 +2153,7 @@ async function queueBookingConfirmationSms(
 ): Promise<string | null> {
   // Skip if the shop hasn't connected SMS — without a Twilio number
   // there's nothing for the operator to eventually approve & send.
-  if (!shop.twilio_phone_number) return null
+  if (!canText(shop) && !shop.twilio_phone_number) return null
   if (!proposal.phone?.trim()) return null
 
   // Out of credits: the booking still stands, it just gets no drafted text.
@@ -2556,6 +2558,9 @@ async function staleQualificationQuestionHold(
   return STALE_QUESTION_HOLDS[String(data)] ?? "Held — couldn't confirm this question is still current. Nothing was sent."
 }
 
+/** Stored on a demo shop's messages so nothing can mistake them for delivered ones. */
+const DEMO_DELIVERY = "demo"
+
 async function executeSendSms(
   supabase: SupabaseClient,
   claimed: ClaimedAction
@@ -2580,7 +2585,8 @@ async function executeSendSms(
   }
 
   const shop = await loadShopWithToken(supabase, claimed.shop_id)
-  if (!shop?.twilio_phone_number) {
+  const demo = shop?.is_demo === true
+  if (!shop || (!demo && !shop.twilio_phone_number)) {
     await rollbackClaim(supabase, claimed)
     return {
       ok: false,
@@ -2590,7 +2596,7 @@ async function executeSendSms(
 
   // A2P gate — a Gradia-provisioned number can't text until carriers
   // approve its campaign. Enforced here at the send boundary, in code.
-  const smsGate = smsGateForShop(shop, shop.twilio_phone_number)
+  const smsGate = demo ? ({ allowed: true } as const) : smsGateForShop(shop, shop.twilio_phone_number!)
   if (!smsGate.allowed) {
     await rollbackClaim(supabase, claimed)
     return { ok: false, error: smsGate.reason }
@@ -2632,8 +2638,9 @@ async function executeSendSms(
   }
   let sendResult
   try {
-    sendResult = await sendOutboundSms({
-      from: shop.twilio_phone_number,
+    // The one difference in a demo shop: every check above still ran, and nothing leaves the building.
+    sendResult = demo ? { messageSid: `demo-${claimed.id}`, status: DEMO_DELIVERY } : await sendOutboundSms({
+      from: shop.twilio_phone_number!,
       to: policy.destination,
       body: proposal.body,
       statusCallback: defaultStatusCallbackUrl(claimed.shop_id),
@@ -2678,8 +2685,8 @@ async function executeSendSms(
     .eq("id", claimed.id)
     .eq("shop_id", claimed.shop_id)
 
-  // Locked menu: 4 credits per SMS segment, metered on send.
-  {
+  // Locked menu: 4 credits per SMS segment, metered on send. A demo text cost nothing.
+  if (!demo) {
     const segments = smsSegments(proposal.body)
     const priced = priceUsage(await getPricing(supabase), "sms_segment", segments)
     await recordUsage(supabase, claimed.shop_id, "sms_segment", {
@@ -2737,7 +2744,8 @@ async function executeSendEmail(
     await rollbackClaim(supabase, claimed)
     return { ok: false, error: "Shop not found." }
   }
-  if (readGoogleAccess(shop.settings) === "calendar") {
+  const demo = shop.is_demo === true
+  if (!demo && readGoogleAccess(shop.settings) === "calendar") {
     await rollbackClaim(supabase, claimed)
     return { ok: false, error: "Only the calendar is connected. Connect Gmail in Settings before approving emails." }
   }
@@ -2789,14 +2797,14 @@ async function executeSendEmail(
     return {ok:false,error:execution.reason}
   }
   let accessToken: string | null = null
-  if (shop) {
+  if (!demo) {
     try {
       accessToken = await getAurinkoAccessTokenForShop(supabase, shop)
     } catch (err) {
       console.warn("[approvals] Aurinko token refresh failed:", err)
     }
   }
-  if (!shop || !accessToken) {
+  if (!demo && !accessToken) {
     await rollbackClaim(supabase, claimed)
     return {
       ok: false,
@@ -2806,7 +2814,7 @@ async function executeSendEmail(
 
   let sentId: string
   try {
-    const sent = await sendEmailMessage(accessToken, {
+    const sent = demo ? { id: `demo-${claimed.id}` } : await sendEmailMessage(accessToken!, {
       subject: proposal.subject,
       body: `${proposal.body.trimEnd()}${footer}`,
       to: policy.destination,
@@ -2839,6 +2847,7 @@ async function executeSendEmail(
       aurinko_reply_to_message_id: replyToMessageId ?? null,
       to_email: proposal.to_email,
       subject: proposal.subject,
+      ...(demo ? { delivery: DEMO_DELIVERY } : {}),
       pending_action_id: claimed.id,
       reason: proposal.reason ?? null,
     },
@@ -2853,7 +2862,7 @@ async function executeSendEmail(
     .eq("shop_id", claimed.shop_id)
 
   // Locked menu: 1 credit per email send.
-  {
+  if (!demo) {
     const priced = priceUsage(await getPricing(supabase), "email_send", 1)
     await recordUsage(supabase, claimed.shop_id, "email_send", {
       credits: priced.credits,

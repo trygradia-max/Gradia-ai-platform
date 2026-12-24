@@ -8,7 +8,7 @@ import { CREW, STRINGS } from "@/lib/strings"
 import type { ShopRow } from "@/lib/types/database"
 
 const T = STRINGS.crew
-type Member = { key: keyof typeof T.open; feature: Feature; icon: LucideIcon | null; href: string | null }
+type Member = { key: Exclude<keyof typeof T.open, "working">; feature: Feature; icon: LucideIcon | null; href: string | null }
 
 const MEMBERS: Member[] = [
   { key: "manager", feature: "agent", icon: null, href: null },
@@ -20,10 +20,13 @@ const MEMBERS: Member[] = [
 ]
 
 /** Gradia as a crew: each member's one job, and one way in. A job from a bigger package says which one, never hides. */
-export function CrewGrid({ shop }: { shop: Pick<ShopRow, "plan" | "tier"> | null }) {
+export function CrewGrid({ shop }: { shop: Pick<ShopRow, "plan" | "tier" | "run_mode"> | null }) {
   return (
     <ul aria-label={T.nav} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {MEMBERS.map(({ key, feature, icon: Icon, href }) => {
+      {MEMBERS.map(({ key, feature, icon: Icon, href: usual }) => {
+        // Where Gradia has its one switch there is nothing to choose, only results to look at.
+        const chooser = key === "followUp" || key === "autopilot"
+        const href = shop?.run_mode && chooser ? (key === "autopilot" ? "/dashboard#gradia" : "/activity") : usual
         // An unreadable plan never claims something is locked.
         const locked = shop !== null && !packageHas(shop, feature)
         const pack = PACKAGES[cheapestWith(feature)]
@@ -33,6 +36,7 @@ export function CrewGrid({ shop }: { shop: Pick<ShopRow, "plan" | "tier"> | null
               {Icon ? <Icon className="size-5 text-muted-foreground" aria-hidden /> : <span aria-hidden className="text-xl leading-5 font-semibold text-foreground">G</span>}
               <h2 className="text-base font-semibold text-foreground">{CREW[key].name}</h2>
               <p className="text-sm text-muted-foreground">{CREW[key].does}</p>
+              {key === "autopilot" && shop && !shop.run_mode ? <p className="text-sm text-muted-foreground">{STRINGS.runs.notReleased}</p> : null}
             </div>
             {locked ? (
               <Link href={`/billing#${pack.tier}`} className={buttonVariants({ variant: "outline", className: "min-h-11 gap-2" })}>
@@ -40,7 +44,7 @@ export function CrewGrid({ shop }: { shop: Pick<ShopRow, "plan" | "tier"> | null
                 {T.partOf(pack.name)}
               </Link>
             ) : href ? (
-              <Link href={href} className={buttonVariants({ variant: "outline", className: "min-h-11" })}>{T.open[key]}</Link>
+              <Link href={href} className={buttonVariants({ variant: "outline", className: "min-h-11" })}>{shop?.run_mode && chooser ? T.open.working : T.open[key]}</Link>
             ) : (
               <AskGradiaButton wide />
             )}

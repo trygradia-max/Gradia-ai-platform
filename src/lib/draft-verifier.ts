@@ -26,10 +26,11 @@ import { z } from "zod"
 import { GRADIA_SIGNATURE_RULE, GRADIA_VOICE } from "@/lib/persona"
 import { describePrice } from "@/lib/service-pricing"
 import type { ServiceRow } from "@/lib/types/database"
+import { modelFor } from "@/lib/models"
 
 // Sonnet 4.6 — a stronger, independent model than the Haiku drafters, so the
 // verifier is a real second opinion. Unmetered plumbing (runs once per draft).
-const CLAUDE_MODEL = "claude-sonnet-4-6"
+const CLAUDE_MODEL = modelFor("smart")
 const TOOL_NAME = "verify_draft"
 
 export type VerifierResult = {

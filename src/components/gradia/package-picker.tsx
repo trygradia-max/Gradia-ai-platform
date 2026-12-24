@@ -6,14 +6,14 @@ import { toast } from "sonner"
 
 import { buyPack, choosePackage, openBillingPortal, type BillingLink } from "@/app/actions/packages"
 import { Button } from "@/components/ui/button"
-import { nextTier, PACKAGES, PACKS, TIERS, type PackKind, type Tier } from "@/lib/packages"
+import { nextTier, PACKAGES, PACKS, SOLD_TIERS, TIERS, type PackKind, type Tier } from "@/lib/packages"
 import { STRINGS } from "@/lib/strings"
 import { cn } from "@/lib/utils"
 
 const T = STRINGS.packages
 const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(cents / 100)
 
-/** The three packages, side by side, each building on the last. Every button leads to Stripe's own page. */
+/** The packages on sale, side by side, each building on the last. A retired one shows only to a shop that has it. Every button leads to Stripe's own page. */
 export function PackagePicker({ current, open, canManage }: { current: Tier | null; open: boolean; canManage: boolean }) {
   const [busy, setBusy] = React.useState<string | null>(null)
   async function go(key: string, make: () => Promise<BillingLink>) {
@@ -28,6 +28,8 @@ export function PackagePicker({ current, open, canManage }: { current: Tier | nu
   }
   const label = (key: string, text: string) => (busy === key ? <Loader2 className="size-4 animate-spin" aria-label={text} /> : text)
   const upgrade = current ? nextTier(current) : "growth"
+  const sold: readonly Tier[] = SOLD_TIERS
+  const shown = TIERS.filter((t) => sold.includes(t) || t === current)
   const packs = current ? (Object.keys(PACKS) as PackKind[]).filter((k) => k === "credit" || PACKAGES[current].voiceMinutes > 0) : []
 
   return (
@@ -36,8 +38,8 @@ export function PackagePicker({ current, open, canManage }: { current: Tier | nu
         <h2 id="packages-heading" className="text-base font-semibold text-foreground">{T.heading}</h2>
         <p className="text-sm text-muted-foreground">{open ? T.subhead : `${T.subhead} ${T.notOpen}`}</p>
       </header>
-      <ul className="grid gap-4 lg:grid-cols-3">
-        {TIERS.map((tier, i) => {
+      <ul className={cn("grid gap-4", shown.length > 2 ? "lg:grid-cols-3" : "md:grid-cols-2")}>
+        {shown.map((tier, i) => {
           const p = PACKAGES[tier]
           const mine = tier === current
           return (
@@ -48,10 +50,11 @@ export function PackagePicker({ current, open, canManage }: { current: Tier | nu
                   {mine || tier === upgrade ? <span className="rounded-full border border-border px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{mine ? T.current : T.bestNext}</span> : null}
                 </p>
                 <p className="text-foreground"><span className="font-data text-2xl font-semibold">{usd(p.priceCents)}</span> <span className="text-sm text-muted-foreground">{T.perMonth}</span></p>
+                <p className="text-sm text-muted-foreground">{T.fit[tier]}</p>
                 <p className="text-base font-medium text-foreground">{T.pitch[tier]}</p>
               </div>
               <div className="grid flex-1 content-start gap-2 text-sm">
-                {i > 0 ? <p className="font-medium text-foreground">{T.everythingIn(PACKAGES[TIERS[i - 1]].name)}</p> : null}
+                {i > 0 ? <p className="font-medium text-foreground">{T.everythingIn(PACKAGES[shown[i - 1]].name)}</p> : null}
                 <ul className="grid gap-2">
                   {p.adds.map((f) => (
                     <li key={f} className="grid gap-0.5 pb-1"><span className="font-medium text-foreground">{T.features[f].name}</span><span className="text-muted-foreground">{T.features[f].does}</span></li>

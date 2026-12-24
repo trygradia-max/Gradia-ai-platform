@@ -15,11 +15,11 @@ import { allRows, eachLimit, rotate } from "@/lib/scale"
 import { runCron } from "@/lib/cron-run"
 import { closeOldPaidJobs } from "@/lib/jobs"
 import { runAutomationSweeps, type SweepStats } from "@/lib/automation-sweeps"
-import { ROUTE_SHOP_COLUMNS, type RouteShop } from "@/lib/follow-up-route"
+import { workShop } from "@/lib/run-new-leads"
+import { RUN_SHOP_COLUMNS, type RunShop } from "@/lib/runs"
 import { deliverLeadAlerts } from "@/lib/lead-alerts"
 import { runWhisperSuggestionSweep } from "@/lib/whisper-suggestion-sweep"
 import { createServiceClient } from "@/lib/supabase/service"
-import type { ShopRow } from "@/lib/types/database"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -50,8 +50,8 @@ async function handle(request: Request) {
   const { data, error } = await allRows((from, to) =>
     supabase
       .from("shops")
-      .select(`id, owner_id, name, plan, tier, voice_addon, credit_period_start, ${ROUTE_SHOP_COLUMNS}`)
-      .or("twilio_phone_number.not.is.null,aurinko_access_token_enc.not.is.null")
+      .select(RUN_SHOP_COLUMNS)
+      .or("twilio_phone_number.not.is.null,aurinko_access_token_enc.not.is.null,is_demo.is.true")
       .order("id")
       .range(from, to)
   )
@@ -59,16 +59,23 @@ async function handle(request: Request) {
     return Response.json({ ok: false, error: error.message }, { status: 500 })
   }
   const shops =
-    (data as unknown as (Pick<ShopRow, "owner_id" | "name" | "plan" | "voice_addon" | "tier" | "credit_period_start"> & RouteShop)[] | null) ?? []
+    (data as unknown as RunShop[] | null) ?? []
 
   const perShop: Record<string, SweepStats> = {}
   let whisperStaged = 0
+  let finished = 0
   // A few shops at once, each shop still one step at a time. Stops in time to finish cleanly.
   const waiting = await eachLimit(rotate(shops, Math.floor(Date.now() / 300_000)), 8, async (shop) => {
     try {
       perShop[shop.id] = await runAutomationSweeps(supabase, shop)
     } catch (err) {
       console.error("[cron/automations] sweeps failed for", shop.id, err)
+    }
+    try {
+      // Where Gradia is on, it finishes what the steps above and everything else prepared.
+      finished += (await workShop(supabase, shop)).done
+    } catch (err) {
+      console.error("[cron/automations] run failed for", shop.id, err)
     }
     if (!shop.twilio_phone_number) return // Suggested texts need a number to text from.
     try {
@@ -91,6 +98,7 @@ async function handle(request: Request) {
     limits: limits?.readings.map((r) => ({ kind: r.kind, percent: Math.round((r.used / r.limit) * 100) })) ?? "unread",
     closed: closed.closed,
     whisperStaged,
+    finished,
     leadAlerts,
     perShop,
   })

@@ -13,6 +13,7 @@ import { quoteEmailBody, quotePath, quoteSmsBody } from "@/lib/quotes"
 import { quoteSendState, readQuoteSends, SEND_ACTION, type QuoteSendState } from "@/lib/quote-send-state"
 import { servicePayload } from "@/lib/service-purpose"
 import { STRINGS } from "@/lib/strings"
+import { recordApprovalResolution } from "@/lib/trust"
 import { validQuoteReferences } from "@/lib/tenant-references"
 import type { CustomerRow, QuoteRow } from "@/lib/types/database"
 
@@ -20,6 +21,9 @@ export type SendQuoteResult =
   | { ok: true; via: "sms" | "email" }
   /** `send`: where this quote's message stands now, when there is one. */
   | { ok: false; held: boolean; error: string; send?: QuoteSendState }
+
+/** A quote priced from the shop's own menu that Gradia sent by itself. */
+export const GRADIA_QUOTE_SOURCE = "gradia_quote"
 
 const SEND = STRINGS.pages.customers.quoteSend
 
@@ -33,6 +37,8 @@ export async function sendQuoteMessage(
     baseUrl: string
     /** Wording the owner was shown. Built on the server, never taken from a request. */
     compose?: (url: string) => { subject: string; body: string }
+    /** Gradia is sending this by itself. The database decides whether it may, and records it as automatic. */
+    automatic?: boolean
   }
 ): Promise<SendQuoteResult> {
   const { quoteId, via } = input
@@ -112,6 +118,7 @@ export async function sendQuoteMessage(
     }
   }
 
+  if (input.automatic) pendingPayload.source = GRADIA_QUOTE_SOURCE
   const { data: pending, error: pendingErr } = await supabase
     .from("pending_actions")
     .insert({
@@ -130,8 +137,10 @@ export async function sendQuoteMessage(
     supabase,
     (pending as { id: string }).id,
     shop.id,
-    { userId: user.id }
+    { userId: user.id },
+    input.automatic ? { context: "automatic" } : undefined
   )
+  if (input.automatic && result.ok) await recordApprovalResolution(supabase, (pending as { id: string }).id, "auto")
   if (!result.ok) {
     // The send path held it (A2P / quiet hours / opt-out) — it's rolled back
     // to pending, visible in /approvals, and goes out when approvable.

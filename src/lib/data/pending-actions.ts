@@ -1,3 +1,5 @@
+import { getRunState, goesOutAlone, type RunnableCard } from "@/lib/data/run-status"
+import { isWorking } from "@/lib/run-mode"
 import { createClient } from "@/lib/supabase/server"
 import { getOptionalShop, requireShop } from "@/lib/shop"
 import type { PendingActionRow, PendingActionType } from "@/lib/types/database"
@@ -31,6 +33,13 @@ export async function countOpenApprovalsForCurrentShop(): Promise<number> {
   const shop = await getOptionalShop()
   if (!shop) return 0
   const supabase = await createClient()
+
+  // While Gradia is on, the badge counts what needs a person, not what it is about to finish.
+  if (isWorking(await getRunState(shop.id))) {
+    const { data, error } = await supabase
+      .from("pending_actions").select("status, action_type, payload, run_attempts, run_note").eq("shop_id", shop.id).in("status", ["pending", "edit_requested"]).limit(500)
+    if (!error) return ((data as RunnableCard[] | null) ?? []).filter((c) => !goesOutAlone(c)).length
+  }
 
   const { count, error } = await supabase
     .from("pending_actions")

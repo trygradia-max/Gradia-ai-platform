@@ -10,7 +10,7 @@ vi.mock("@/lib/stripe", async (original) => ({ ...(await original<typeof import(
 
 import { buyPack, choosePackage, openBillingPortal } from "@/app/actions/packages"
 import { hasAutopilot } from "@/lib/entitlements"
-import { DIRECT_COST, nextTier, PACKAGES, packageFor, packageHas, packageMargin, packMargin, TARGET_MARGIN, tierForLookupKey, TIERS } from "@/lib/packages"
+import { DIRECT_COST, nextTier, SOLD_TIERS, PACKAGES, packageFor, packageHas, packageMargin, packMargin, TARGET_MARGIN, tierForLookupKey, TIERS } from "@/lib/packages"
 import { syncPackageSubscription } from "@/lib/plan-billing"
 import { checkPlatformLimits, peakCalls } from "@/lib/platform-limits"
 import { creditsForCost, DEFAULT_PRICING } from "@/lib/pricing"
@@ -33,6 +33,11 @@ describe("85% margin, with every allowance used up", () => {
 })
 
 describe("each package builds on the last", () => {
+  it("sells two, and a retired package has nowhere to move up to", () => {
+    expect(SOLD_TIERS).toEqual(["core", "growth"])
+    expect(TIERS.map(nextTier)).toEqual(["growth", null, null])
+    expect(TIERS.map((t) => PACKAGES[t].seats)).toEqual([5, 20, 20])
+  })
   it("more of everything at every step", () => {
     for (const tier of TIERS) {
       const up = nextTier(tier)
@@ -44,7 +49,8 @@ describe("each package builds on the last", () => {
   const shop = (tier: string | null, plan = "active") => ({ plan, tier, voice_addon: true }) as never
   it("unlocks by package, only while paid", () => {
     expect(TIERS.map((t) => packageHas(shop(t), "campaigns"))).toEqual([false, true, true])
-    expect(TIERS.map((t) => hasAutopilot(shop(t)))).toEqual([false, false, true])
+    expect(TIERS.map((t) => packageHas(shop(t), "autopilot"))).toEqual([true, true, true])
+    expect(hasAutopilot({ ...(shop("core") as object), voice_addon: false } as never)).toBe(false)
     expect(packageHas(shop("scale", "past_due"), "agent")).toBe(false)
     expect(packageFor({ tier: "free-for-all" }).tier).toBe("core")
     expect(tierForLookupKey("someone_elses_price")).toBeNull()
@@ -112,12 +118,13 @@ describe("buying", () => {
     expect(h.prices).toHaveBeenCalledWith({ lookupKey: "gradia_growth_2026_12", priceCents: 49_900, monthly: true })
     h.shop = { ...h.shop, plan: "active", stripe_customer_id: "cus", stripe_subscription_id: "sub" }
     h.checkout.mockClear()
-    expect(await choosePackage("scale")).toEqual({ ok: true, url: "https://portal" })
+    expect(await choosePackage("core")).toEqual({ ok: true, url: "https://portal" })
     expect(h.checkout).not.toHaveBeenCalled()
     expect(h.portal.mock.calls[0][0].change).toEqual({ subscriptionId: "sub", itemId: "si_1", priceId: "price_1" })
   })
   it("refuses an unknown package, minutes without a phone, and a page with no customer", async () => {
     expect((await choosePackage("free")).ok).toBe(false)
+    expect((await choosePackage("scale")).ok).toBe(false)
     h.shop = { ...h.shop, plan: "active" }
     expect((await buyPack("minute")).ok).toBe(false)
     expect((await buyPack("credit")).ok).toBe(true)

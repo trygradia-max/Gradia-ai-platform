@@ -43,11 +43,13 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs())
 
 describe("/billing (server render)", () => {
-  it("shows the three packages, reads once and buys nothing", async () => {
+  it("shows the two packages on sale, reads once and buys nothing", async () => {
     const html = await page()
-    for (const price of ["$199", "$499", "$999"]) expect(html).toContain(price)
+    for (const price of ["$199", "$499"]) expect(html).toContain(price)
+    expect(html).not.toContain("$999")
     expect(html).toContain("Everything in Core, plus:")
-    expect(html).toContain("Everything in Growth, plus:")
+    expect(html).toContain("For a small shop")
+    expect(html).toContain("For a mid-size shop")
     expect(billing.getUsageState).toHaveBeenCalledTimes(1)
     for (const fn of Object.values(buying)) expect(fn).not.toHaveBeenCalled()
   })

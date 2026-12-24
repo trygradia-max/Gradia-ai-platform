@@ -67,6 +67,7 @@ import {
   failProviderEvent,
   type ProviderEventClaim,
 } from "@/lib/provider-events"
+import { runAfterResponse } from "@/lib/runs"
 import { createServiceClient } from "@/lib/supabase/service"
 import type { InteractionRole, ShopRow } from "@/lib/types/database"
 import { syncVoiceAssistant, voiceBudgetState } from "@/lib/voice-provider"
@@ -495,6 +496,7 @@ async function handleEndOfCall(
     console.error("[vapi] complete-mark failed:", err)
   }
 
+  runAfterResponse(supabase, shop.id)
   return Response.json({ ok: true, turnsIngested })
 }
 

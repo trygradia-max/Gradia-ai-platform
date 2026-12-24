@@ -56,6 +56,10 @@ const CASES: Case[] = [
   { col: "vapi_phone_number_id", server: () => "pn_" + rnd(), forged: () => "pn_" + rnd(), cleared: null },
   { col: "voice_live", server: () => true, forged: () => false },
   { col: "voice_test_called_at", server: () => iso(-1000), forged: () => iso(5000), cleared: null },
+  // Only Gradia releases the one switch or marks a demo shop; the owner uses set_run_mode after that.
+  { col: "run_mode", server: () => "paused", forged: () => "run", cleared: null },
+  { col: "run_since", server: () => iso(-1000), forged: () => iso(-9_999_999), cleared: null },
+  { col: "is_demo", server: () => true, forged: () => false },
   { col: "vapi_server_secret_enc", server: () => "enc:" + rnd(), forged: () => "enc:" + rnd(), cleared: null },
 ]
 /** Server-written columns the owner may not even set from their default (vapi_stale is special-cased below). */
@@ -66,7 +70,7 @@ const FORGE_FROM_DEFAULT: Record<string, unknown> = {
   twilio_subaccount_sid: "ACforged", twilio_subaccount_token_enc: "enc:forged",
   number_purchase_claim: "00000000-0000-4000-8000-000000000001", number_purchase_claimed_at: iso(),
   vapi_assistant_id: "asst_forged", vapi_phone_number_id: "pn_forged", voice_live: true,
-  voice_test_called_at: iso(), vapi_server_secret_enc: "enc:forged",
+  voice_test_called_at: iso(), vapi_server_secret_enc: "enc:forged", run_mode: "paused", run_since: iso(), is_demo: true,
 }
 
 describe.skipIf(!INTEGRATION_WITH_SESSION)("shops protected columns are server-written", () => {

@@ -1,6 +1,7 @@
 import { ChatAnthropic } from "@langchain/anthropic"
 import { ChatPromptTemplate } from "@langchain/core/prompts"
 import { z } from "zod"
+import { modelFor } from "@/lib/models"
 
 export type ExtractedLeadJson = {
   name: string
@@ -9,7 +10,7 @@ export type ExtractedLeadJson = {
   service: string
 }
 
-const CLAUDE_MODEL_PRIMARY = "claude-haiku-4-5-20251001"
+const CLAUDE_MODEL_PRIMARY = modelFor("fast")
 
 const TOOL_NAME = "submit_gradia_lead"
 

@@ -65,6 +65,12 @@ export type ShopRow = {
   housecallpro_token_expires_at: string | null
   /** Shadow Mode: when true the agent computes/logs but stages nothing for real send. */
   simulation_mode: boolean
+  /** Null: not released to this shop. "run": Gradia finishes routine work by itself. "paused": it prepares, people approve. */
+  run_mode: "run" | "paused" | null
+  /** Work prepared before this is never finished by itself. */
+  run_since: string | null
+  /** A demonstration shop: its messages are recorded here and never handed to a carrier or mailbox. */
+  is_demo: boolean
   settings: Record<string, unknown>
   created_at: string
   updated_at: string
@@ -624,6 +630,9 @@ export type PendingActionRow = {
   /** dormant — CLEANUP-001 (D-052); historical */
   slack_channel: string | null
   slack_message_ts: string | null
+  /** Times Gradia tried to finish this by itself, and what stopped it. */
+  run_attempts?: number
+  run_note?: string | null
   created_at: string
   updated_at: string
 }

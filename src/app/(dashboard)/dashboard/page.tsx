@@ -4,6 +4,8 @@ import { OperatingHomeView } from "@/components/gradia/home/operating-home-view"
 import { StartingPointStatusCard } from "@/components/gradia/starting-point/starting-point-status-card"
 import { WelcomeTransition } from "@/components/gradia/welcome-transition"
 import { loadOperatingHome } from "@/lib/data/operating-home"
+import { RunCard } from "@/components/gradia/run-card"
+import { getRunState, loadRunToday } from "@/lib/data/run-status"
 import { requireShop } from "@/lib/shop"
 import { isWelcomeRequest } from "@/lib/welcome"
 
@@ -19,8 +21,10 @@ export default async function DashboardPage({
 }) {
   const params = await searchParams
   const shop = await requireShop()
-  const [home, startingPoint] = await Promise.all([
+  const run = await getRunState(shop.id)
+  const [home, runToday, startingPoint] = await Promise.all([
     loadOperatingHome(),
+    run?.run_mode ? loadRunToday(shop.id, run) : null,
     // A failed read renders "status unavailable" on the card; it never blocks Home and is never an empty state.
     getBaselineStartingPoint().catch(() => ({ status: "unavailable" }) as const),
   ])
@@ -30,6 +34,7 @@ export default async function DashboardPage({
       {isWelcomeRequest(params.welcome) ? <WelcomeTransition shopName={shop.name} /> : null}
       <OperatingHomeView
         home={home}
+        run={run?.run_mode ? <RunCard state={run} today={runToday} /> : null}
         addLead={<AddLeadDialog variant="outline" />}
         startingPoint={<StartingPointStatusCard dto={startingPoint} headingLevel={2} quiet />}
       />

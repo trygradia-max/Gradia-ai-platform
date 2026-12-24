@@ -92,9 +92,9 @@ describe("autonomy resolution — safe defaults & override precedence", () => {
   })
 })
 
-describe("autonomy is gated by package (Scale)", () => {
-  // The trust dial is a code guardrail: autonomous mode is a Scale
-  // capability, so the runtime forces "suggest" without the entitlement no
+describe("the older per-agent autonomy setting needs a paid shop with the phone add-on", () => {
+  // The trust dial is a code guardrail: since 2026-12-24 every package
+  // includes working alone, but this older path still needs the phone add-on, so the runtime forces "suggest" without the entitlement no
   // matter what the shop stored. Free/past_due get nothing (no free packages).
   const autonomousSettings = { autonomy: { default: "autonomous", overrides: {} } }
   const mk = (plan: ShopRow["plan"], voice_addon: boolean, tier: ShopRow["tier"] = "scale") =>
@@ -112,8 +112,8 @@ describe("autonomy is gated by package (Scale)", () => {
     expect(resolveAgentMode(mk("past_due", true), "any")).toBe("suggest")
   })
 
-  it("only Scale unlocks autonomous", () => {
-    expect(resolveAgentMode(mk("active", true, "growth"), "any")).toBe("suggest")
+  it("paid with the add-on may be autonomous, whichever package", () => {
+    expect(resolveAgentMode(mk("active", true, "growth"), "any")).toBe("autonomous")
     expect(resolveAgentMode(mk("active", true), "any")).toBe("autonomous")
   })
 })

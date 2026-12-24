@@ -137,7 +137,7 @@ export async function auditServiceActionRetry(db: SupabaseClient, shopId: string
     try { await db.rpc("audit_service_action_retry",{p_shop:shopId,p_action:actionId}); } catch { /* already-decided action never executes */ }
 }
 /** Used only at deterministic service producers, never for arbitrary proposals. */
-const NEW_LEAD_SOURCE = "automation:new_lead_instant";
+const NEW_LEAD_SOURCES = ["automation:new_lead_instant", "automation:lead_chase"];
 export async function servicePayload(db: SupabaseClient, shopId: string, payload: Record<string, unknown>, actionId?: string): Promise<Record<string, unknown>> {
     try {
         const channel = payload.to_phone ? "sms" : "email";
@@ -166,7 +166,7 @@ export async function servicePayload(db: SupabaseClient, shopId: string, payload
                 context={kind:"reply",id:anchor.interaction_id,whisperAction:actionId,whisperFingerprint:whisperFingerprint(anchor)};
             }
         }
-        if (!context && customerId && ["sms_auto_draft", "email_auto_draft", "verified_reply", NEW_LEAD_SOURCE].includes(String(payload.source))) {
+        if (!context && customerId && ["sms_auto_draft", "email_auto_draft", "verified_reply", ...NEW_LEAD_SOURCES].includes(String(payload.source))) {
             const { data, error } = await db.from("interactions").select("*").eq("shop_id", shopId).eq("customer_id", customerId).eq("channel", channel).eq("role", "customer").order("created_at", { ascending: false }).limit(1).maybeSingle();
             if (!error && data)
                 context = { kind: "reply", id: data.id };
@@ -175,7 +175,7 @@ export async function servicePayload(db: SupabaseClient, shopId: string, payload
         let service_proof = customerId && context ? await issueServiceProof(db, message, context) : null;
         // No recent message from them: an inquiry they sent with this same phone or email also
         // counts. The database finds it; an id in the payload is never trusted for this.
-        if (!service_proof && customerId && !context?.whisperAction && ["verified_reply", NEW_LEAD_SOURCE].includes(String(payload.source))) {
+        if (!service_proof && customerId && !context?.whisperAction && ["verified_reply", ...NEW_LEAD_SOURCES].includes(String(payload.source))) {
             const { data: inquiry, error } = await db.rpc("inquiry_reply_evidence", { p_shop: shopId, p_customer: customerId, p_channel: channel, p_destination: destination });
             if (!error && typeof inquiry === "string") service_proof = await issueServiceProof(db, message, { kind: "inquiry", id: inquiry });
         }

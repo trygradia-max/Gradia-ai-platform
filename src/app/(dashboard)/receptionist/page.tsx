@@ -1,4 +1,5 @@
 import Link from "next/link"
+import { redirect } from "next/navigation"
 import {
   CalendarClock,
   MessagesSquare,
@@ -21,6 +22,7 @@ import {
   getLatestRunsByAgent,
   listCustomAgentsForCurrentShop,
 } from "@/lib/data/agents"
+import { getRunState } from "@/lib/data/run-status"
 import { requireShop } from "@/lib/shop"
 import { STRINGS } from "@/lib/strings"
 import { createClient } from "@/lib/supabase/server"
@@ -37,6 +39,7 @@ function isReminderAgent(agent: CustomAgentRow): boolean {
 }
 
 export default async function AgentsPage() {
+  if ((await getRunState((await requireShop()).id))?.run_mode) redirect("/dashboard#gradia")
   const [agents, customAgents] = await Promise.all([
     getAgentsForCurrentShop(),
     listCustomAgentsForCurrentShop(),

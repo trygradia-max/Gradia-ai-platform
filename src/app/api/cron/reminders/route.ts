@@ -49,7 +49,7 @@ type JoinedAppointment = AppointmentRow & {
   shop: Pick<
     ShopRow,
     | "id" | "name" | "owner_id" | "twilio_phone_number" | "plan" | "voice_addon" | "tier" | "credit_period_start" | "timezone"
-    | "gradia_number_e164" | "a2p_status" | "a2p_verified_at" | "byo_sms_verified" | "aurinko_access_token_enc" | "settings"
+    | "gradia_number_e164" | "a2p_status" | "a2p_verified_at" | "byo_sms_verified" | "aurinko_access_token_enc" | "settings" | "run_mode" | "is_demo"
   > | null
   customer: Pick<CustomerRow, "id" | "name" | "phone" | "email"> | null
 }
@@ -81,7 +81,7 @@ async function handle(request: Request) {
       `
         *,
         shop:shops!inner(id, name, owner_id, twilio_phone_number, plan, tier, voice_addon, credit_period_start, timezone,
-          gradia_number_e164, a2p_status, a2p_verified_at, byo_sms_verified, aurinko_access_token_enc, settings),
+          gradia_number_e164, a2p_status, a2p_verified_at, byo_sms_verified, aurinko_access_token_enc, settings, run_mode, is_demo),
         customer:customers(id, name, phone, email)
       `
     )
@@ -111,7 +111,7 @@ async function handle(request: Request) {
     }
     let gate = gates.get(appt.shop.id)
     if (!gate) {
-      gate = await catalogGateFor(supabase, appt.shop.id, "appt_reminder")
+      gate = await catalogGateFor(supabase, appt.shop.id, "appt_reminder", appt.shop.run_mode)
       gates.set(appt.shop.id, gate)
     }
     if (!gate.enabled) {
@@ -143,6 +143,7 @@ async function handle(request: Request) {
 /** Which channel can carry this reminder, or null when neither can. */
 function reminderChannel({ shop, customer }: JoinedAppointment): "sms" | "email" | null {
   if (!shop || !customer) return null
+  if (shop.is_demo) return customer.phone ? "sms" : customer.email ? "email" : null
   const number = shop.twilio_phone_number
   const canText = Boolean(number && customer.phone)
   if (number && customer.phone && smsGateForShop(shop, number).allowed) return "sms"

@@ -212,3 +212,25 @@ contact. No unresolved founder choice remains for this initial policy matrix.
 - An edited/rejected draft records feedback but changes neither policy nor consent.
 - Existing code floors are preserved until a reviewed replacement rule and equally
   strong regression coverage are implemented and accepted.
+
+## ADDENDUM, DECEMBER 24, 2026: GRADIA DOES THE WORK
+
+Founder decision, in session: remove the choices and let Gradia do routine work by itself, first in the demo shop.
+Where a shop has `shops.run_mode` set, this section replaces the per-operation choices above. Every other shop
+(`run_mode` empty) keeps the September 11 matrix unchanged. Only Gradia sets it the first time; the owner then has
+one button, Start or Pause (`set_run_mode`), and each press is recorded in `shop_run_changes`.
+
+| Gradia does it | Gradia asks |
+| --- | --- |
+| First reply to a new website or Facebook lead | Prices that aren't on the menu, or a size it can't tell |
+| Replies it is sure about, by text and email | Complaints, payment questions, anyone asking for a person |
+| Quotes where every line has one exact menu price | Discounts |
+| Booking a time when every calendar was read and nothing is in the way | Any conflict, an unread calendar, or a job with no set length |
+| Confirmations, reminders, quote and lead check-ins, reviews | Moving or cancelling a booking, changes to a customer's record |
+| | Campaigns to past customers, and anything from an outside assistant or chat |
+
+How it is held: every part of Gradia still prepares a card. `src/lib/runs.ts` is the only place that finishes one
+without a person, `askWhy` is the list above, and a card it doesn't recognise waits. `control_claim` checks the
+switch, the plan, the kind of work, and that the card was made after Gradia was started. STOP, do not contact, consent,
+quiet hours, carrier approval and hard conflicts are checked after that and can't be overridden. Three failed tries or
+eight messages to one person in a day hand it to the owner. No model decides whether something may run.

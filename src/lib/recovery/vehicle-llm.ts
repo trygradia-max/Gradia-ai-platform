@@ -11,8 +11,9 @@ import { ChatPromptTemplate } from "@langchain/core/prompts"
 import { z } from "zod"
 
 import type { ParsedVehicle } from "@/lib/vehicle"
+import { modelFor } from "@/lib/models"
 
-const CLAUDE_MODEL = "claude-haiku-4-5-20251001"
+const CLAUDE_MODEL = modelFor("fast")
 const TOOL_NAME = "parse_vehicle"
 
 const schema = z

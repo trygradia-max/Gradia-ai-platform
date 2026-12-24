@@ -1,3 +1,4 @@
+import { isWorking } from "@/lib/run-mode"
 import { readAutonomy } from "@/lib/autonomy"
 import { proposalNote, readQuoteProposal } from "@/lib/proposal-view"
 import type { ChannelReadiness } from "@/lib/channel-readiness"
@@ -365,16 +366,18 @@ export function formatCents(cents: number): string {
 
 // ---------- Agent ----------
 
-export type HomeShop = Pick<ShopRow, "timezone" | "settings" | "plan" | "voice_addon" | "tier" | "voice_live" | "simulation_mode">
+export type HomeShop = Pick<ShopRow, "timezone" | "settings" | "plan" | "voice_addon" | "tier" | "voice_live" | "simulation_mode"> & Partial<Pick<ShopRow, "run_mode">>
 
 /**
  * What Gradia may do without asking, from the settings the executor reads.
  * `autopilot` is null when the automation switches could not be read: the
  * widest claim we can make then is that permission could not be checked.
  */
-export type PermissionView = "approval_required" | "some_automatic" | "unknown"
+export type PermissionView = "approval_required" | "some_automatic" | "routine_alone" | "unknown"
 
 export function customerActionPermission(shop: HomeShop, autopilot: number | null): PermissionView {
+  if (isWorking(shop)) return "routine_alone"
+  if (shop.run_mode) return "approval_required"
   const cfg = readAutonomy(shop)
   const widened =
     hasAutopilot(shop) &&
