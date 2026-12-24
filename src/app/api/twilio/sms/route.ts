@@ -76,6 +76,7 @@ import {
   type HoldReason,
 } from "@/lib/provider-boundary"
 import { checkRateLimit } from "@/lib/rate-limit"
+import { runAfterResponse } from "@/lib/runs"
 import { alertOptOutNotRecorded, isInboundOptOut, recordSmsOptOut } from "@/lib/sms-opt-out"
 import { classifySms, type SmsClassification } from "@/lib/sms-classifier"
 import { draftSmsReply } from "@/lib/sms-drafter"
@@ -262,6 +263,7 @@ export async function POST(request: Request) {
     console.error("[twilio sms] complete-mark failed:", err)
   }
 
+  runAfterResponse(supabase, shop.id)
   return new Response(EMPTY_TWIML_RESPONSE, { headers: TWIML_HEADERS })
 }
 

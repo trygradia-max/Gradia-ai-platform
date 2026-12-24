@@ -577,20 +577,24 @@ describe("NEXT_PUBLIC_GRADIA_CONFLICT_ENFORCEMENT — env-driven rollout flag", 
 })
 
 describe("flag off → dormant (existing behavior preserved)", () => {
-  it("no availability check runs; execution proceeds as before", async () => {
+  it("a person's approval runs no availability check; execution proceeds as before", async () => {
     vi.stubEnv("NEXT_PUBLIC_GRADIA_CONFLICT_ENFORCEMENT", undefined)
     const db = mockDb({ claimed: claimedBooking(), shop: null })
-    const res = await executeApproval(
-      db,
-      "pa-1",
-      "shop-1",
-      { userId: "owner-1" },
-      { context: "automatic" }
-    )
+    const res = await executeApproval(db, "pa-1", "shop-1", { userId: "owner-1" })
     expect(mockedCheck).not.toHaveBeenCalled()
     expect(res.ok).toBe(false)
     if (res.ok) throw new Error("unreachable")
     expect(res.error).toContain("Google Calendar") // pre-P0-004 failure mode
+  })
+
+  // Founder decision 2026-12-24: Gradia may book by itself, so that path is checked whatever the setting says.
+  it("an automatic booking is checked anyway, and an unreadable check books nothing", async () => {
+    vi.stubEnv("NEXT_PUBLIC_GRADIA_CONFLICT_ENFORCEMENT", "false")
+    mockedCheck.mockRejectedValueOnce(new Error("unreadable"))
+    const db = mockDb({ claimed: claimedBooking(), shop: null })
+    const res = await executeApproval(db, "pa-1", "shop-1", { userId: "owner-1" }, { context: "automatic" })
+    expect(mockedCheck).toHaveBeenCalledTimes(1)
+    expect(res.ok).toBe(false)
   })
 
   it('"false" in the deploy env is dormant too (Production config)', async () => {

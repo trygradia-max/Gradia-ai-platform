@@ -25,6 +25,7 @@ vi.mock("@/lib/supabase/server", () => ({
         or: () => (table === "customers" && tests.push((r) => r.source === "demo" || String(r.name).startsWith("SMOKE:")), query),
         order: () => query,
         limit: (n: number) => ((cap = n), query),
+        maybeSingle: async () => ({ data: null, error: null }),
         then: (resolve: (v: unknown) => unknown) => {
           h.reads.push(key)
           if (h.fail.has(key)) return Promise.resolve({ data: null, error: { message: "unreadable" }, count: null }).then(resolve)

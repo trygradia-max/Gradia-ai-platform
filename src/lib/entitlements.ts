@@ -36,8 +36,9 @@ export function hasPackage2(
 }
 
 /**
- * Work that runs without a yes each time. Packages (2026-12-23) keep it for Scale; Growth has the receptionist
- * and still approves. The database checks `voice_addon` for automatic work as its own floor.
+ * The older per-agent "runs alone" setting, for shops where Gradia's one switch (`shops.run_mode`, src/lib/runs.ts)
+ * isn't released. Every package includes working by itself since 2026-12-24; this path still needs `voice_addon`,
+ * which the database checks again.
  */
 export function hasAutopilot(
   shop: Pick<ShopRow, "plan" | "voice_addon" | "tier">

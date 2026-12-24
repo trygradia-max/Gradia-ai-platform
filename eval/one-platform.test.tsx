@@ -321,7 +321,7 @@ describe("team", () => {
       expect(sent.subject).not.toMatch(/[\r\n]/)
     })
     it("says the package is full before any invitation goes out", async () => {
-      mail.people = 3
+      mail.people = 5
       expect(await invite()).toEqual({ ok: false, message: STRINGS.packages.seatLimit })
       expect(mail.rpc).not.toHaveBeenCalledWith("team_invite", expect.anything())
       mail.people = 1

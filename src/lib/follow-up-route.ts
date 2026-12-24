@@ -16,9 +16,9 @@ export type RouteShop = Pick<
   ShopRow,
   | "id" | "settings" | "twilio_phone_number" | "gradia_number_e164" | "a2p_status" | "a2p_verified_at" | "byo_sms_verified"
   | "aurinko_access_token_enc"
->
+> & Partial<Pick<ShopRow, "run_mode" | "is_demo">>
 export const ROUTE_SHOP_COLUMNS =
-  "settings, twilio_phone_number, gradia_number_e164, a2p_status, a2p_verified_at, byo_sms_verified, aurinko_access_token_enc"
+  "settings, twilio_phone_number, gradia_number_e164, a2p_status, a2p_verified_at, byo_sms_verified, aurinko_access_token_enc, run_mode, is_demo"
 
 /** `service`: about work they asked for. `marketing`: needs their yes on that channel. */
 export type RouteNeeds = { sms: "service" | "marketing" | null; email: "service" | "marketing" | null }
@@ -26,12 +26,16 @@ export type RoutePerson = { id: string; phone: string | null; email: string | nu
 export type Route = { channel: "sms" | "email"; destination: string }
 
 export function canText(shop: RouteShop): boolean {
+  // A demo shop's texts are recorded, never sent, so it needs no number.
+  if (shop.is_demo) return true
   return Boolean(shop.twilio_phone_number) && smsGateForShop(shop, shop.twilio_phone_number!).allowed
 }
 
+export const canEmail = (shop: Pick<RouteShop, "settings" | "aurinko_access_token_enc" | "is_demo">): boolean => shop.is_demo === true || hasMailCredential(shop)
+
 export async function followUpRoute(db: SupabaseClient, shop: RouteShop, person: RoutePerson, needs: RouteNeeds): Promise<Route | null> {
   const phone = needs.sms && canText(shop) && person.phone ? normalizeDestination("sms", person.phone) : null
-  const email = needs.email && hasMailCredential(shop) && person.email ? normalizeDestination("email", person.email) : null
+  const email = needs.email && canEmail(shop) && person.email ? normalizeDestination("email", person.email) : null
   if (!phone && !email) return null
 
   const [who, permissions, stop] = await Promise.all([

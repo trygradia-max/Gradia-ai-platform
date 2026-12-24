@@ -1,7 +1,7 @@
 import type { ShopRow } from "@/lib/types/database"
 
 /**
- * What Gradia sells (founder, 2026-12-23): three packages, each everything in the one below plus more, priced so
+ * What Gradia sells (founder, 2026-12-24): two packages, one for a small shop and one for a mid-size shop, priced so
  * that a shop using ALL of its allowance still leaves 85% after direct costs. `packageMargin` is the proof and
  * `eval/packages.test.ts` refuses a change that breaks it. Prices are in cents. Stripe prices are found by lookup
  * key, so no Stripe id or price is typed anywhere else.
@@ -11,6 +11,8 @@ import type { ShopRow } from "@/lib/types/database"
  */
 export const TIERS = ["core", "growth", "scale"] as const
 export type Tier = (typeof TIERS)[number]
+/** On sale. Scale is retired: a shop already on it keeps it, and nobody can choose it. */
+export const SOLD_TIERS = ["core", "growth"] as const satisfies readonly Tier[]
 export const TARGET_MARGIN = 0.85
 
 /** The high end of each provider's published range (checked 2026-11-16) and what a credit can cost at most. */
@@ -40,9 +42,9 @@ export type Package = {
 }
 
 export const PACKAGES: Record<Tier, Package> = {
-  core: { tier: "core", name: "Core", lookupKey: "gradia_core_2026_12", priceCents: 19_900, credits: 4_000, voiceMinutes: 0, seats: 3, unbilledCents: 200, adds: ["agent", "leads", "follow_ups"] },
-  growth: { tier: "growth", name: "Growth", lookupKey: "gradia_growth_2026_12", priceCents: 49_900, credits: 8_000, voiceMinutes: 150, seats: 8, unbilledCents: 400, adds: ["receptionist", "campaigns", "manager_approvals"] },
-  scale: { tier: "scale", name: "Scale", lookupKey: "gradia_scale_2026_12", priceCents: 99_900, credits: 13_000, voiceMinutes: 400, seats: 20, unbilledCents: 800, adds: ["autopilot"] },
+  core: { tier: "core", name: "Core", lookupKey: "gradia_core_2026_12", priceCents: 19_900, credits: 4_000, voiceMinutes: 0, seats: 5, unbilledCents: 200, adds: ["agent", "leads", "follow_ups", "autopilot"] },
+  growth: { tier: "growth", name: "Growth", lookupKey: "gradia_growth_2026_12", priceCents: 49_900, credits: 8_000, voiceMinutes: 150, seats: 20, unbilledCents: 400, adds: ["receptionist", "campaigns", "manager_approvals"] },
+  scale: { tier: "scale", name: "Scale", lookupKey: "gradia_scale_2026_12", priceCents: 99_900, credits: 13_000, voiceMinutes: 400, seats: 20, unbilledCents: 800, adds: [] },
 }
 
 /** One-time extras for the current month. Priced at the same margin, so moving up a package is the better deal. */
@@ -69,7 +71,7 @@ export const isTier = (value: unknown): value is Tier => TIERS.includes(value as
 /** An unknown or missing tier is the smallest one, never the largest. */
 export const packageFor = (shop: { tier?: string | null }): Package => PACKAGES[isTier(shop.tier) ? shop.tier : "core"]
 export const tierForLookupKey = (key: string | null | undefined): Tier | null => TIERS.find((t) => PACKAGES[t].lookupKey === key) ?? null
-export const nextTier = (tier: Tier): Tier | null => TIERS[TIERS.indexOf(tier) + 1] ?? null
+export const nextTier = (tier: Tier): Tier | null => SOLD_TIERS.find((t) => TIERS.indexOf(t) > TIERS.indexOf(tier)) ?? null
 export const cheapestWith = (feature: Feature): Tier => TIERS.find((t) => PACKAGES[t].adds.includes(feature))!
 
 /** Paid, and the package (or one below it) includes this. Checked in code, never by a prompt. */

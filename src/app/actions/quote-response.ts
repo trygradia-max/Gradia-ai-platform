@@ -7,6 +7,7 @@ import { moveLeadToStage } from "@/lib/pipeline"
 import { quotedDurationMinutes } from "@/lib/data/quote-duration"
 import { isQuoteExpired } from "@/lib/quotes"
 import { checkRateLimit } from "@/lib/rate-limit"
+import { runAfterResponse } from "@/lib/runs"
 import { formatDateTime, resolveTimeZone } from "@/lib/shop-day"
 import { STRINGS } from "@/lib/strings"
 import { createServiceClient } from "@/lib/supabase/service"
@@ -335,5 +336,6 @@ export async function respondToQuote(
     })
   }
 
+  if (bookingStaged) runAfterResponse(supabase, quote.shop_id)
   return { ok: true, status: "accepted", bookingStaged }
 }

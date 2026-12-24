@@ -40,7 +40,7 @@ const HOUR_MS = 60 * 60 * 1000
 type JoinedAppointment = AppointmentRow & {
   shop: Pick<
     ShopRow,
-    "id" | "name" | "owner_id" | "twilio_phone_number" | "plan" | "voice_addon" | "tier" | "credit_period_start" | "timezone"
+    "id" | "name" | "owner_id" | "twilio_phone_number" | "plan" | "voice_addon" | "tier" | "credit_period_start" | "timezone" | "run_mode" | "is_demo"
   > | null
   customer: Pick<CustomerRow, "id" | "name" | "phone"> | null
 }
@@ -74,7 +74,7 @@ async function handle(request: Request) {
     .select(
       `
         *,
-        shop:shops!inner(id, name, owner_id, twilio_phone_number, plan, tier, voice_addon, credit_period_start, timezone),
+        shop:shops!inner(id, name, owner_id, twilio_phone_number, plan, tier, voice_addon, credit_period_start, timezone, run_mode, is_demo),
         customer:customers(id, name, phone)
       `
     )
@@ -97,13 +97,13 @@ async function handle(request: Request) {
   // approval, i.e. EXACTLY this cron's pre-catalog behavior.
   const gates = new Map<string, AutomationConfig>()
   const waiting = await eachLimit(appointments, 6, async (appt) => {
-    if (!appt.shop?.twilio_phone_number || !appt.customer?.phone) {
+    if ((!appt.shop?.twilio_phone_number && !appt.shop?.is_demo) || !appt.shop || !appt.customer?.phone) {
       skipped += 1
       return
     }
     let gate = gates.get(appt.shop.id)
     if (!gate) {
-      gate = await catalogGateFor(supabase, appt.shop.id, "appt_confirmation")
+      gate = await catalogGateFor(supabase, appt.shop.id, "appt_confirmation", appt.shop.run_mode)
       gates.set(appt.shop.id, gate)
     }
     if (!gate.enabled) {

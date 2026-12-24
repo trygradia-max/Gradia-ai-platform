@@ -113,7 +113,7 @@ describe("/agents (home)", () => {
     actions.getAgentsHome.mockResolvedValue(ok(home()))
     const html = await render(AgentsPage())
     expect(html).toContain("Part of Growth")
-    expect(html).toContain('href="/billing#scale"')
+    expect(html).toContain('href="/billing#growth"')
     expect(html).not.toMatch(/\$\d|per month|\/month/)
   })
 

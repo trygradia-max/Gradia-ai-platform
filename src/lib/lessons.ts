@@ -2,6 +2,7 @@ import { ChatAnthropic } from "@langchain/anthropic"
 import { z } from "zod"
 
 import type { ShopKnowledgeRow } from "@/lib/types/database"
+import { modelFor } from "@/lib/models"
 
 /**
  * How Gradia gets better at a shop's way of working. An owner's edit becomes one suggested house rule, the owner
@@ -10,7 +11,7 @@ import type { ShopKnowledgeRow } from "@/lib/types/database"
  *
  * Prices, discounts, times and contact details belong to the menu, calendar and customer file. A rule can't carry them.
  */
-const MODEL = "claude-haiku-4-5-20251001"
+const MODEL = modelFor("fast")
 export const LESSON_PREFIX = "House rule: "
 export const MAX_LESSON = 220
 const MAX_TITLE = 60

@@ -42,6 +42,9 @@ const NEW_LEAD_WAIT_MINUTES = 5
 const NEW_LEAD_MAX_AGE_HOURS = 48
 const MISSED_CALL_MAX_AGE_HOURS = 6
 const MISSED_CALL_SHORT_SECONDS = 10
+export const LEAD_CHASE_DAYS = [1, 3, 7] as const
+/** Past this the three-week revival takes over. */
+const LEAD_CHASE_MAX_DAYS = 10
 const REVIVAL_SILENT_DAYS = 21
 /** Older than this is a win-back, not a lead: the Win back page handles it. */
 const REVIVAL_MAX_AGE_DAYS = 90
@@ -59,6 +62,12 @@ const QUOTE_FOLLOWUP_COPY: readonly string[] = [
   "Hi {customer_name}, just making sure you saw the quote we sent: {quote_link}. Any questions, we're right here. — {shop_name}",
   "Hi {customer_name}, {shop_name} here — still happy to get the car booked in whenever you're ready: {quote_link}. — {shop_name}",
   "Hi {customer_name}, last nudge from {shop_name}, promise! The quote's here if you'd like it: {quote_link}. Either way, thanks for considering us. — {shop_name}",
+]
+
+const LEAD_CHASE_COPY: readonly string[] = [
+  "Hi {customer_name}, it's {shop_name}. Still want a hand with your car? Reply here and we'll get you a price and a time. — {shop_name}",
+  "Hi {customer_name}, {shop_name} here. We have openings this week if you'd still like to get the car in. Want us to send a price? — {shop_name}",
+  "Hi {customer_name}, last check-in from {shop_name}. If you still want the work done, reply any time and we'll pick it up from here. — {shop_name}",
 ]
 
 /** True when a call record reads as "we didn't really take that call". */
@@ -97,7 +106,7 @@ export async function runAutomationSweeps(
   // Whoever marked the job done, and whether or not follow-ups are on.
   for (const evt of completed) await armMaintenanceForJob(supabase, shop.id, evt.appointmentId, new Date(evt.occurredAt))
 
-  const configs = await loadAutomationConfigs(supabase, shop.id)
+  const configs = await loadAutomationConfigs(supabase, shop.id, shop.run_mode)
   const stats: SweepStats = {}
   const track = (key: AutomationCatalogKey, considered: number, acted: number) => {
     stats[key] = { considered, acted }
@@ -122,6 +131,7 @@ export async function runAutomationSweeps(
   }
 
   await run("new_lead_instant", (c) => sweepNewLeadInstant(supabase, shop, c, now))
+  await run("lead_chase", (c) => sweepLeadChase(supabase, shop, c, now))
   await run("missed_call_textback", (c) => sweepMissedCallTextback(supabase, shop, c, now))
   await run("quote_followup", (c) => sweepQuoteFollowup(supabase, shop, c, now))
   await run("lead_revival", (c) => sweepLeadRevival(supabase, shop, c, now))
@@ -230,6 +240,43 @@ async function sweepNewLeadInstant(
       category: "transactional",
     })
     if (outcome.ok && !outcome.status.startsWith("skipped")) acted += 1
+  }
+  return [leads.length, acted]
+}
+
+/**
+ * A lead we answered who went quiet before there was a quote: days 1, 3 and 7. The quote follow-ups own the ones with
+ * a quote. By text only the first is part of answering them; the later two need their yes to offers, or go by email.
+ */
+async function sweepLeadChase(supabase: SupabaseClient, shop: SweepShop, config: AutomationConfig, now: Date): Promise<[number, number]> {
+  const { data } = await supabase
+    .from("leads").select("id, customer_id, customer_name, created_at, customers(id, name, phone, email)")
+    .eq("shop_id", shop.id).eq("status", "new").is("quote_id", null)
+    .lte("created_at", new Date(now.getTime() - LEAD_CHASE_DAYS[0] * DAY_MS).toISOString())
+    .gte("created_at", new Date(now.getTime() - LEAD_CHASE_MAX_DAYS * DAY_MS).toISOString())
+    .order("created_at", { ascending: false }).limit(200)
+  const leads = (data as unknown as { id: string; customer_id: string | null; created_at: string; customers: (RoutePerson & { name: string | null }) | null }[] | null) ?? []
+  let acted = 0
+  for (const lead of leads) {
+    if (!lead.customers || !lead.customer_id) continue
+    const days = (now.getTime() - Date.parse(lead.created_at)) / DAY_MS
+    const touch = LEAD_CHASE_DAYS.findLastIndex((d) => days >= d)
+    const { data: ours, error } = await supabase
+      .from("interactions").select("occurred_at").eq("shop_id", shop.id).eq("customer_id", lead.customer_id).eq("role", "gradia").gte("occurred_at", lead.created_at)
+      .order("occurred_at", { ascending: false }).limit(1).maybeSingle()
+    if (error) continue
+    const last = (ours as { occurred_at: string } | null)?.occurred_at
+    // Written to in the last day already, or they answered: leave them be.
+    if (last && now.getTime() - Date.parse(last) < DAY_MS) continue
+    if (await wroteSince(supabase, shop.id, lead.customer_id, last ?? new Date(Date.parse(lead.created_at) + 60_000).toISOString())) continue
+    const staged = await followUp(
+      supabase, shop, config, lead.customers,
+      { sms: touch === 0 ? "service" : "marketing", email: "service" },
+      config.template !== catalogDefault("lead_chase") ? config.template : LEAD_CHASE_COPY[touch],
+      { customer_name: firstName(lead.customers.name), shop_name: shop.name },
+      { leadId: lead.id, triggerRef: `chase:${lead.id}:touch${touch + 1}`, reason: `Lead check-in ${touch + 1} of 3` }
+    )
+    if (staged) acted += 1
   }
   return [leads.length, acted]
 }

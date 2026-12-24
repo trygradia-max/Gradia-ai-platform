@@ -40,10 +40,11 @@ import { EXTRACTOR_INSTRUCTIONS, type CallExtractor, type ExtractorResult } from
 
 import { logBoundary } from "./log"
 import type { HoldReason } from "./preflight"
+import { modelFor } from "@/lib/models"
 
 export const CALL_EXTRACTOR_ID = "gradia.call-extractor"
 /** Per-step routing: the current Haiku, the cheapest tier, until the evaluation says otherwise. */
-export const CALL_EXTRACTOR_MODEL = "claude-haiku-5-5"
+export const CALL_EXTRACTOR_MODEL = modelFor("callReader")
 export const CALL_EXTRACTOR_APPROVAL_ENV = "CALL_COPILOT_EXTRACTOR_APPROVED_VERSION"
 
 const MAX_TOKENS = 12_000

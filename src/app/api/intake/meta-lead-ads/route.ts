@@ -12,6 +12,7 @@
  */
 
 import { alertOwnersAfterResponse } from "@/lib/lead-alerts"
+import { runAfterResponse } from "@/lib/runs"
 import {
   acceptMetaLeadAdsIntake,
   metaLeadAdsAppSecret,
@@ -91,6 +92,7 @@ export async function POST(request: Request) {
       retrieveMetaLeadDetails(db, { ...event, shopId, notifiedAt: receivedAt }),
     ))
     alertOwnersAfterResponse(db)
+    for (const shopId of new Set(accepted.accepted.map((a) => a.shopId))) runAfterResponse(db, shopId)
     const first = accepted.results[0]
     if (!first) return json({ ok: true, recorded: 0 })
     return json({

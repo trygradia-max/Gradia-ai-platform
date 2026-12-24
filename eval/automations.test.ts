@@ -132,7 +132,7 @@ describe("#5/#6 refactor keeps the existing machinery (source locks)", () => {
     )
     expect(src).toContain('action_type: "send_sms"')
     expect(src).toContain("reminder_pending_action_id")
-    expect(src).toContain('catalogGateFor(supabase, appt.shop.id, "appt_reminder")')
+    expect(src).toContain('catalogGateFor(supabase, appt.shop.id, "appt_reminder", appt.shop.run_mode)')
     expect(src).toContain("draftAppointmentReminderSms") // built-in copy kept
   })
 
@@ -143,7 +143,7 @@ describe("#5/#6 refactor keeps the existing machinery (source locks)", () => {
     )
     expect(src).toContain('action_type: "send_sms"')
     expect(src).toContain("confirm_pending_action_id")
-    expect(src).toContain('catalogGateFor(supabase, appt.shop.id, "appt_confirmation")')
+    expect(src).toContain('catalogGateFor(supabase, appt.shop.id, "appt_confirmation", appt.shop.run_mode)')
     expect(src).toContain("buildConfirmSms") // Reply-YES contract kept
   })
 

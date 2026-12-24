@@ -3,8 +3,9 @@
  * One model, fixed dimensions — the dimension is baked into the
  * `interactions.embedding` column type, so changing it requires a migration.
  */
+import { modelFor } from "@/lib/models"
 
-export const EMBEDDING_MODEL = "text-embedding-3-small"
+export const EMBEDDING_MODEL = modelFor("search")
 export const EMBEDDING_DIMENSIONS = 1536
 
 // Conservative cap below the 8192-token model limit. ~30k chars maps to

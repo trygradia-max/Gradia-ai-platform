@@ -3909,3 +3909,18 @@ Known limits: things running at the same instant can go slightly past zero; a ba
 Removed: the old subscription, $10 pack and add-on code and the `STRIPE_PRICE_*` settings.
 Names: screens now say shop, package, call minutes, custom job and Gradia Crew. Code identifiers, database names, prompts, tool text and the privacy notice are unchanged. No migration, no env change, no prompt or model change.
 Stripe (live), same day: archived "Gradia Credit Pack" $10 and "Gradia Minute Pack" $10, which nothing used (no subscriptions, no payment links). Undo: open the product, menu, Unarchive. The old Core $99, Pro $149 and Operator $249 plans are still active, waiting on the founder.
+
+[AI: claude-code] [DATE: 2026-12-23] [AREA: release] [STATUS: done, the founder said yes in session]
+Merged PR #203 and published `c29921e`. Archived the old Core $99, Pro $149 and Operator $249 plans in live Stripe (no subscriptions on them). Vercel, Production: `api.openai.com` added to `NO_PROXY` and redeployed. The live test then showed OpenAI refuses the saved key (401), so memory search stays off until Harry puts a new key in `OPENAI_API_KEY`. Notes saved meanwhile have no search data and nothing backfills them.
+
+[AI: claude-code] [DATE: 2026-12-24] [AREA: gradia-does-the-work] [STATUS: awaiting founder review]
+Branch `claude/gradia-does-it-20261224`. Harry, in session: "Sounds safer… I want 2 packages… go ahead", after a plan to remove the choices, chase leads, put the models behind one switch, and try it in the demo shop first.
+**This reverses approval-first for shops where it is switched on.** See the December 24 addendum in `AUTONOMY_APPROVAL_MODES.md`. It is off for every shop until Gradia sets `shops.run_mode`, and those shops behave as before.
+Run mode: `src/lib/runs.ts` (what is routine, what waits, holds, retries), `src/lib/run-new-leads.ts` (add a new website or Facebook lead, quote it from the menu or ask for what's missing), run right after each form, Facebook lead, text, email, call or accepted quote, and every five minutes. One Start/Pause card on Home and Settings with today's results. For those shops the older choices (autonomy, Shadow Mode, follow-up switches, Control Center link) are hidden, not removed.
+Lead check-ins on days 1, 3 and 7 (`lead_chase`), only where run mode is set. By text, days 3 and 7 need the person's yes to offers; by email they carry the address and unsubscribe link.
+Models: `src/lib/models.ts` is the one place a model is named; `npm run scorecard` runs the evals against a candidate. **It has never been run**: no model key here.
+Packages: Core $199 (5 people) and Growth $499 (20 people, calls, campaigns, Keyholders). Scale is no longer offered; a shop on it keeps it. Both keep 85% with everything used.
+Migration `20261227120000_gradia_runs.sql` must be applied before this code goes live.
+Verified: unit suite, types, lint, build, all migrations on a local PostgreSQL 16. The whole loop is in `eval/integration/gradia-runs.int.test.ts` (CI).
+Not built: the daily summary email (Home shows today's results), reading photos, Instagram and Messenger, deposits. Texts still need Twilio unblocked, so in real shops this works by email only today.
+Automatic bookings now always run the calendar conflict check and the no-overlap write, even while `NEXT_PUBLIC_GRADIA_CONFLICT_ENFORCEMENT` is off (that setting still decides for people's own approvals). CI caught it: with the setting off, Gradia could not tell whether a time was free and handed every booking to the owner.

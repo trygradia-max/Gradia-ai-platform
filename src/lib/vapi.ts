@@ -12,6 +12,7 @@
  *
  * Docs: https://docs.vapi.ai/api-reference/assistants
  */
+import { modelFor } from "@/lib/models"
 
 // Env-overridable so tests can point the executor at a mock server.
 const VAPI_API_BASE = process.env.VAPI_API_BASE?.trim() || "https://api.vapi.ai"
@@ -268,7 +269,7 @@ function assistantPayload(body: AssistantBody) {
     firstMessageMode: "assistant-speaks-first",
     model: {
       provider: "openai",
-      model: "gpt-4o-mini",
+      model: modelFor("calls"),
       // Vapi expects the system content as the first messages entry.
       messages: [
         {

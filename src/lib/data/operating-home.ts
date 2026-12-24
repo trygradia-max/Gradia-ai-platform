@@ -1,3 +1,5 @@
+import { goesOutAlone, type RunnableCard } from "@/lib/data/run-status"
+import { isWorking } from "@/lib/run-mode"
 import "server-only"
 
 import { unstable_rethrow } from "next/navigation"
@@ -97,7 +99,7 @@ export async function loadOperatingHome(now: Date = new Date()): Promise<Operati
     "shop",
     db
       .from("shops")
-      .select("timezone, settings, plan, tier, voice_addon, voice_live, simulation_mode")
+      .select("timezone, settings, plan, tier, voice_addon, voice_live, simulation_mode, run_mode")
       .eq("id", shop.id)
       .maybeSingle()
   )
@@ -195,7 +197,7 @@ export async function loadOperatingHome(now: Date = new Date()): Promise<Operati
   // One follow-up batch; every read stays tenant-scoped and bounded by the ids above.
   const [queueActionsRes, decisionsRes, linkedQuotesRes, callActionsRes, vehiclesRes, assignmentsRes, membersRes, bookingCardsRes, quoteJobsRes, leadJobsRes, quoteLeadsRes] = await Promise.all([
     queueActionIds.length
-      ? settled("queue actions", db.from("pending_actions").select("id, action_type, status, payload").eq("shop_id", shop.id).in("id", queueActionIds))
+      ? settled("queue actions", db.from("pending_actions").select("id, action_type, status, payload, run_attempts, run_note").eq("shop_id", shop.id).in("id", queueActionIds))
       : none,
     // The decision log's "why" for exactly these proposals. Missing rows mean no line, never an invented one.
     queueActionIds.length
@@ -231,7 +233,10 @@ export async function loadOperatingHome(now: Date = new Date()): Promise<Operati
       : none,
   ])
 
-  const queueActions = rows<AttentionAction>("queue actions", queueActionsRes)
+  const queueActions = rows<AttentionAction & RunnableCard>("queue actions", queueActionsRes)
+  // While Gradia is on, what it finishes by itself is not on the owner's list.
+  const alone = new Set(isWorking(shopRow) ? (queueActions ?? []).filter(goesOutAlone).map((a) => a.id) : [])
+  const ownersQueue = queue?.status === "ready" ? { ...queue, items: queue.items.filter((i) => !i.sources.some((s) => s.kind === "pending_action" && alone.has(s.id))) } : queue
   const decisions = rows<{ pending_action_id: string; because: string }>("decisions", decisionsRes)
   const linkedQuotes = rows<LinkedQuote>("linked quotes", linkedQuotesRes)
   const callActions = rows<{ id: string }>("call actions", callActionsRes)
@@ -271,9 +276,9 @@ export async function loadOperatingHome(now: Date = new Date()): Promise<Operati
     zoneFallback: fallback,
     zoneLabel: tz.label,
     zoneConfirmed: tz.confirmed,
-    attention: queue
+    attention: ownersQueue
       ? buildAttention(
-          queue,
+          ownersQueue,
           queueActions && new Map(queueActions.map((a) => [a.id, a])),
           zone,
           decisions && new Map(decisions.map((d) => [d.pending_action_id, d.because])),

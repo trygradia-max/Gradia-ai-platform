@@ -42,6 +42,8 @@ import { listVoiceOptions } from "@/lib/voice-provider"
 import { ConnectionTile } from "@/components/gradia/connection-tile"
 import { HelpTip } from "@/components/gradia/help-tip"
 import { SectionHeader } from "@/components/gradia/section-header"
+import { RunCard } from "@/components/gradia/run-card"
+import { loadRunToday } from "@/lib/data/run-status"
 import { AutonomyDefaultCard } from "@/components/gradia/autonomy-default-card"
 import { SimulationModeCard } from "@/components/gradia/simulation-mode-card"
 import { TimeZoneCard } from "@/components/gradia/time-zone-card"
@@ -128,6 +130,9 @@ export default async function SettingsPage({
     .single()
 
   const shop = (data as ShopRow | null) ?? null
+  // Where Gradia has its one switch, the older choices step aside instead of competing with it.
+  const released = Boolean(shop?.run_mode)
+  const runToday = released && shop ? await loadRunToday(shopCtx.id, shop) : null
   const autonomyDefault = readAutonomy(shop).default
   const knowledgeEntries = await listReviewedMemory(supabase, shopCtx.id)
   const mcpTokens = await listMcpTokensForCurrentShop()
@@ -221,7 +226,7 @@ export default async function SettingsPage({
     { id: "usage", label: "Usage" },
     { id: "developer", label: "Developer" },
     { id: "soon", label: "More" },
-  ].filter((s) => !["payments"].includes(s.id) || integrationEnabled(s.id))
+  ].filter((s) => !(released && s.id === "automations") && !["payments"].includes(s.id) || integrationEnabled(s.id))
 
   return (
     <div className="mx-auto w-full max-w-3xl">
@@ -234,6 +239,8 @@ export default async function SettingsPage({
       />
 
       <div className="space-y-8 pt-2">
+        {released && shop ? <RunCard state={shop} today={runToday} /> : null}
+        {released ? null : (<>
         <Link href="/control-center" className="block rounded-md bg-card p-4 ring-1 ring-border">
           <span className="font-medium">Control Center policy drafts</span>
           <span className="mt-1 block text-sm text-muted-foreground">Review and save future operation rules. Drafts do not change active behavior.</span>
@@ -260,6 +267,7 @@ export default async function SettingsPage({
             aria-hidden
           />
         </Link>
+        </>)}
 
         <ChannelReadinessPanel result={readiness} />
 
@@ -310,10 +318,12 @@ export default async function SettingsPage({
         ) : null}
       </section>
 
-      <div className="grid gap-4 pt-8 lg:grid-cols-2">
-        <AutonomyDefaultCard initialMode={autonomyDefault} />
-        <SimulationModeCard initialEnabled={shop?.simulation_mode ?? false} />
-      </div>
+      {released ? null : (
+        <div className="grid gap-4 pt-8 lg:grid-cols-2">
+          <AutonomyDefaultCard initialMode={autonomyDefault} />
+          <SimulationModeCard initialEnabled={shop?.simulation_mode ?? false} />
+        </div>
+      )}
 
       <details className="pt-10" open={Boolean(params.meta)}>
         <summary className="label-eyebrow cursor-pointer select-none text-muted-foreground transition-colors hover:text-foreground">
@@ -342,9 +352,11 @@ export default async function SettingsPage({
         </section>
 
         {/* C5 catalog — toggles, not a builder. */}
-        <section id="automations">
-          <AutomationsCard initial={automationEntries} reach={followUpReach} />
-        </section>
+        {released ? null : (
+          <section id="automations">
+            <AutomationsCard initial={automationEntries} reach={followUpReach} />
+          </section>
+        )}
 
         <section id="voice">
           {shop ? (

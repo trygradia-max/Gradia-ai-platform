@@ -45,10 +45,13 @@ export function OperatingHomeView({
   home,
   addLead,
   startingPoint,
+  run,
 }: {
   home: OperatingHome
   addLead?: ReactNode
   startingPoint?: ReactNode
+  /** The one switch, where Gradia is released to this shop. */
+  run?: ReactNode
 }) {
   const needs = attentionCount(home.attention)
   const booked = home.booked?.all ?? null
@@ -88,6 +91,8 @@ export function OperatingHomeView({
           )}
         </p>
       )}
+
+      {run}
 
       <section aria-label={M.label} className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <MetricCard label={M.review} value={needs ?? T.unavailable} detail={reviewDetail(home.attention)} href="/approvals" />

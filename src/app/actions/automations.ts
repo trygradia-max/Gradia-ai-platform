@@ -4,10 +4,10 @@ import { revalidatePath } from "next/cache"
 import { z } from "zod"
 
 import {
-  AUTOMATION_CATALOG,
   AUTOMATION_KEYS,
   ensureAutomationRow,
   loadAutomationConfigs,
+  SWITCHABLE_AUTOMATIONS,
   turnOnFollowUps,
   type AutomationCatalogKey,
 } from "@/lib/automations"
@@ -64,7 +64,7 @@ export async function getAutomationSettings(): Promise<AutomationSettingsEntry[]
     }
   }
 
-  return AUTOMATION_CATALOG.map((entry) => {
+  return SWITCHABLE_AUTOMATIONS.map((entry) => {
     const config = configs.get(entry.key)!
     const mine = runs.filter((r) => r.automations.catalog_key === entry.key)
     return {
@@ -163,7 +163,7 @@ export async function saveAutomation(
   if (!id) {
     return { ok: false, error: "Automations aren't available yet (is the C1 migration applied?)" }
   }
-  const entry = AUTOMATION_CATALOG.find((e) => e.key === key)!
+  const entry = SWITCHABLE_AUTOMATIONS.find((e) => e.key === key)!
   const templateOverride =
     parsed.data.template.trim() && parsed.data.template.trim() !== entry.defaultTemplate.trim()
       ? parsed.data.template.trim()

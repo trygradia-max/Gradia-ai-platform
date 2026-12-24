@@ -59,6 +59,7 @@ import {
   type HoldReason,
 } from "@/lib/provider-boundary"
 import { checkRateLimit } from "@/lib/rate-limit"
+import { runAfterResponse } from "@/lib/runs"
 import { createServiceClient } from "@/lib/supabase/service"
 import type { ShopRow } from "@/lib/types/database"
 
@@ -165,6 +166,7 @@ export async function POST(request: Request) {
     revalidatePath("/dashboard")
   }
 
+  if (proposed > 0) runAfterResponse(supabase, shop.id)
   return Response.json({ ok: true, proposed })
 }
 

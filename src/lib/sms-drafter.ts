@@ -33,8 +33,9 @@ import {
   type BoundaryResult,
 } from "@/lib/provider-boundary"
 import { formatDateTime } from "@/lib/shop-day"
+import { modelFor } from "@/lib/models"
 
-const CLAUDE_MODEL = "claude-haiku-4-5-20251001"
+const CLAUDE_MODEL = modelFor("fast")
 const TOOL_NAME = "draft_sms_reply"
 
 const schema = z

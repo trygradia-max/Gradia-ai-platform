@@ -14,15 +14,18 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("packages in the database", () => {
   const s: Seeded[] = []
   beforeAll(async () => {
     db = serviceClient()
-    for (let i = 0; i < 4; i++) s.push(await seedShop(db, { password: PASSWORD }))
+    for (let i = 0; i < 6; i++) s.push(await seedShop(db, { password: PASSWORD }))
     await db.from("shops").update({ tier: "core" }).eq("id", s[0].shopId)
   })
   afterAll(async () => { for (const x of s) await cleanup(db, x) })
 
   const add = (i: number) => db.from("shop_memberships").insert({ shop_id: s[0].shopId, user_id: s[i].ownerId, role: "staff", capabilities: [], active: true, display_name: `P${i}` })
 
-  it("Core holds 3 people even when two join at once; Growth makes room", async () => {
+  it("Core holds 5 people even when two join at once; Growth makes room", async () => {
+    // The owner and three more leave one seat for the two who race for it.
     expect((await add(1)).error).toBeNull()
+    expect((await add(4)).error).toBeNull()
+    expect((await add(5)).error).toBeNull()
     const both = await Promise.all([add(2), add(3)])
     expect(both.filter((r) => !r.error)).toHaveLength(1)
     expect(both.find((r) => r.error)?.error?.details).toBe("seat_limit")

@@ -4,7 +4,7 @@ import { z } from "zod"
 
 import { configuredAppOrigin } from "@/lib/app-origin"
 import { FEATURES } from "@/lib/features"
-import { PACKAGES, PACKS, TIERS } from "@/lib/packages"
+import { PACKAGES, PACKS, SOLD_TIERS } from "@/lib/packages"
 import { requireShop, requireUser } from "@/lib/shop"
 import { createPackageCheckout, createPortalSession, getPackageSubscription, priceIdFor } from "@/lib/stripe"
 import { STRINGS } from "@/lib/strings"
@@ -36,7 +36,7 @@ const link = async (make: () => Promise<{ url: string | null }>): Promise<Billin
 
 /** Starts a package, or opens Stripe's page to change one. Stripe shows the amount before anything is charged. */
 export async function choosePackage(input: string): Promise<BillingLink> {
-  const tier = z.enum(TIERS).safeParse(input)
+  const tier = z.enum(SOLD_TIERS).safeParse(input)
   if (!tier.success) return { ok: false, error: T.failed }
   if (!FEATURES.checkout) return { ok: false, error: T.notOpen }
   const me = await ownerBilling()

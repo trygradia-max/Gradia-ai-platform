@@ -132,7 +132,11 @@ describe("agent status never claims more than the settings prove", () => {
     expect(customerActionPermission(shop(), 1)).toBe("some_automatic")
     expect(customerActionPermission(shop({ settings: { autonomy: { overrides: { send_sms: "autonomous" } } } }), 0)).toBe("some_automatic")
     // The entitlement floor in code still forces suggest.
-    expect(customerActionPermission(shop({ tier: "growth", settings: { autonomy: { default: "autonomous" } } }), 0)).toBe("approval_required")
+    expect(customerActionPermission(shop({ voice_addon: false, settings: { autonomy: { default: "autonomous" } } }), 0)).toBe("approval_required")
+    // Where Gradia has its one switch, the switch is the whole answer.
+    expect(customerActionPermission(shop({ run_mode: "run" }), 0)).toBe("routine_alone")
+    expect(customerActionPermission(shop({ run_mode: "paused", settings: { autonomy: { default: "autonomous" } } }), 3)).toBe("approval_required")
+    expect(customerActionPermission(shop({ run_mode: "run", plan: "past_due" }), 0)).toBe("approval_required")
   })
   it("a call switch is on only with passing checks, and never 'answering'", () => {
     const calls = (state: "ready" | "action_needed") => ({ channel: "calls" as const, state, reasons: [], message: "" })

@@ -17,6 +17,7 @@ import type { z } from "zod"
 
 import { logBoundary, type BoundaryTask } from "./log"
 import type { HoldReason } from "./preflight"
+import { modelFor } from "@/lib/models"
 
 export type BoundaryMessage = { role: "system" | "user"; content: string }
 
@@ -33,7 +34,7 @@ export type BoundaryModelRequest = {
 /** Provider seam: returns the raw (unvalidated) structured value. Mocked in every test. */
 export type BoundaryModelClient = (request: BoundaryModelRequest) => Promise<unknown>
 
-export const MODEL_ID = "claude-haiku-4-5-20251001"
+export const MODEL_ID = modelFor("fast")
 
 function anthropicKey(): string {
   const k = process.env.ANTHROPIC_API_KEY?.trim()

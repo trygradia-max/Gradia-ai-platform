@@ -128,7 +128,7 @@ export async function continueConversation(
   const body = choice.action === "reply" ? choice.text : handoffReply(customer.name, shop.name)
   const sms = input.channel === "sms"
   const payload = await servicePayload(db, shop.id, {
-    agent: AGENT, category: "transactional", reason: why, customer_id: customer.id, customer_name: customer.name, body,
+    agent: AGENT, ...(needsOwner ? { needs_owner: true } : {}), category: "transactional", reason: why, customer_id: customer.id, customer_name: customer.name, body,
     ...(sms
       ? { to_phone: input.destination, source: "sms_auto_draft", twilio_message_sid: input.messageRef }
       : { to_email: input.destination, source: "email_auto_draft", aurinko_inbound_message_id: input.messageRef, subject: replySubject(input.subject, shop.name) }),

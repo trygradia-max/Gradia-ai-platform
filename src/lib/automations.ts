@@ -32,6 +32,7 @@ import type { AutomationMode, ShopRow } from "@/lib/types/database"
 export type AutomationCatalogKey =
   | "new_lead_instant"
   | "missed_call_textback"
+  | "lead_chase"
   | "quote_followup"
   | "lead_revival"
   | "appt_confirmation"
@@ -44,6 +45,8 @@ export type AutomationCatalogEntry = {
   key: AutomationCatalogKey
   /** Plain-English sentence the Settings toggle shows (no vendor names). */
   sentence: string
+  /** Only where Gradia runs the follow-ups. Never offered as a switch. */
+  runOnly?: true
   detail: string
   /** Spec default mode. Existing shops only ever see behavior change by
    *  opting in: everything defaults OFF except the two that already run
@@ -69,6 +72,17 @@ export const AUTOMATION_CATALOG: AutomationCatalogEntry[] = [
     touchesMoneyOrCalendar: false,
     defaultTemplate:
       "Hi {customer_name}, it's {shop_name} — thanks for reaching out! What are you looking to get done? Happy to get you a price. — {shop_name}",
+  },
+  {
+    key: "lead_chase",
+    runOnly: true,
+    sentence: "Check in with a new lead who hasn't answered, on days 1, 3 and 7.",
+    detail: "Stops the moment they reply, book or get a quote.",
+    defaultEnabled: false,
+    defaultMode: "approval",
+    touchesMoneyOrCalendar: false,
+    defaultTemplate: "Hi {customer_name}, it's {shop_name}. Still want a hand with your car? Reply here and we'll get you a price and a time. — {shop_name}",
+    emailSubject: "Still want a hand with your car?",
   },
   {
     key: "missed_call_textback",
@@ -155,7 +169,9 @@ export const AUTOMATION_CATALOG: AutomationCatalogEntry[] = [
   },
 ]
 
-export const AUTOMATION_KEYS = AUTOMATION_CATALOG.map((e) => e.key)
+/** The follow-ups an owner can switch themselves. */
+export const SWITCHABLE_AUTOMATIONS = AUTOMATION_CATALOG.filter((e) => !e.runOnly)
+export const AUTOMATION_KEYS = SWITCHABLE_AUTOMATIONS.map((e) => e.key)
 
 export function catalogEntry(key: AutomationCatalogKey): AutomationCatalogEntry {
   const entry = AUTOMATION_CATALOG.find((e) => e.key === key)
@@ -196,7 +212,8 @@ type AutomationRowLite = {
  *  Pre-C1 DBs (no automations table) fall back to pure defaults. */
 export async function loadAutomationConfigs(
   supabase: SupabaseClient,
-  shopId: string
+  shopId: string,
+  runMode: ShopRow["run_mode"] | undefined = null
 ): Promise<Map<AutomationCatalogKey, AutomationConfig>> {
   const out = new Map<AutomationCatalogKey, AutomationConfig>()
   for (const entry of AUTOMATION_CATALOG) {
@@ -215,7 +232,7 @@ export async function loadAutomationConfigs(
     .eq("shop_id", shopId)
   if (error) {
     console.warn("[automations] config load skipped (pre-C1?):", error.message)
-    return out
+    return runMode ? allOn(out) : out
   }
   for (const row of (data as AutomationRowLite[] | null) ?? []) {
     const key = row.catalog_key as AutomationCatalogKey
@@ -236,7 +253,16 @@ export async function loadAutomationConfigs(
       config: row.config ?? {},
     })
   }
-  return out
+  return runMode ? allOn(out) : out
+}
+
+/**
+ * Where Gradia runs the follow-ups there is nothing to switch on: all of them are, in the owner's own wording if
+ * they wrote some. Each one is prepared here and finished in one place, `runs.ts`, which is where Pause works.
+ */
+function allOn(configs: Map<AutomationCatalogKey, AutomationConfig>): Map<AutomationCatalogKey, AutomationConfig> {
+  for (const [key, config] of configs) configs.set(key, { ...config, enabled: true, mode: "approval" })
+  return configs
 }
 
 /** Find-or-create the automations row (runs need the FK). */
@@ -276,7 +302,7 @@ export async function ensureAutomationRow(
  * nothing here can make a message send by itself.
  */
 export async function turnOnFollowUps(supabase: SupabaseClient, shopId: string, opts: { onlyNew: boolean }): Promise<boolean> {
-  const rows = AUTOMATION_CATALOG.map((e) => ({ shop_id: shopId, catalog_key: e.key, enabled: true, mode: "approval" }))
+  const rows = SWITCHABLE_AUTOMATIONS.map((e) => ({ shop_id: shopId, catalog_key: e.key, enabled: true, mode: "approval" }))
   const { error } = await supabase.from("automations").upsert(rows, { onConflict: "shop_id,catalog_key", ignoreDuplicates: true })
   if (error) return false
   if (opts.onlyNew) return true
@@ -296,9 +322,10 @@ export async function turnOnFollowUps(supabase: SupabaseClient, shopId: string, 
 export async function catalogGateFor(
   supabase: SupabaseClient,
   shopId: string,
-  key: AutomationCatalogKey
+  key: AutomationCatalogKey,
+  runMode: ShopRow["run_mode"] | undefined = null
 ): Promise<AutomationConfig> {
-  const configs = await loadAutomationConfigs(supabase, shopId)
+  const configs = await loadAutomationConfigs(supabase, shopId, runMode)
   return configs.get(key)!
 }
 

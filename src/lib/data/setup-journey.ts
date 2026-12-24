@@ -3,7 +3,8 @@ import "server-only"
 import { unstable_rethrow } from "next/navigation"
 
 import { getAgentsHome, getBuilderResume } from "@/app/actions/agent-definitions"
-import { AUTOMATION_CATALOG } from "@/lib/automations"
+import { SWITCHABLE_AUTOMATIONS } from "@/lib/automations"
+import { getRunState } from "@/lib/data/run-status"
 import { FEATURES } from "@/lib/features"
 import { loadIntakeSourceEvidence } from "@/lib/data/intake-sources"
 import {
@@ -184,12 +185,14 @@ export async function loadSetupJourneyFacts(): Promise<JourneyFacts> {
 async function loadFollowUpFacts(): Promise<FollowUpFacts> {
   const shop = await requireShop()
   const db = await createClient()
-  const total = AUTOMATION_CATALOG.length
+  const total = SWITCHABLE_AUTOMATIONS.length
+  // With Gradia's one switch there are no follow-ups to choose: they are all on.
+  if ((await getRunState(shop.id))?.run_mode) return { on: total, total, chosen: true }
   const rows = rowsOf<{ catalog_key: string; enabled: boolean }>(
     "follow-ups",
     await settled("follow-ups", () => db.from("automations").select("catalog_key, enabled").eq("shop_id", shop.id))
   )
   if (!rows) return { on: null, total, chosen: false }
-  const isOn = (e: (typeof AUTOMATION_CATALOG)[number]) => rows.find((r) => r.catalog_key === e.key)?.enabled ?? e.defaultEnabled
-  return { on: AUTOMATION_CATALOG.filter(isOn).length, total, chosen: rows.some((r) => r.catalog_key === "quote_followup" && r.enabled) }
+  const isOn = (e: (typeof SWITCHABLE_AUTOMATIONS)[number]) => rows.find((r) => r.catalog_key === e.key)?.enabled ?? e.defaultEnabled
+  return { on: SWITCHABLE_AUTOMATIONS.filter(isOn).length, total, chosen: rows.some((r) => r.catalog_key === "quote_followup" && r.enabled) }
 }

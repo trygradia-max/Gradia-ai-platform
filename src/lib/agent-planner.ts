@@ -14,10 +14,11 @@
 import { z } from "zod"
 
 import type { AgentConfig } from "@/lib/types/database"
+import { modelFor } from "@/lib/models"
 
 const ANTHROPIC_API = "https://api.anthropic.com/v1/messages"
 const ANTHROPIC_VERSION = "2023-06-01"
-const MODEL = "claude-sonnet-4-6"
+const MODEL = modelFor("smart")
 const MAX_TOKENS = 1024
 const TOOL_NAME = "propose_agent"
 

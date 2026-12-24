@@ -2,6 +2,7 @@ import { z } from "zod"
 import { alertOwnersAfterResponse } from "@/lib/lead-alerts"
 import { approvedOptInVersion } from "@/lib/marketing-opt-in"
 import { FormBodyTooLarge, FormBodyTimeout, publicFormOriginSchema, publicFormSubmissionSchema, readPublicFormBody } from "@/lib/public-form-intake"
+import { runAfterResponse } from "@/lib/runs"
 import { createServiceClient } from "@/lib/supabase/service"
 
 export const runtime = "nodejs"
@@ -71,7 +72,9 @@ export async function POST(request: Request, context: Context) {
       return response(status, status === 403 ? undefined : bound.origin)
     }
     if (result.data?.accepted !== true) return response(503, bound.origin)
-    alertOwnersAfterResponse(bound.db)
+    const { db, formId } = bound
+    alertOwnersAfterResponse(db)
+    runAfterResponse(db, async () => (await db.rpc("public_intake_form_shop", { p_form: formId })).data as string | null)
     return response(202, bound.origin)
   } catch { return response(503, bound.origin) }
 }
