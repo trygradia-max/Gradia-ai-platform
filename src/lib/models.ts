@@ -7,9 +7,9 @@
  */
 const DEFAULTS = {
   /** Sorting messages, short replies, pulling details out of text. Runs most often. */
-  fast: "claude-haiku-4-5-20251001",
+  fast: "claude-haiku-5-5",
   /** Ask Gradia, planning, and checking another model's draft. */
-  smart: "claude-sonnet-4-6",
+  smart: "claude-sonnet-5-6",
   /** Speaking on a live call, through the voice provider. */
   calls: "gpt-4o-mini",
   /** Reading a finished call. Its version is stored with every result. */

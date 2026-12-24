@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { listCalendarEvents, listCalendars } from "@/lib/aurinko"
 import { calendarConflicts } from "@/lib/availability"
 import { eventSpan } from "@/lib/calendar-span"
-import { signed } from "@/lib/conversation-agent/write"
+import { acceptTurn, signed } from "@/lib/conversation-agent/write"
 import { calendarKnown } from "@/lib/playbook"
 import { calendarOptions, listShopEvents, needsCalendarPick, readCalendars } from "@/lib/shop-calendars"
 import type { ShopRow } from "@/lib/types/database"
@@ -100,5 +100,16 @@ describe("a reply always says who it's from", () => {
     expect(signed("What's the car?", "Demo Detail")).toBe("What's the car? — Gradia at Demo Detail")
     expect(signed("Thanks from demo detail!", "Demo Detail")).toBe("Thanks from demo detail!")
     expect(signed("Hi", null)).toBe("Hi")
+  })
+})
+
+describe("a time that isn't open", () => {
+  const facts = "Open times:\n1. Wed, Dec 23, 9:00 AM PST"
+  const says = (reply: string, asked = "can you do Saturday at 6pm?") => acceptTurn({ action: "reply", reply, opening: null, owner_reason: null }, { openings: [], facts, asked }).ok
+  it("may be named only to say no to it", () => {
+    expect(says("Saturday at 6pm isn't open, but we have Wed at 9 AM. Does that work?")).toBe(true)
+    expect(says("We don't have 6pm Saturday open. Wed at 9 AM?")).toBe(true)
+    for (const bad of ["Saturday at 6pm works!", "6pm isn't open, but 7pm is.", "6pm isn't a problem.", "Wed isn't open, 6pm is great"]) expect(says(bad), bad).toBe(false)
+    expect(says("5pm isn't open. Wed at 9 AM?")).toBe(false) // nobody asked about 5
   })
 })

@@ -46,7 +46,7 @@ Choose one action:
 Rules for a reply:
 - Answer what they asked first. Then one next step. Never two questions.
 - Use what you know about them. Don't ask for anything already in the facts or the conversation.
-- State only prices and times written in <facts>, exactly as written. When they ask for a time that isn't open, say that one isn't open without repeating it, then offer the open times. Never estimate, round, discount or say something is free.
+- State only prices and times written in <facts>, exactly as written. When they ask for a time that isn't in the open times, say it isn't open, then offer the ones that are. Never estimate, round, discount or say something is free.
 - Never say they are booked, scheduled, confirmed or that a time is held.
 - No links, phone numbers, email addresses or bracketed placeholders.
 - Under 320 characters.
@@ -59,8 +59,11 @@ function clockTimes(text: string): Set<string> {
   return new Set([...text.matchAll(CLOCK)].map((m) => `${Number(m[1])}:${m[2] ?? "00"}${m[3].toLowerCase()}`))
 }
 
+/** Saying plainly that a time is not open. The only way a time that isn't in the facts may appear. */
+const NOT_OPEN = /\b(?:is|are)(?:n['’]t| not)(?: \w+)? (?:open|available)\b|\b(?:don['’]t|do not) have\b|\bunavailable\b/i
+
 /** Checks one model answer against the facts. Exported so the rules are tested without a model. */
-export function acceptTurn(value: z.infer<typeof schema>, context: Pick<ConversationContext, "openings" | "facts">): { ok: true; value: Turn } | { ok: false; reason: "malformed_output" | "unsafe_output" } {
+export function acceptTurn(value: z.infer<typeof schema>, context: Pick<ConversationContext, "openings" | "facts"> & { /** What the customer just asked. */ asked?: string }): { ok: true; value: Turn } | { ok: false; reason: "malformed_output" | "unsafe_output" } {
   if (value.action === "no_reply") return { ok: true, value: { action: "no_reply" } }
   if (value.action === "ask_owner") return { ok: true, value: { action: "ask_owner", reason: value.owner_reason ?? "outside_the_facts" } }
   if (value.action === "book_time") {
@@ -71,7 +74,11 @@ export function acceptTurn(value: z.infer<typeof schema>, context: Pick<Conversa
   const checked = checkDraftText(value.reply, 480, { knowledge: context.facts })
   if (!checked.ok) return { ok: false, reason: checked.reason === "malformed_output" ? "malformed_output" : "unsafe_output" }
   const allowed = clockTimes(context.facts)
-  for (const time of clockTimes(checked.text)) if (!allowed.has(time)) return { ok: false, reason: "unsafe_output" }
+  const asked = clockTimes(context.asked ?? "")
+  // Part by part, so "6pm isn't open, but 7pm is" doesn't let the second one through.
+  for (const part of checked.text.split(/[.!?;,\n]|\bbut\b/i)) {
+    for (const time of clockTimes(part)) if (!allowed.has(time) && !(asked.has(time) && NOT_OPEN.test(part))) return { ok: false, reason: "unsafe_output" }
+  }
   return { ok: true, value: { action: "reply", text: checked.text } }
 }
 
@@ -99,7 +106,7 @@ export async function writeTurn(context: ConversationContext, deps: { client?: B
     temperature: 0.3,
     maxTokens: 500,
     timeoutMs: 25_000,
-    accept: (value) => acceptTurn(value, { openings: context.openings, facts }),
+    accept: (value) => acceptTurn(value, { openings: context.openings, facts, asked: context.messages.filter((m) => m.role === "customer").at(-1)?.content }),
   }, deps.client)
   // The person always sees who is writing, whether or not the model remembered.
   return result.status === "ok" && result.value.action === "reply" ? { ...result, value: { ...result.value, text: signed(result.value.text, context.shopName) } } : result
