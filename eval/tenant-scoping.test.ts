@@ -66,6 +66,9 @@ describe("service-role importer inventory (sweep visibility)", () => {
   const REVIEWED_IMPORTERS = new Set([
     // Gradia-wide spend totals and alert bookkeeping. Reads no shop's customers and writes no shop row.
     "src/lib/platform-limits.ts",
+    // The owner's Playbook. The shop comes from requireShop(); the service client only removes that shop's answered
+    // suggestions, starts a read of its own calendar and counts its menu-reader spend.
+    "src/app/actions/playbook.ts",
     "src/app/actions/a2p.ts",
     // Commercial billing (PR C, sandbox only). The shop and actor are resolved
     // server-side from the signed-in session (requireShop/requireUser), never from

@@ -20,6 +20,7 @@ const TITLES: [prefix: string, title: string][] = [
   ["/calendar", "Calendar"],
   ["/settings", "Settings"],
   ["/setup", "Setup"],
+  ["/playbook", "Playbook"],
   ["/starting-point", "Starting point"],
 ]
 

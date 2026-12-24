@@ -27,6 +27,8 @@ import { workShop } from "@/lib/run-new-leads"
 import { loadRunShop } from "@/lib/runs"
 
 const ORIGIN = "https://demo-shop.example.test"
+/** The owner looked at their hours and prices and said yes. Open on holidays, so the dates below never land on one. */
+const CONFIRMED = { calendar: { open_holidays: true, working_hours: Object.fromEntries(["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map((d) => [d, { open: "08:00", close: "18:00" }])) }, playbook: { hours_confirmed_at: "2026-12-24T00:00:00Z", menu_confirmed_at: "2026-12-24T00:00:00Z" } }
 const PASSWORD = "Synthetic-password-123!"
 
 describe.skipIf(!INTEGRATION_WITH_SESSION)("Gradia does the work", () => {
@@ -79,6 +81,10 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("Gradia does the work", () => {
     expect((await stranger.rpc("set_run_mode", { p_shop: demo.shopId, p_mode: "run" })).error).not.toBeNull()
     expect((await stranger.rpc("set_run_mode", { p_shop: plain.shopId, p_mode: "run" })).error).not.toBeNull()
     expect((await stranger.from("shops").update({ run_mode: "run", run_since: new Date().toISOString() }).eq("id", plain.shopId)).error).not.toBeNull()
+    // Not until the owner has confirmed the basics, whoever asks and however they ask.
+    const early = await owner.rpc("set_run_mode", { p_shop: demo.shopId, p_mode: "run" })
+    expect(early.error).toMatchObject({ code: "P0001", details: "playbook" })
+    expect((await owner.from("shops").update({ settings: CONFIRMED }).eq("id", demo.shopId)).error).toBeNull()
     expect((await owner.rpc("set_run_mode", { p_shop: demo.shopId, p_mode: "run" })).data).toBe("run")
     expect((await owner.from("shop_run_changes").select("mode, actor_id").eq("shop_id", demo.shopId)).data).toEqual([{ mode: "run", actor_id: demo.ownerId }])
     // What came in before it was started stays with the owner.
@@ -128,6 +134,35 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("Gradia does the work", () => {
     const { data: held } = await db.from("pending_actions").select("status, run_note").eq("shop_id", demo.shopId).eq("action_type", "book_appointment").eq("status", "pending")
     expect(held).toEqual([{ status: "pending", run_note: expect.stringContaining("already on your calendar") }])
     noProvider()
+  })
+
+  it("books a second car once the owner says two fit, and takes a running offer off the quote", async () => {
+    expect((await owner.from("shops").update({ settings: { ...CONFIRMED, calendar: { ...CONFIRMED.calendar, bays: 2 } } }).eq("id", demo.shopId)).error).toBeNull()
+    const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
+    expect((await owner.from("shop_offers").insert({ shop_id: demo.shopId, title: "January special", percent: 10, starts_on: day(-1), ends_on: day(20) })).error).toBeNull()
+    expect((await stranger.from("shop_offers").select("id")).data).toEqual([])
+    const { data: job } = await db.from("appointments").select("scheduled_at").eq("shop_id", demo.shopId).single()
+    await inquire(demo)
+    await work(demo)
+    const { data: quote } = await db.from("quotes").select("public_token, total_cents, customer_note").eq("shop_id", demo.shopId).eq("status", "sent").single()
+    expect(quote).toMatchObject({ total_cents: 22_500, customer_note: expect.stringContaining("January special") })
+    await respondToQuote(quote!.public_token, "accept", job!.scheduled_at)
+    await work(demo)
+    expect(await count("appointments", demo)).toBe(2)
+    noProvider()
+  })
+
+  it("a suggestion is the owner's to answer, and a no is remembered", async () => {
+    const put = (bays: number) => db.rpc("put_shop_suggestion", { p_shop: demo.shopId, p_kind: "bays", p_key: "bays", p_value: { bays }, p_source: "calendar", p_seen: 30 })
+    expect((await put(3)).error).toBeNull()
+    expect((await owner.rpc("put_shop_suggestion", { p_shop: demo.shopId, p_kind: "bays", p_key: "bays", p_value: { bays: 9 }, p_source: "calendar", p_seen: 1 })).error).not.toBeNull()
+    const { data: open } = await owner.from("shop_suggestions").select("id, value").eq("shop_id", demo.shopId).eq("kind", "bays").single()
+    expect(open!.value).toEqual({ bays: 3 })
+    expect((await stranger.from("shop_suggestions").select("id").eq("shop_id", demo.shopId)).data).toEqual([])
+    expect((await stranger.rpc("decide_shop_suggestion", { p_id: open!.id, p_accept: true })).error).not.toBeNull()
+    expect((await owner.rpc("decide_shop_suggestion", { p_id: open!.id, p_accept: false })).data).toMatchObject({ kind: "bays" })
+    await put(3)
+    expect((await db.from("shop_suggestions").select("status").eq("id", open!.id).single()).data).toEqual({ status: "dismissed" })
   })
 
   it("never runs a campaign, a cancellation or a hand-off, whatever the app asks for", async () => {

@@ -7,6 +7,7 @@ import { moveLeadToStage } from "@/lib/pipeline"
 import { quotedDurationMinutes } from "@/lib/data/quote-duration"
 import { isQuoteExpired } from "@/lib/quotes"
 import { checkRateLimit } from "@/lib/rate-limit"
+import { isWorking } from "@/lib/run-mode"
 import { runAfterResponse } from "@/lib/runs"
 import { formatDateTime, resolveTimeZone } from "@/lib/shop-day"
 import { STRINGS } from "@/lib/strings"
@@ -41,12 +42,12 @@ export async function loadPublicQuote(token: string) {
     .select(
       // The composite FK also checks the shop and customer. An unqualified
       // embed is ambiguous because quotes also has a vehicle_id-only FK.
-      "id, shop_id, customer_id, lead_id, vehicle_id, status, viewed_at, line_items, total_cents, discount_cents, customer_note, valid_until, shops(name, phone, location, voice_config), customers(name), vehicles!quotes_vehicle_customer_consistency(year, make, model, color)"
+      "id, shop_id, customer_id, lead_id, vehicle_id, status, viewed_at, line_items, total_cents, discount_cents, customer_note, valid_until, shops(name, phone, location, voice_config, run_mode, plan), customers(name), vehicles!quotes_vehicle_customer_consistency(year, make, model, color)"
     )
     .eq("public_token", token)
     .maybeSingle()
   const quote = data as unknown as (Pick<QuoteRow, "id" | "shop_id" | "customer_id" | "lead_id" | "vehicle_id" | "status" | "viewed_at" | "line_items" | "total_cents" | "discount_cents" | "customer_note" | "valid_until"> & {
-    shops: Pick<ShopRow, "name" | "phone" | "location" | "voice_config"> | null
+    shops: Pick<ShopRow, "name" | "phone" | "location" | "voice_config" | "run_mode" | "plan"> | null
     customers: { name: string | null } | null
     vehicles: QuoteWithShop["vehicles"]
   }) | null
@@ -98,6 +99,8 @@ export async function loadPublicQuote(token: string) {
     customers: quote.customers ? { name: quote.customers.name } : null,
     vehicles: quote.vehicles,
     status: quote.status,
+    /** Gradia books an open time by itself here, so the page doesn't say somebody has to confirm it first. */
+    booksItself: isWorking(quote.shops),
     line_items: (quote.line_items ?? []).map(({ name, price_cents }) => ({ name, price_cents })),
     discount_cents: quote.discount_cents,
     total_cents: quote.total_cents,

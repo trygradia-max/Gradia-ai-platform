@@ -15,6 +15,7 @@ import { allRows, eachLimit, rotate } from "@/lib/scale"
 import { runCron } from "@/lib/cron-run"
 import { closeOldPaidJobs } from "@/lib/jobs"
 import { runAutomationSweeps, type SweepStats } from "@/lib/automation-sweeps"
+import { learnDueShops } from "@/lib/playbook-learn"
 import { workShop } from "@/lib/run-new-leads"
 import { RUN_SHOP_COLUMNS, type RunShop } from "@/lib/runs"
 import { deliverLeadAlerts } from "@/lib/lead-alerts"
@@ -90,6 +91,8 @@ async function handle(request: Request) {
   if (waiting > 0) console.warn(`[cron/automations] ${waiting} of ${shops.length} shops wait for the next run`)
 
   const closed = await closeOldPaidJobs(supabase)
+  // Last, so reading calendars never holds up a customer. Each shop comes around once a week.
+  const learned = waiting > 0 ? 0 : await learnDueShops(supabase)
 
   return Response.json({
     ok: true,
@@ -99,6 +102,7 @@ async function handle(request: Request) {
     closed: closed.closed,
     whisperStaged,
     finished,
+    learned,
     leadAlerts,
     perShop,
   })

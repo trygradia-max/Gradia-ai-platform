@@ -4,6 +4,7 @@
  */
 
 import type { AurinkoCalendarEvent } from "@/lib/aurinko"
+import { dayOfKey } from "@/lib/shop-day"
 
 export type GoogleEvent = {
   id: string
@@ -32,14 +33,16 @@ const DAY_MINUTES = 24 * 60
 /** Drops the copies of Gradia's own bookings, and counts events that can't be placed. */
 export function toGoogleWeek(
   events: AurinkoCalendarEvent[],
-  gradiaEventIds: ReadonlySet<string>
+  gradiaEventIds: ReadonlySet<string>,
+  /** Where the shop is, so an all-day entry lands on its own day. */
+  zone = "UTC"
 ): Extract<GoogleWeek, { state: "ok" }> {
   const out: GoogleEvent[] = []
   let unplaced = 0
   events.forEach((event, index) => {
     if (event.id && gradiaEventIds.has(event.id)) return
-    const start = event.start ? Date.parse(event.start) : Number.NaN
-    const end = event.end ? Date.parse(event.end) : Number.NaN
+    const start = event.allDay ? dayOfKey(event.allDay.from, zone).start.getTime() : event.start ? Date.parse(event.start) : Number.NaN
+    const end = event.allDay ? dayOfKey(event.allDay.to, zone).end.getTime() : event.end ? Date.parse(event.end) : Number.NaN
     if (Number.isNaN(start) || Number.isNaN(end) || end <= start) {
       unplaced += 1
       return

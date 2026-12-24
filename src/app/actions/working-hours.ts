@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache"
 
 import { markVoiceStale } from "@/lib/voice-provider"
 import { requireShop } from "@/lib/shop"
+import { inGroup, updateShopSettings } from "@/lib/shop-settings"
 import { createClient } from "@/lib/supabase/server"
 import {
   parseTimeMinutes,
@@ -31,25 +32,10 @@ export async function saveWorkingHours(
 
   const shop = await requireShop()
   const supabase = await createClient()
-  const { data } = await supabase
-    .from("shops")
-    .select("settings")
-    .eq("id", shop.id)
-    .maybeSingle()
-  const settings =
-    ((data as { settings?: Record<string, unknown> } | null)?.settings ?? {}) as Record<string, unknown>
-  const calendar = (settings.calendar ?? {}) as Record<string, unknown>
-
-  const { error } = await supabase
-    .from("shops")
-    .update({
-      settings: {
-        ...settings,
-        calendar: { ...calendar, working_hours: input },
-      },
-    })
-    .eq("id", shop.id)
-  if (error) return { ok: false, error: error.message }
+  // The owner set these themselves, so they are confirmed too.
+  const saved = await updateShopSettings(supabase, shop.id, (s) =>
+    inGroup("playbook", { hours_confirmed_at: new Date().toISOString() })(inGroup("calendar", { working_hours: input })(s)))
+  if (!saved) return { ok: false, error: "Couldn't save your hours. Try again." }
 
   await markVoiceStale(supabase, shop.id) // the agent's hours line changed
   revalidatePath("/settings")

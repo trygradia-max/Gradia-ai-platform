@@ -1,8 +1,8 @@
 /**
- * First-run setup — four steps, with an explicit saved place.
- * Your business → Your calendar → Your customers → Your leads.
+ * First-run setup, with an explicit saved place (founder, 2026-12-24: fill it in for them, they check it).
+ * Your business → Your calendar → Your prices → Your hours → Your customers → Your leads.
  *
- * Step ids are stable persisted values, NOT positions. 1 business, 5 calendar,
+ * Step ids are stable persisted values, NOT positions. 1 business, 5 calendar, 8 prices, 9 hours,
  * 6 customers and 7 leads are the setup. 2 number, 3 help and 4 Starting point
  * were part of an earlier order: they still open from a direct link and otherwise
  * wait on the Setup page. Display order is `WIZARD_STEP_ORDER`.
@@ -13,13 +13,15 @@ import type { A2pRegistrationStatus } from "@/lib/types/database"
 import type { ShopRow } from "@/lib/types/database"
 import type { AutonomyMode } from "@/lib/autonomy"
 
-export type WizardStep = 1 | 2 | 3 | 4 | 5 | 6 | 7
+export type WizardStep = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9
 
-/** The order owners see (founder decision 2026-12-22): real data first, everything else after. */
-export const WIZARD_STEP_ORDER: readonly WizardStep[] = [1, 5, 6, 7]
+/** The order owners see. The calendar comes first because Gradia learns the hours and job lengths from it. */
+export const WIZARD_STEP_ORDER: readonly WizardStep[] = [1, 5, 8, 9, 6, 7]
+/** Importing customers needs an active package. Without one that step would be a dead end, so it isn't shown. */
+export const wizardSteps = (canImport: boolean): readonly WizardStep[] => (canImport ? WIZARD_STEP_ORDER : WIZARD_STEP_ORDER.filter((s) => s !== 6))
 
 /** Link names for the newer steps. The numbers 5 and 6 already mean something in older links. */
-const NAMED_STEPS: Record<string, WizardStep> = { calendar: 5, customers: 6, leads: 7 }
+const NAMED_STEPS: Record<string, WizardStep> = { calendar: 5, prices: 8, hours: 9, customers: 6, leads: 7 }
 export type BusinessKind = "detailing" | "general"
 
 type WizardShopFields = Partial<Pick<ShopRow, "settings">>
@@ -42,7 +44,7 @@ export function readSavedWizardStep(
   settings: Record<string, unknown> | null | undefined
 ): WizardStep | null {
   const step = settings?.onboarding_step
-  return typeof step === "number" && Number.isInteger(step) && step >= 1 && step <= 7 ? (step as WizardStep) : null
+  return typeof step === "number" && Number.isInteger(step) && step >= 1 && step <= 9 ? (step as WizardStep) : null
 }
 
 /**
@@ -56,7 +58,7 @@ export function deriveWizardStep(shop: WizardShopFields | null): WizardStep {
 }
 
 /**
- * Where `/onboarding` opens. `calendar`, `customers` and `leads` open by name, and 1–4 by id. The six-step wizard's
+ * Where `/onboarding` opens. `calendar`, `prices`, `hours`, `customers` and `leads` open by name, and 1–4 by id. The six-step wizard's
  * links keep working (`?step=5` was the number, `?step=6` phone help). A link never jumps past shop creation: with no shop, or
  * when adding another shop (`?new=1`), the wizard opens at the business profile. Anything else, including
  * junk, resumes the saved place. Legacy `?step=4` (once the inbox step) now opens the Starting point, which

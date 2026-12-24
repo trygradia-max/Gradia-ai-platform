@@ -57,7 +57,8 @@ const nav: NavItem[] = [
 ]
 
 const pinnedNav: NavItem[] = [
-  { href: "/setup", label: "Setup", icon: ListChecks },
+  // Setup details are one link further in, from the Playbook.
+  { href: "/playbook", label: STRINGS.playbook.title, icon: ListChecks },
   { href: "/team", label: "Team & assigned work", icon: Users },
   { href: "/billing", label: "Numbers & Billing", icon: CreditCard },
   { href: "/settings", label: "Settings", icon: Settings },
@@ -118,13 +119,13 @@ export function AppSidebar({
         </nav>
       </SidebarContent>
 
-      {/* Pinned bottom (spec §8-A4): Setup · Team · Numbers & Billing · Settings. */}
+      {/* Pinned bottom (spec §8-A4): Playbook · Team · Numbers & Billing · Settings. */}
       <SidebarFooter className="px-4 pt-2 pb-6 group-data-[collapsible=icon]:px-2">
         <nav aria-label="Shop controls">
           <SidebarMenu className="gap-1">
             {pinnedNav
-              // Setup belongs to an owned shop; a teammate without one has no setup to read.
-              .filter((item) => item.href !== "/setup" || Boolean(activeShopId))
+              // The Playbook belongs to an owned shop; a teammate without one has none to read.
+              .filter((item) => item.href !== "/playbook" || Boolean(activeShopId))
               .map((item) => (
                 <NavRow key={item.href} item={item} isActive={isActivePath(pathname, item.href)} />
               ))}

@@ -194,15 +194,15 @@ describe("source locks", () => {
     expect(home + copy).not.toMatch(/Northside|Alex Morgan|Subaru|4,860|2,940/)
     expect(copy).not.toMatch(/Answering calls|All channels live|Delivered|!"/)
   })
-  it("the header pill links to Setup and never says live", () => {
+  it("the header pill says what Gradia still needs, links to the Playbook, and never says live", () => {
     const pill = src("src/components/gradia/setup-progress-pill.tsx")
-    expect(pill).toContain('href="/setup"')
+    expect(pill).toContain('href="/playbook"')
     expect(pill).not.toContain("All channels live")
     expect(pill).not.toContain("status-success")
   })
   it("the calm rail keeps every destination, its collapsed icons, and one current page", () => {
     const rail = src("src/components/gradia/app-sidebar.tsx")
-    for (const href of ["/dashboard", "/approvals", "/activity", "/conversations", "/customers", "/calendar", "/agents", "/setup", "/team", "/billing", "/settings"])
+    for (const href of ["/dashboard", "/approvals", "/activity", "/conversations", "/customers", "/calendar", "/agents", "/playbook", "/team", "/billing", "/settings"])
       expect(rail).toContain(`{ href: "${href}"`)
     expect(rail).toContain('aria-current={isActive ? "page" : undefined}')
     expect(rail).toContain("group-data-[collapsible=icon]:block")

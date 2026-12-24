@@ -23,7 +23,7 @@ import AgentsPage from "@/app/(dashboard)/agents/page"
 import { OnboardingWizard } from "@/components/gradia/onboarding-wizard"
 import { StartingPointReport } from "@/components/gradia/starting-point/starting-point-report"
 import { StartingPointAgentsNotice, StartingPointStatusCard } from "@/components/gradia/starting-point/starting-point-status-card"
-import { WIZARD_STEP_ORDER, readSavedWizardStep, type WizardStep } from "@/lib/onboarding"
+import { WIZARD_STEP_ORDER, wizardSteps, readSavedWizardStep, type WizardStep } from "@/lib/onboarding"
 
 const src = (rel: string) => readFileSync(rel, "utf8")
 const html = async (el: ReactElement | Promise<ReactElement>) => renderToStaticMarkup(await el)
@@ -204,11 +204,11 @@ describe("onboarding wizard: Starting point waits until after the four-step setu
   const wizard = (initialStep: WizardStep) =>
     renderToStaticMarkup(createElement(OnboardingWizard, { initialShop: shop as never, initialStep, a2pState: { status: "none", failureReason: null, business: null }, voiceOptions: [], vapiConfigured: false }))
 
-  it("orders the steps business, calendar, customers, leads while ids stay stable", () => {
-    expect(WIZARD_STEP_ORDER).toEqual([1, 5, 6, 7])
-    WIZARD_STEP_ORDER.forEach((id, i) => expect(wizard(id)).toContain(`Step ${i + 1} of 4`))
+  it("orders the steps business, calendar, prices, hours, customers, leads while ids stay stable", () => {
+    expect(WIZARD_STEP_ORDER).toEqual([1, 5, 8, 9, 6, 7])
+    wizardSteps(false).forEach((id, i) => expect(wizard(id)).toContain(`Step ${i + 1} of 5`))
     const out = wizard(5)
-    const labels = ["Your business", "Your calendar", "Your customers", "Your leads"].map((l) => out.indexOf(`aria-label="${l}`))
+    const labels = ["Your business", "Your calendar", "Your prices", "Your hours", "Your leads"].map((l) => out.indexOf(`aria-label="${l}`))
     expect(labels.every((i) => i > -1)).toBe(true)
     expect([...labels].sort((a, b) => a - b)).toEqual(labels)
     expect(out).toContain('aria-current="step"')
@@ -221,8 +221,8 @@ describe("onboarding wizard: Starting point waits until after the four-step setu
     expect(out).not.toContain("Step 0")
   })
   it("reads every saved id, and nothing else", () => {
-    for (const step of [1, 2, 3, 4, 5, 6, 7]) expect(readSavedWizardStep({ onboarding_step: step })).toBe(step)
-    for (const step of [0, 8, 2.5, "4", null]) expect(readSavedWizardStep({ onboarding_step: step })).toBeNull()
+    for (const step of [1, 2, 3, 4, 5, 6, 7, 8, 9]) expect(readSavedWizardStep({ onboarding_step: step })).toBe(step)
+    for (const step of [0, 10, 2.5, "4", null]) expect(readSavedWizardStep({ onboarding_step: step })).toBeNull()
   })
   it("persists the calendar as the place after the business is saved", () => {
     const s = src("src/app/actions/shop.ts")

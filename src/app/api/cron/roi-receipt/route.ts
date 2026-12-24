@@ -6,8 +6,10 @@
  *   2. Computes its receipt for the trailing 7 days (lib/data/roi-receipt).
  *   3. Texts the owner a we/us digest of the week's value — but only when the
  *      shop's number can actually send (A2P-cleared Gradia number, or a
- *      BYO number the owner attested is registered). Otherwise it skips and
- *      logs; the always-visible Home receipt still carries the value.
+ *      BYO number the owner attested is registered). Otherwise the owner's
+ *      own email gets it, once the operational sender is set up. The
+ *      always-visible Home receipt carries the value either way.
+ *   4. Skips owners who turned the note off in their Playbook.
  *
  * Empty weeks are skipped — we never text "you did nothing." This is an
  * owner-directed status message, not a customer outbound, so it doesn't go
@@ -24,6 +26,7 @@ import { forShop } from "@/lib/supabase/for-shop"
 import { createServiceClient } from "@/lib/supabase/service"
 import { smsGateForShop } from "@/lib/telephony-provider"
 import { resolveTwilioCredentials, sendOutboundSms } from "@/lib/twilio"
+import { sendWeeklyNote, wantsWeekly } from "@/lib/weekly-note"
 import type { ShopRow } from "@/lib/types/database"
 
 export const runtime = "nodejs"
@@ -37,6 +40,8 @@ type PushShop = Pick<
   ShopRow,
   | "id"
   | "name"
+  | "owner_id"
+  | "settings"
   | "phone"
   | "twilio_phone_number"
   | "gradia_number_e164"
@@ -68,7 +73,7 @@ async function handle(request: Request) {
   const { data, error } = await supabase
     .from("shops")
     .select(
-      "id, name, phone, twilio_phone_number, gradia_number_e164, a2p_status, a2p_verified_at, byo_sms_verified, twilio_account_sid_enc, twilio_auth_token_enc, twilio_subaccount_sid, twilio_subaccount_token_enc"
+      "id, name, owner_id, settings, phone, twilio_phone_number, gradia_number_e164, a2p_status, a2p_verified_at, byo_sms_verified, twilio_account_sid_enc, twilio_auth_token_enc, twilio_subaccount_sid, twilio_subaccount_token_enc"
     )
     .eq("plan", "active")
 
@@ -84,6 +89,8 @@ async function handle(request: Request) {
   let sent = 0
   let skippedEmpty = 0
   let skippedUnreachable = 0
+  let skippedOff = 0
+  let emailed = 0
   let failed = 0
 
   for (const shop of shops) {
@@ -118,16 +125,20 @@ async function handle(request: Request) {
         continue
       }
 
+      if (!wantsWeekly(shop.settings)) {
+        skippedOff += 1
+        continue
+      }
+
       // Need a sending number, an owner number to reach, and a clear A2P gate.
       const from = shop.twilio_phone_number
       const to = shop.phone
-      if (!from || !to) {
-        skippedUnreachable += 1
-        continue
-      }
-      const gate = smsGateForShop(shop, from)
-      if (!gate.allowed) {
-        skippedUnreachable += 1
+      if (!from || !to || !smsGateForShop(shop, from).allowed) {
+        // Can't be texted yet, so the same week goes to the owner's own email.
+        const outcome = await sendWeeklyNote(supabase, shop, receipt)
+        if (outcome === "sent") emailed += 1
+        else if (outcome === "failed") failed += 1
+        else skippedUnreachable += 1
         continue
       }
 
@@ -150,6 +161,8 @@ async function handle(request: Request) {
     sent,
     skippedEmpty,
     skippedUnreachable,
+    skippedOff,
+    emailed,
     failed,
   })
 }

@@ -1,0 +1,38 @@
+name: scorecard
+
+# Scores Gradia's AI on its own test questions with real model calls. Costs model usage, so it only runs when somebody
+# starts it, or pushes a branch named scorecard/*. Needs the repository secret ANTHROPIC_API_KEY.
+on:
+  workflow_dispatch:
+    inputs:
+      fast: { description: "Fast model to try (empty = today's)", required: false, type: string }
+      smart: { description: "Smart model to try (empty = today's)", required: false, type: string }
+  push:
+    branches: ["scorecard/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scorecard
+  cancel-in-progress: false
+
+jobs:
+  score:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Score
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GRADIA_MODEL_FAST: ${{ inputs.fast || vars.SCORECARD_FAST }}
+          GRADIA_MODEL_SMART: ${{ inputs.smart || vars.SCORECARD_SMART }}
+        run: npm run scorecard -- --record
+      - name: Keep the result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: model-scorecard, path: docs/model-scorecard.json }

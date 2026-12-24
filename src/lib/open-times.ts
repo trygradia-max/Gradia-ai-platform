@@ -5,9 +5,10 @@
  */
 
 import { addDaysToKey, dayOfKey, shopDate, weekdayOfKey, zonedTimeToInstant, parseDateKey } from "@/lib/shop-day"
+import { isFull } from "@/lib/playbook"
 import { parseTimeMinutes, type WorkingHours } from "@/lib/working-hours"
 
-export type BusyRange = { startMs: number; endMs: number }
+export type BusyRange = { startMs: number; endMs: number; /** Closes the whole shop, not one bay. */ whole?: boolean }
 export type OpenDay = { key: string; times: string[] }
 
 export const OPEN_TIMES_DAYS_AHEAD = 21
@@ -22,6 +23,10 @@ export function openTimes(input: {
   hours: WorkingHours
   durationMinutes: number
   busy: readonly BusyRange[]
+  /** Cars the shop works on at once. */
+  bays?: number
+  /** Holidays and days off, on top of the weekly hours. */
+  closed?: (key: string) => boolean
 }): OpenDay[] {
   const { zone, hours, durationMinutes, busy } = input
   const today = shopDate(input.now, zone)
@@ -29,6 +34,7 @@ export function openTimes(input: {
   // From tomorrow: same-day work is a phone call, not a web pick.
   for (let ahead = 1; ahead <= OPEN_TIMES_DAYS_AHEAD && out.length < MAX_DAYS; ahead += 1) {
     const key = addDaysToKey(today, ahead)
+    if (input.closed?.(key)) continue
     const day = hours[WEEKDAY_KEYS[weekdayOfKey(key)]]
     const date = parseDateKey(key)
     const open = day ? parseTimeMinutes(day.open) : null
@@ -43,7 +49,7 @@ export function openTimes(input: {
       const start = zonedTimeToInstant(date.year, date.month, date.day, minute, zone)
       const startMs = start.getTime()
       const endMs = startMs + durationMinutes * 60_000
-      if (busy.some((b) => b.startMs < endMs && startMs < b.endMs)) continue
+      if (isFull(busy, startMs, endMs, input.bays ?? 1)) continue
       times.push(start.toISOString())
     }
     if (times.length > 0) out.push({ key, times })

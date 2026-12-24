@@ -10,6 +10,7 @@ import {
   type ServiceMenuInput,
 } from "@/lib/service-menu"
 import { requireShop } from "@/lib/shop"
+import { inGroup, updateShopSettings } from "@/lib/shop-settings"
 import type { ServiceRow } from "@/lib/types/database"
 import { markVoiceStale } from "@/lib/voice-provider"
 
@@ -194,7 +195,11 @@ export async function applyDetailerTemplate(): Promise<TemplateResult> {
     }
   }
 
-  if (added > 0) await markVoiceStale(supabase, shop.id)
+  if (added > 0) {
+    // Example prices are nobody's prices yet, so the menu needs the owner's yes again.
+    await updateShopSettings(supabase, shop.id, inGroup("playbook", { menu_confirmed_at: null }))
+    await markVoiceStale(supabase, shop.id)
+  }
   revalidatePath("/settings")
   return { ok: true, added }
 }

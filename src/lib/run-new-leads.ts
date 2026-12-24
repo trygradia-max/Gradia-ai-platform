@@ -10,11 +10,13 @@ import { ensureAutomationRow } from "@/lib/automations"
 import { loadShopOpenTimes } from "@/lib/data/quote-times"
 import { canEmail, canText } from "@/lib/follow-up-route"
 import { buildLeadAnswer, greetingName, pricedSizes, QUOTE_LINK, recognizedVehicle, requestedService } from "@/lib/lead-answer"
+import { bestOffer, OFFER_COLUMNS, type ShopOffer } from "@/lib/offers"
 import { recordInteraction } from "@/lib/memory"
 import { isUniqueViolation } from "@/lib/provider-events"
 import { buildQuoteLineItem, computeQuoteTotals, type QuotableService } from "@/lib/quotes"
 import { isRunning, runWaitingWork, sendMenuQuote, sizeOf, type RunShop, type RunTotals } from "@/lib/runs"
 import { formatPriceUsd, resolvePriceCents } from "@/lib/service-pricing"
+import { resolveTimeZone, shopDate } from "@/lib/shop-day"
 import { servicePayload } from "@/lib/service-purpose"
 import { STRINGS } from "@/lib/strings"
 import type { VehicleSizeClass } from "@/lib/types/database"
@@ -120,18 +122,34 @@ async function answerLead(db: SupabaseClient, shop: RunShop, lead: NewLead & { c
   const message = firstMessage({ shopName: shop.name, name: lead.customer_name, vehicle, service: askedFor(menu, lead.pin_notes), size })
 
   if (message.kind === "quote") {
-    const quoteId = await draftMenuQuote(db, shop, lead, vehicleId, message.service, message.size, now)
+    const offer = await runningOffer(db, shop, message.service, message.size, now)
+    const quoteId = await draftMenuQuote(db, shop, lead, vehicleId, message.service, message.size, offer, now)
     if (!quoteId) return
     const minutes = buildLeadAnswer({ shopName: shop.name, leadName: null, vehicle, service: message.service, size: message.size, times: null, channel }).minutes
     const times = minutes > 0 ? await loadShopOpenTimes(db, shop, minutes, now) : null
-    const answer = buildLeadAnswer({ shopName: shop.name, leadName: lead.customer_name, vehicle, service: message.service, size: message.size, times, channel })
+    const answer = buildLeadAnswer({ shopName: shop.name, leadName: lead.customer_name, vehicle, service: message.service, size: message.size, times, channel, offer })
     if (await sendMenuQuote(db, shop, quoteId, (url) => ({ subject: answer.subject, body: answer.body.replace(QUOTE_LINK, () => url) }))) return
     // The quote is saved but nothing will send it, so it goes on the owner's list instead of going quiet.
     await prepareFirstReply(db, shop, lead, channel, { body: T.firstReply.priceComing(greetingName(lead.customer_name), shop.name, message.service.name), reason: T.firstReply.reasonUnsent, needsOwner: true }, now)
     return
   }
+  await noteMissing(db, shop, lead, message.kind)
   // The exact price is a person's call here, so they see it before the customer does.
   await prepareFirstReply(db, shop, lead, channel, { body: message.body, reason: message.kind === "ask" ? T.firstReply.reasonAsk : T.firstReply.reasonPrice, needsOwner: message.kind === "confirmPrice" }, now)
+}
+
+/** What the Playbook couldn't answer for this lead, asked of the owner once. The answer covers the next one too. */
+async function noteMissing(db: SupabaseClient, shop: RunShop, lead: NewLead, kind: FirstMessage["kind"]): Promise<void> {
+  const asked = /^Requested service: (.+)$/m.exec(lead.pin_notes ?? "")?.[1]?.replace(/\s+/g, " ").trim().slice(0, 60)
+  if (!asked || kind === "quote") return
+  const { data } = await db.from("services").select("id, name, price_cents, base_price_by_size").eq("shop_id", shop.id).eq("active", true)
+  const service = requestedService((data as QuotableService[] | null) ?? [], asked)
+  const priced = service && (service.price_cents > 0 || pricedSizes(service).length > 0)
+  if (priced) return
+  const { error } = await db.rpc("put_shop_suggestion", {
+    p_shop: shop.id, p_kind: service ? "service_price" : "new_service", p_key: service ? service.id : asked.toLowerCase(), p_value: { name: service?.name ?? asked }, p_source: "leads", p_seen: 1,
+  })
+  if (error) console.error("[runs] missing info could not be noted:", error.code)
 }
 
 async function prepareFirstReply(db: SupabaseClient, shop: RunShop, lead: NewLead & { customers: NonNullable<NewLead["customers"]> }, channel: "sms" | "email", reply: { body: string; reason: string; needsOwner: boolean }, now: Date): Promise<void> {
@@ -145,10 +163,19 @@ async function prepareFirstReply(db: SupabaseClient, shop: RunShop, lead: NewLea
   if (error) throw new Error("first reply could not be saved")
 }
 
-async function draftMenuQuote(db: SupabaseClient, shop: RunShop, lead: NewLead, vehicleId: string | null, service: QuotableService, size: VehicleSizeClass | null, now: Date): Promise<string | null> {
+type RunningOffer = { title: string; savesCents: number } | null
+/** The owner's own offer, when one is running for this service. Unread means no offer: a promise is never guessed. */
+async function runningOffer(db: SupabaseClient, shop: RunShop, service: QuotableService, size: VehicleSizeClass | null, now: Date): Promise<RunningOffer> {
+  const today = shopDate(now, resolveTimeZone(shop.timezone).zone)
+  const { data } = await db.from("shop_offers").select(OFFER_COLUMNS).eq("shop_id", shop.id).lte("starts_on", today).gte("ends_on", today).limit(50)
+  const best = bestOffer((data as ShopOffer[] | null) ?? [], service.id, buildQuoteLineItem(service, size).price_cents, today)
+  return best && { title: best.offer.title, savesCents: best.savesCents }
+}
+
+async function draftMenuQuote(db: SupabaseClient, shop: RunShop, lead: NewLead, vehicleId: string | null, service: QuotableService, size: VehicleSizeClass | null, offer: RunningOffer, now: Date): Promise<string | null> {
   const lines = [buildQuoteLineItem(service, size)]
   const { data, error } = await db.from("quotes").insert({
-    shop_id: shop.id, customer_id: lead.customer_id, vehicle_id: vehicleId, lead_id: lead.id, status: "draft", line_items: lines, ...computeQuoteTotals(lines, 0),
+    shop_id: shop.id, customer_id: lead.customer_id, vehicle_id: vehicleId, lead_id: lead.id, status: "draft", line_items: lines, ...computeQuoteTotals(lines, offer?.savesCents ?? 0), ...(offer ? { customer_note: T.offerNote(offer.title) } : {}),
     valid_until: new Date(now.getTime() + VALID_DAYS * 86_400_000).toISOString().slice(0, 10), created_by: "agent",
   }).select("id").single()
   if (error || !data) throw new Error("quote could not be saved")

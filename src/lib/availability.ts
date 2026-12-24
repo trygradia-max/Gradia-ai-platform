@@ -41,7 +41,9 @@ import {
   listCalendarEvents,
   type AurinkoCalendarEvent,
 } from "@/lib/aurinko"
+import { eventSpan } from "@/lib/calendar-span"
 import { FEATURES } from "@/lib/features"
+import { closedReason, isFull, readBays } from "@/lib/playbook"
 import {
   capacityMinutesFor,
   parseTimeMinutes,
@@ -151,6 +153,8 @@ export type AvailabilityResult = {
    */
   calendar: "checked" | "unchecked"
   calendarUncheckedReason?: CalendarUncheckedReason
+  /** Jobs this one would run beside, in a shop with more than one bay. Not conflicts; the write has to be told. */
+  shared?: string[]
   /** The evaluated range, echoed as ISO instants. */
   range: { start: string; end: string }
   excludedAppointmentId: string | null
@@ -370,6 +374,8 @@ export async function stagingAvailability(
   blocking: AvailabilityConflict[]
   /** Set when the check failed INTERNALLY — direct-execution callers refuse. */
   failure: AvailabilityFailureCode | null
+  /** Jobs in the other bays at that time. */
+  shared?: string[]
 }> {
   const enabled = options.enabled ?? FEATURES.conflictEnforcement
   if (!enabled) return { summary: null, blocking: [], failure: null }
@@ -389,7 +395,7 @@ export async function stagingAvailability(
         conflictKeys: blocking.map(conflictKey),
       })
     }
-    return { summary, blocking, failure: null }
+    return { summary, blocking, failure: null, shared: result.shared ?? [] }
   } catch (err) {
     const code = internalFailureCode(err)
     console.warn(
@@ -593,14 +599,16 @@ export function calendarConflicts(
   events: AurinkoCalendarEvent[],
   proposedStartMs: number,
   proposedEndMs: number,
-  mirroredEventIds: ReadonlySet<string>
+  mirroredEventIds: ReadonlySet<string>,
+  timezone = "UTC"
 ): AvailabilityConflict[] {
   const out: AvailabilityConflict[] = []
   for (const event of events) {
     if (event.id && mirroredEventIds.has(event.id)) continue
-    const startMs = event.start ? Date.parse(event.start) : Number.NaN
-    const endMs = event.end ? Date.parse(event.end) : Number.NaN
-    if (Number.isNaN(startMs) || Number.isNaN(endMs) || endMs <= startMs) {
+    const span = eventSpan(event, timezone)
+    if (span === "nothing") continue
+    const { startMs, endMs } = span ?? { startMs: Number.NaN, endMs: Number.NaN }
+    if (span === null) {
       console.warn(
         `[availability] calendar event ${event.id || "(no id)"} has unparseable times — skipped`
       )
@@ -613,7 +621,7 @@ export function calendarConflicts(
       start: new Date(startMs).toISOString(),
       end: new Date(endMs).toISOString(),
       label: `Calendar event${event.subject ? ` "${event.subject}"` : ""} from ${new Date(startMs).toISOString()} to ${new Date(endMs).toISOString()}`,
-      blockTime: false,
+      blockTime: span.whole,
       resource: null,
       severity: "blocking",
       metadata: { subject: event.subject ?? null },
@@ -707,7 +715,8 @@ export function hoursAndCapacityConflicts(
   proposedEndMs: number,
   timezone: string,
   workingHours: WorkingHours,
-  existingBusy: BusyRange[]
+  existingBusy: BusyRange[],
+  shop: { bays?: number; closed?: (dayKey: string) => string | null } = {}
 ): AvailabilityConflict[] {
   const out: AvailabilityConflict[] = []
   const days = localDaysSpanned(proposedStartMs, proposedEndMs, timezone)
@@ -716,7 +725,8 @@ export function hoursAndCapacityConflicts(
   for (const day of days) {
     const weekday = weekdayOf(day.localDate)
     const dayHours = workingHours[weekday]
-    const capacity = capacityMinutesFor(workingHours, day.localDate)
+    const capacity = capacityMinutesFor(workingHours, day.localDate) * (shop.bays ?? 1)
+    const closed = shop.closed?.(day.dayKey) ?? null
 
     // The proposal's wall-time window within THIS local day.
     const startLocal = toLocalWallTime(proposedStartMs, timezone)
@@ -726,13 +736,13 @@ export function hoursAndCapacityConflicts(
     const windowEndMin =
       endLocal.dayKey === day.dayKey ? endLocal.minutesOfDay + 1 : 24 * 60
 
-    if (!dayHours) {
+    if (!dayHours || closed) {
       out.push({
         source: "outside_hours",
         id: null,
         start: null,
         end: null,
-        label: `The shop is closed on ${day.dayKey}.`,
+        label: closed ? `The shop is closed on ${day.dayKey} (${closed}).` : `The shop is closed on ${day.dayKey}.`,
         blockTime: false,
         resource: null,
         severity: "advisory",
@@ -972,6 +982,7 @@ export async function checkAvailability(
   // (c) Working hours + capacity (advisory kinds). Busy ranges for capacity
   // exclude the rescheduling appointment itself.
   const workingHours = readWorkingHours(shop.settings)
+  const bays = readBays(shop.settings)
   const busyRanges: BusyRange[] = []
   for (const row of rows) {
     if (excludeAppointmentId && row.id === excludeAppointmentId) continue
@@ -980,7 +991,7 @@ export async function checkAvailability(
     if (busy) busyRanges.push(busy)
   }
   conflicts.push(
-    ...hoursAndCapacityConflicts(startMs, endMs, timezone, workingHours, busyRanges)
+    ...hoursAndCapacityConflicts(startMs, endMs, timezone, workingHours, busyRanges, { bays, closed: (key) => closedReason(shop.settings, key) })
   )
 
   // (b) External calendar — best-effort ADVISORY input. Failure or absence
@@ -1013,7 +1024,7 @@ export async function checkAvailability(
           if (row.aurinko_event_id) mirroredEventIds.add(row.aurinko_event_id)
         }
         conflicts.push(
-          ...calendarConflicts(events, startMs, endMs, mirroredEventIds)
+          ...calendarConflicts(events, startMs, endMs, mirroredEventIds, timezone)
         )
         calendar = "checked"
       }
@@ -1024,6 +1035,16 @@ export async function checkAvailability(
       `[availability] calendar fetch failed for shop ${shopId} — answering from Gradia data only (calendar: unchecked):`,
       err instanceof Error ? err.message : err
     )
+  }
+
+  // With more than one bay, a job alongside others is fine until every bay is taken.
+  let shared: AvailabilityConflict[] = []
+  if (bays > 1) {
+    const taken = conflicts.filter((c) => c.severity === "blocking")
+    if (!isFull(taken.map((c) => ({ startMs: Date.parse(c.start ?? ""), endMs: Date.parse(c.end ?? ""), whole: c.blockTime })), startMs, endMs, bays)) {
+      shared = taken
+      for (const c of taken) conflicts.splice(conflicts.indexOf(c), 1)
+    }
   }
 
   // Deterministic ordering: source, then start, then id.
@@ -1040,6 +1061,7 @@ export async function checkAvailability(
     conflicts,
     calendar,
     ...(calendarUncheckedReason ? { calendarUncheckedReason } : {}),
+    shared: shared.flatMap((c) => (c.source === "appointment" && c.id ? [c.id] : [])),
     range: {
       start: new Date(startMs).toISOString(),
       end: new Date(endMs).toISOString(),

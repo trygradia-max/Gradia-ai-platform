@@ -72,6 +72,7 @@ export const SIGNED_IN_PREFIXES = [
   "/schedule",
   "/settings",
   "/setup",
+  "/playbook",
   "/onboarding",
   "/agents",
   "/agent",

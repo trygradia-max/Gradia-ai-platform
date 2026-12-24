@@ -37,6 +37,10 @@ export const RATE_LIMITS = {
   /** One small model call after an edited approval. */
   lesson: { limit: 20, windowSeconds: 60 },
   whisper: { limit: 20, windowSeconds: 60 },
+  /** Reading a website or a photo into a menu. Free to the shop, so a handful of tries a day. */
+  menu_reader: { limit: 8, windowSeconds: 86_400 },
+  /** Reading a year of the shop's own calendar on request. */
+  calendar_learn: { limit: 6, windowSeconds: 3_600 },
   /** P0-009: the public /q/[token] respond action — a money surface with no
    *  session. Per-shop burst guard; a real customer responds once or twice. */
   quote_response: { limit: 10, windowSeconds: 60 },

@@ -681,6 +681,8 @@ type ConflictGateResult =
       allowed: true
       summary: AvailabilitySummary | null
       override: ConflictOverride | null
+      /** Jobs in the other bays at that time, which the write must not refuse for. */
+      shared: string[]
     }
   | { allowed: false; error: string; summary: AvailabilitySummary }
 
@@ -707,13 +709,14 @@ async function evaluateConflictGate(
 ): Promise<ConflictGateResult> {
   // The setting is about people's own approvals. Nothing books by itself without this check.
   if (!FEATURES.conflictEnforcement && exec.context !== "automatic") {
-    return { allowed: true, summary: null, override: null }
+    return { allowed: true, summary: null, override: null, shared: [] }
   }
   const checkedAt = new Date().toISOString()
   const policy = resolveConflictPolicy(exec.context)
 
   let summary: AvailabilitySummary
   let blocking: ReturnType<typeof blockingConflicts>
+  let shared: string[]
   try {
     const result = await checkAvailability(supabase, claimed.shop_id, {
       start: range.start,
@@ -722,6 +725,7 @@ async function evaluateConflictGate(
     })
     summary = summarizeAvailability(result, checkedAt)
     blocking = blockingConflicts(result)
+    shared = result.shared ?? []
   } catch (err) {
     // Internal failure → fail closed for BOTH contexts (founder policy).
     // Without a completed Gradia-data check there is no honest "clear", and
@@ -742,7 +746,7 @@ async function evaluateConflictGate(
   }
 
   if (blocking.length === 0) {
-    return { allowed: true, summary, override: null }
+    return { allowed: true, summary, override: null, shared }
   }
 
   const conflictKeys = summary.conflicts
@@ -787,7 +791,7 @@ async function evaluateConflictGate(
     actionId: claimed.id,
     conflictKeys,
   })
-  return { allowed: true, summary, override: overrideCheck.override }
+  return { allowed: true, summary, override: overrideCheck.override, shared }
 }
 
 /** Writes the refreshed availability summary onto the card so the returned-
@@ -1004,7 +1008,7 @@ async function executeRescheduleAppointment(
       end: newEnd,
       coveredIds: gate.override
         ? coveredAppointmentIds(gate.override.conflicts)
-        : [],
+        : gate.shared,
       // Overlap refusal follows the rollout flag; lock + idempotency always on.
       enforceConflicts: FEATURES.conflictEnforcement,
     })
@@ -1701,7 +1705,7 @@ async function executeBookAppointment(
       end,
       coveredIds: gate.override
         ? coveredAppointmentIds(gate.override.conflicts)
-        : [],
+        : gate.shared,
       pendingActionId: claimed.id,
       customerId: customerResult.customer.id,
       durationMinutes,

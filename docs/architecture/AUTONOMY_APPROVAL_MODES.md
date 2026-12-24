@@ -234,3 +234,13 @@ without a person, `askWhy` is the list above, and a card it doesn't recognise wa
 switch, the plan, the kind of work, and that the card was made after Gradia was started. STOP, do not contact, consent,
 quiet hours, carrier approval and hard conflicts are checked after that and can't be overridden. Three failed tries or
 eight messages to one person in a day hand it to the owner. No model decides whether something may run.
+
+### What it needs first (December 24, 2026)
+
+Gradia can't be started until the owner has confirmed three things in the Playbook: a calendar (connected, or "I don't use
+another calendar"), the menu, and the hours. `set_run_mode` refuses in the database, so no screen can skip it. If one of
+them goes missing later, menu quotes and bookings go back to the owner until it's fixed.
+
+What Gradia notices on a calendar or in a lead is only ever a question. The owner's yes makes the change, and a no is
+remembered. An offer the owner adds in the Playbook, always with a last day, is the owner's own decision, so Gradia takes
+it off new quotes without asking. Any other discount still asks.

@@ -8,21 +8,18 @@ import {
   useReducedMotion,
 } from "framer-motion"
 import { ArrowRight, Check, Loader2, Sparkles } from "lucide-react"
-import { toast } from "sonner"
 
 import { saveOnboardingProgress } from "@/app/actions/onboarding"
 import { saveShop } from "@/app/actions/shop"
-import { applyDetailerTemplate } from "@/app/actions/services"
-import { saveWorkingHours } from "@/app/actions/working-hours"
 import type { ChannelReadinessResult } from "@/app/actions/channel-readiness"
 import type { A2pState } from "@/app/actions/a2p"
 import type { PublicFormEvidenceResult } from "@/app/actions/public-intake-tests"
-import { CalendarStep, CustomersStep, LeadsStep } from "@/components/gradia/onboarding-connect-steps"
+import { CalendarStep, CustomersStep, HoursStep, LeadsStep, PricesStep } from "@/components/gradia/onboarding-connect-steps"
 import {
   ChooseHelpStep,
-  HoursFields,
   NumberStep,
 } from "@/components/gradia/onboarding-launch-steps"
+import type { ShopHours } from "@/components/gradia/playbook/hours-form"
 import { FormField } from "@/components/gradia/form-field"
 import type { MarketingOptIn } from "@/lib/marketing-opt-in"
 import { TimeZoneField } from "@/components/gradia/time-zone-field"
@@ -32,12 +29,12 @@ import { Input } from "@/components/ui/input"
 import { EASE_OUT_EXPO } from "@/components/gradia/motion/page-stagger"
 import { StartingPointExperience } from "@/components/gradia/starting-point/starting-point-experience"
 import type { WebsiteIntakeInitial } from "@/components/gradia/website-intake-card"
-import { readBusinessKind, WIZARD_STEP_ORDER, type WizardStep as Step } from "@/lib/onboarding"
+import { readBusinessKind, WIZARD_STEP_ORDER, wizardSteps, type WizardStep as Step } from "@/lib/onboarding"
 import { readShopTimeZone } from "@/lib/shop-time-zone"
 import { STRINGS } from "@/lib/strings"
 import { cn } from "@/lib/utils"
 import type { ShopRow } from "@/lib/types/database"
-import { formatWorkingHours, readWorkingHours } from "@/lib/working-hours"
+import { DEFAULT_WORKING_HOURS } from "@/lib/working-hours"
 
 /** What the calendar, customer and lead steps need. Read on the server. */
 export type SetupConnections = {
@@ -46,6 +43,13 @@ export type SetupConnections = {
   calendarProblem: string | null
   canImport: boolean
   hasServices: boolean
+  menuReader: boolean
+  onlyGradia: boolean
+  lastRead: string | null
+  /** What the calendar suggests, or what is saved, ready to check. */
+  hours: ShopHours
+  hoursLearned: number
+  today: string
   website: WebsiteIntakeInitial
   websiteEvidence: PublicFormEvidenceResult
   appOrigin: string
@@ -58,6 +62,12 @@ const NOTHING_CONNECTED: SetupConnections = {
   calendarProblem: null,
   canImport: false,
   hasServices: false,
+  menuReader: false,
+  onlyGradia: false,
+  lastRead: null,
+  hours: { hours: DEFAULT_WORKING_HOURS, openHolidays: false, bays: 1, daysOff: [] },
+  hoursLearned: 0,
+  today: "",
   website: { ok: false },
   websiteEvidence: { ok: false },
   appOrigin: "",
@@ -72,6 +82,8 @@ const STEP_LABELS: Record<Step, string> = {
   5: STRINGS.pages.onboarding.steps.calendar,
   6: STRINGS.pages.onboarding.steps.customers,
   7: STRINGS.pages.onboarding.steps.leads,
+  8: STRINGS.pages.onboarding.steps.prices,
+  9: STRINGS.pages.onboarding.steps.hours,
 }
 
 export function OnboardingWizard({
@@ -107,6 +119,12 @@ export function OnboardingWizard({
   // server tree — initialShop arrives fresh on each refresh, so prefer it
   // there over the step-1 client copy.
   const liveShop = initialShop ?? shop
+  const order = wizardSteps(connections.canImport)
+  // Counted on the full order, so a step that isn't shown still has a next and a previous.
+  const beside = (by: 1 | -1) => {
+    const at = WIZARD_STEP_ORDER.indexOf(step)
+    return (by === 1 ? WIZARD_STEP_ORDER.slice(at + 1) : WIZARD_STEP_ORDER.slice(0, Math.max(at, 0)).reverse()).find((s) => order.includes(s)) ?? step
+  }
 
   async function remember(next: Step, numberSkipped?: boolean) {
     if (progressBusy.current) return false
@@ -135,7 +153,7 @@ export function OnboardingWizard({
             Gradia
           </span>
         </div>
-        <StepIndicator current={step} reduce={reduce ?? false} />
+        <StepIndicator steps={order} current={step} reduce={reduce ?? false} />
       </CardHeader>
       <CardContent className="space-y-6 pt-6">
         <AnimatePresence mode="wait" initial={false}>
@@ -155,7 +173,6 @@ export function OnboardingWizard({
               <ShopStep
                 shop={shop}
                 forceCreate={forceCreate && !shop}
-                hasServices={connections.hasServices}
                 onCreated={setShop}
                 onSaved={() => {
                   // saveShop already persisted the place (the calendar), so a refresh returns here.
@@ -170,15 +187,22 @@ export function OnboardingWizard({
                 available={connections.calendarAvailable}
                 problem={connections.calendarProblem}
                 zone={readShopTimeZone(liveShop).zone}
-                onBack={() => void remember(1)}
-                onContinue={() => void remember(6)}
+                facts={{ connected: connections.calendarConnected, available: connections.calendarAvailable, onlyGradia: connections.onlyGradia, demo: false, lastRead: connections.lastRead }}
+                onBack={() => void remember(beside(-1))}
+                onContinue={() => void remember(beside(1))}
               />
+            ) : null}
+            {step === 8 && liveShop ? (
+              <PricesStep hasServices={connections.hasServices} readerOn={connections.menuReader} onBack={() => void remember(beside(-1))} onContinue={() => void remember(beside(1))} />
+            ) : null}
+            {step === 9 && liveShop ? (
+              <HoursStep initial={connections.hours} learned={connections.hoursLearned} today={connections.today} onBack={() => void remember(beside(-1))} onContinue={() => void remember(beside(1))} />
             ) : null}
             {step === 6 && liveShop ? (
               <CustomersStep
                 canImport={connections.canImport}
-                onBack={() => void remember(5)}
-                onContinue={() => void remember(7)}
+                onBack={() => void remember(beside(-1))}
+                onContinue={() => void remember(beside(1))}
               />
             ) : null}
             {step === 7 && liveShop ? (
@@ -189,7 +213,7 @@ export function OnboardingWizard({
                 evidence={connections.websiteEvidence}
                 appOrigin={connections.appOrigin}
                 optIn={connections.optIn}
-                onBack={() => void remember(6)}
+                onBack={() => void remember(beside(-1))}
               />
             ) : null}
             {/* Direct links only: these wait on the Setup page. */}
@@ -230,13 +254,14 @@ export function OnboardingWizard({
 const DOT_SPRING = { type: "spring" as const, stiffness: 400, damping: 32 }
 
 function StepIndicator({
+  steps,
   current,
   reduce,
 }: {
+  steps: readonly Step[]
   current: Step
   reduce: boolean
 }) {
-  const steps: readonly Step[] = WIZARD_STEP_ORDER
   const position = steps.indexOf(current) + 1
   if (position === 0) {
     return (
@@ -390,13 +415,11 @@ function StepConnector({
 function ShopStep({
   shop,
   forceCreate,
-  hasServices,
   onCreated,
   onSaved,
 }: {
   shop: ShopRow | null
   forceCreate: boolean
-  hasServices: boolean
   /** The shop row exists. Later parts of this save can still fail and be retried. */
   onCreated: (shop: ShopRow) => void
   onSaved: () => void
@@ -408,9 +431,7 @@ function ShopStep({
   // and saving this step is the owner's confirmation (validated on the server).
   const savedZone = shop ? readShopTimeZone(shop) : null
   const [timezone, setTimezone] = React.useState<string | null>(null)
-  const [hours, setHours] = React.useState(() => readWorkingHours(shop?.settings))
   const [kind, setKind] = React.useState(() => readBusinessKind(shop?.settings))
-  const [starterMenu, setStarterMenu] = React.useState(false)
   const submitting = React.useRef(false)
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -446,15 +467,6 @@ function ShopStep({
       // From here a retry updates this shop instead of creating another.
       onCreated(result.shop)
 
-      const savedHours = await saveWorkingHours(hours)
-      if (!savedHours.ok) {
-        setError(savedHours.error)
-        return
-      }
-      if (kind === "detailing" && starterMenu && !hasServices) {
-        const menu = await applyDetailerTemplate()
-        if (!menu.ok || menu.added === 0) toast.error(STRINGS.pages.onboarding.menuFailed)
-      }
       onSaved()
     } catch {
       setError("Could not confirm that everything saved. Try again.")
@@ -546,7 +558,7 @@ function ShopStep({
             onChange={() => setKind("detailing")}
             className="size-4 accent-primary"
           />
-          Detailing
+          {STRINGS.pages.onboarding.kindAuto}
         </label>
         <label className="flex min-h-11 items-center gap-2 text-sm">
           <input
@@ -559,34 +571,7 @@ function ShopStep({
           />
           Something else
         </label>
-        <p className="text-xs text-muted-foreground">
-          Detailing service menus include optional vehicle-size and condition pricing.
-        </p>
-        {kind === "detailing" && !hasServices ? (
-          <label className="flex min-h-11 items-start gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={starterMenu}
-              onChange={(e) => setStarterMenu(e.target.checked)}
-              className="mt-0.5 size-4 accent-primary"
-            />
-            <span>
-              {STRINGS.pages.onboarding.menuLabel}
-              <span className="block text-xs text-muted-foreground">{STRINGS.pages.onboarding.menuHint}</span>
-            </span>
-          </label>
-        ) : null}
       </fieldset>
-      <div className="grid gap-1.5">
-        <p className="text-sm font-medium text-foreground">{STRINGS.pages.onboarding.hoursLabel}</p>
-        <p className="text-sm text-muted-foreground">{formatWorkingHours(hours)}</p>
-        <details>
-          <summary className="inline-flex min-h-11 cursor-pointer items-center text-sm text-accent-text underline-offset-4 hover:underline">
-            {STRINGS.pages.onboarding.hoursEdit}
-          </summary>
-          <HoursFields hours={hours} onChange={setHours} />
-        </details>
-      </div>
       {error ? (
         <p className="text-sm text-status-danger-fg" role="alert">
           {error}

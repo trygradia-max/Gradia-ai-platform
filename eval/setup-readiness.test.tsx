@@ -140,10 +140,12 @@ describe("setup readiness render", () => {
 
 describe("route and source locks", () => {
   const src = (p: string) => readFileSync(p, "utf8")
-  it("/setup is signed-in, titled, in the rail, and has its own skeleton", () => {
+  it("/setup is signed-in, titled, one link from the Playbook, and has its own skeleton", () => {
     expect(SIGNED_IN_PREFIXES).toContain("/setup")
     expect(src("src/components/gradia/page-title.tsx")).toContain('["/setup", "Setup"]')
-    expect(src("src/components/gradia/app-sidebar.tsx")).toContain('{ href: "/setup", label: "Setup"')
+    expect(src("src/components/gradia/app-sidebar.tsx")).toContain('{ href: "/playbook", label: STRINGS.playbook.title')
+    expect(SIGNED_IN_PREFIXES).toContain("/playbook")
+    expect(src("src/components/gradia/playbook/playbook-view.tsx")).toContain('href="/setup"')
     expect(src("src/app/(dashboard)/setup/loading.tsx")).toContain("@/components/ui/skeleton")
   })
   it("reads only, through the session-derived shop, with no provider or write path", () => {
