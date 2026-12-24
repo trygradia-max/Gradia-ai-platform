@@ -35,6 +35,8 @@ jobs:
       - run: npm ci
       - name: Score
         env:
+          # This job is the separately authorized runner that eval/_live-setup.ts asks for.
+          GRADIA_ALLOW_LIVE_EVAL: "1"
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY || secrets.CLAUDE_API }}
           GRADIA_MODEL_FAST: ${{ inputs.fast || matrix.fast }}
           GRADIA_MODEL_SMART: ${{ inputs.smart || matrix.smart }}
