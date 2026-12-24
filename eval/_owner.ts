@@ -23,6 +23,7 @@ export const SHOP = {
   id: "00000000-0000-4000-8000-000000000901",
   name: "Pristine Detailing",
   plan: "active",
+  tier: "growth", // Campaigns to past customers come with Growth.
   voice_addon: false,
   settings: {},
   credit_period_start: daysAgo(10),

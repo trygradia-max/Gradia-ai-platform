@@ -20,7 +20,7 @@ import { z } from "zod"
 
 import { STRINGS } from "@/lib/strings"
 import { BI_TOOLS, findBiTool } from "@/lib/bi-tools"
-import { modelFor, roomToThink } from "@/lib/models"
+import { dollarsPerMillionTokens, modelFor, roomToThink } from "@/lib/models"
 
 const ANTHROPIC_API = "https://api.anthropic.com/v1/messages"
 const ANTHROPIC_VERSION = "2023-06-01"
@@ -155,9 +155,9 @@ export type StreamTurnResult = {
 }
 
 type TokenUsage = { input_tokens?: number; cache_creation_input_tokens?: number; cache_read_input_tokens?: number; output_tokens?: number }
-/** Cents per token. An unknown model is costed as the dearest, so a swap can only overstate cost. */
+/** Cents for one turn. */
 function turnCostCents(u: TokenUsage): number {
-  const [input, output] = MODEL.includes("haiku") ? [1, 5] : MODEL.startsWith("claude-sonnet-5") ? [2, 10] : MODEL.includes("sonnet") ? [3, 15] : MODEL.includes("opus") ? [5, 25] : [10, 50]
+  const [input, output] = dollarsPerMillionTokens(MODEL)
   const dollarsPerMillion =
     (u.input_tokens ?? 0) * input + (u.cache_creation_input_tokens ?? 0) * input * 1.25 + (u.cache_read_input_tokens ?? 0) * input * 0.1 + (u.output_tokens ?? 0) * output
   return dollarsPerMillion / 10_000

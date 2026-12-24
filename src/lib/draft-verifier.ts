@@ -26,7 +26,7 @@ import { z } from "zod"
 import { GRADIA_SIGNATURE_RULE, GRADIA_VOICE } from "@/lib/persona"
 import { describePrice } from "@/lib/service-pricing"
 import type { ServiceRow } from "@/lib/types/database"
-import { modelFor, mustUse, roomToThink, withTemperature } from "@/lib/models"
+import { lightThinking, modelFor, mustUse, roomToThink, withTemperature } from "@/lib/models"
 
 // A stronger, independent model than the one that drafts, so the
 // verifier is a real second opinion. Unmetered plumbing (runs once per draft).
@@ -124,6 +124,7 @@ function defaultInvoke(): CriticInvoke | null {
   const llm = new ChatAnthropic({
     model: CLAUDE_MODEL,
     ...withTemperature(CLAUDE_MODEL, 0),
+    ...lightThinking(CLAUDE_MODEL),
     maxTokens: roomToThink(CLAUDE_MODEL, 400),
     apiKey,
   })

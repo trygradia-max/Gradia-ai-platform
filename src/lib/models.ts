@@ -51,6 +51,15 @@ export const withTemperature = (model: string, temperature: number): { temperatu
  */
 export const roomToThink = (model: string, answerTokens: number): number => (SERIES_4.test(model) ? answerTokens : answerTokens + 1_536)
 
+/** Models that always think. They refuse to have it switched off, which the client library does unless told otherwise. */
+const ALWAYS_THINKS = (model: string): boolean => model.startsWith("claude-") && !SERIES_4.test(model) && !model.startsWith("claude-haiku-")
+export const lightThinking = (model: string): { thinking?: { type: "adaptive" }; outputConfig?: { effort: "low" } } =>
+  ALWAYS_THINKS(model) ? { thinking: { type: "adaptive" }, outputConfig: { effort: "low" } } : {}
+
 /** The larger newer models refuse to be made to use a tool, so they're asked to and the caller checks that they did. */
 export const mustUse = (model: string, tool: string): { type: "tool"; name: string } | { type: "auto" } =>
-  SERIES_4.test(model) || model.startsWith("claude-haiku-") ? { type: "tool", name: tool } : { type: "auto" }
+  ALWAYS_THINKS(model) ? { type: "auto" } : { type: "tool", name: tool }
+
+/** Input and output prices, checked 2026-12-24. An unknown model is costed as the dearest, so a swap can only overstate cost. */
+export const dollarsPerMillionTokens = (model: string): readonly [number, number] =>
+  model.includes("haiku") ? [1, 5] : model.startsWith("claude-sonnet-5") ? [2, 10] : model.includes("sonnet") ? [3, 15] : model.includes("opus") ? [5, 25] : [10, 50]
