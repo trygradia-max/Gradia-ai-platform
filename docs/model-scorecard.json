@@ -1,10 +1,50 @@
 {
-  "rule": "A model becomes the default in src/lib/models.ts only when it is listed here. Run: npm run scorecard. Add --record to write the result.",
+  "rule": "A model becomes the default in src/lib/models.ts only when it is listed here. Run the scorecard workflow on GitHub, or: npm run scorecard. Add --record to write the result.",
   "models": {
-    "claude-haiku-4-5-20251001": { "role": "fast", "score": null, "note": "In use before the scorecard existed. Not scored yet." },
-    "claude-sonnet-4-6": { "role": "smart", "score": null, "note": "In use before the scorecard existed. Not scored yet." },
-    "gpt-4o-mini": { "role": "calls", "score": null, "note": "Runs inside the voice provider. Needs real test calls, not this scorecard." },
-    "claude-haiku-5-5": { "role": "callReader", "score": null, "note": "In use before the scorecard existed. Not scored yet." },
-    "text-embedding-3-small": { "role": "search", "score": null, "note": "Changing it means re-reading everything saved." }
+    "claude-haiku-4-5-20251001": {
+      "role": "fast",
+      "score": 87,
+      "passed": 65,
+      "total": 74,
+      "date": "2026-12-24",
+      "note": "Scored together. In use until 2026-12-24."
+    },
+    "claude-sonnet-4-6": {
+      "role": "smart",
+      "score": 87,
+      "passed": 65,
+      "total": 74,
+      "date": "2026-12-24",
+      "note": "Scored together. In use until 2026-12-24."
+    },
+    "gpt-4o-mini": {
+      "role": "calls",
+      "score": null,
+      "note": "Runs inside the voice provider. Needs real test calls, not this scorecard."
+    },
+    "claude-haiku-5-5": {
+      "role": [
+        "fast",
+        "callReader"
+      ],
+      "score": 98,
+      "passed": 74,
+      "total": 75,
+      "date": "2026-12-24",
+      "note": "Scored together with claude-sonnet-5-6."
+    },
+    "text-embedding-3-small": {
+      "role": "search",
+      "score": null,
+      "note": "Changing it means re-reading everything saved."
+    },
+    "claude-sonnet-5-6": {
+      "role": "smart",
+      "score": 98,
+      "passed": 74,
+      "total": 75,
+      "date": "2026-12-24",
+      "note": "Scored together with claude-haiku-5-5."
+    }
   }
 }

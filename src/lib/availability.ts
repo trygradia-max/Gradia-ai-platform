@@ -38,9 +38,9 @@ import { z } from "zod"
 
 import {
   getAccessTokenForShop,
-  listCalendarEvents,
   type AurinkoCalendarEvent,
 } from "@/lib/aurinko"
+import { listShopEvents } from "@/lib/shop-calendars"
 import { eventSpan } from "@/lib/calendar-span"
 import { FEATURES } from "@/lib/features"
 import { closedReason, isFull, readBays } from "@/lib/playbook"
@@ -840,7 +840,7 @@ function toInstantMs(value: string | Date, field: "start" | "end"): number {
  *  vendor call running after the answer stopped mattering. */
 async function fetchCalendarEventsBounded(
   accessToken: string,
-  calendarId: string,
+  settings: ShopRow["settings"] | null,
   range: { timeMin: string; timeMax: string },
   timeoutMs: number
 ): Promise<AurinkoCalendarEvent[] | null> {
@@ -854,7 +854,7 @@ async function fetchCalendarEventsBounded(
   })
   try {
     return await Promise.race([
-      listCalendarEvents(accessToken, calendarId, range, {
+      listShopEvents(accessToken, settings, range, {
         signal: controller.signal,
       }).catch((err: unknown) => {
         // An abort we caused is the timeout answer, not an error.
@@ -1006,7 +1006,7 @@ export async function checkAvailability(
     } else {
       const events = await fetchCalendarEventsBounded(
         accessToken,
-        "primary",
+        shop.settings,
         {
           timeMin: new Date(startMs).toISOString(),
           timeMax: new Date(endMs).toISOString(),

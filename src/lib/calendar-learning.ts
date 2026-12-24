@@ -17,7 +17,7 @@ const MIN_ENTRIES = 20
 const MIN_WEEKS = 4
 const MIN_JOBS = 5
 
-export type CalendarEntry = { startMs: number; endMs: number; title: string; allDay: { from: string; to: string } | null }
+export type CalendarEntry = { startMs: number; endMs: number; title: string; allDay: { from: string; to: string } | null; /** On one bay's or person's calendar, not the shop's main one. */ side?: boolean }
 type LearnService = Pick<ServiceRow, "id" | "name" | "duration_minutes"> & Partial<Pick<ServiceRow, "duration_by_size">>
 
 export type Learned = {
@@ -129,7 +129,7 @@ export function learnFromCalendar(entries: readonly CalendarEntry[], input: { zo
     lengths: [...byService.values()].filter((s) => s.minutes.length >= MIN_JOBS).map((s) => ({ serviceId: s.service.id, name: s.service.name, minutes: quarter(median(s.minutes)), jobs: s.minutes.length })),
     newWork: [...byTrade].filter(([, m]) => m.length >= MIN_JOBS).map(([name, m]) => ({ name, minutes: quarter(median(m)), jobs: m.length })),
     daysOff: entries
-      .filter((e) => e.allDay && readsClosed(e.title) && e.allDay.to >= shopDate(now, zone))
+      .filter((e) => e.allDay && !e.side && readsClosed(e.title) && e.allDay.to >= shopDate(now, zone))
       .map((e) => ({ from: e.allDay!.from, to: e.allDay!.to, label: "Closed" }))
       .slice(0, 10),
   }

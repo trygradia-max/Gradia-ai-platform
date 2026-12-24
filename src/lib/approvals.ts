@@ -49,6 +49,7 @@ import {
   sendEmailMessage,
   updateCalendarEventTime,
 } from "@/lib/aurinko"
+import { readCalendars } from "@/lib/shop-calendars"
 import { recordActionDecision } from "@/lib/decision-log"
 import { FEATURES } from "@/lib/features"
 import { reportTenantScopeViolation } from "@/lib/monitoring"
@@ -1879,7 +1880,8 @@ async function executeBookAppointment(
   // created only after the durable Gradia row exists — no orphan events. A
   // provider failure here never erases the booking; it is recorded as a
   // synchronization/reconciliation condition, not a failed Gradia booking.
-  const calendarId = "primary"
+  // The calendar the owner chose for Gradia's bookings. Moves and cancellations follow the one saved on the job.
+  const calendarId = readCalendars(shop.settings).bookIn
   const subjectParts = [
     proposal.service?.trim() || "Detailing",
     proposal.customer_name?.trim() || "",

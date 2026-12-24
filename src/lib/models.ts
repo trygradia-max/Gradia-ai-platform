@@ -7,9 +7,9 @@
  */
 const DEFAULTS = {
   /** Sorting messages, short replies, pulling details out of text. Runs most often. */
-  fast: "claude-haiku-4-5-20251001",
+  fast: "claude-haiku-5-5",
   /** Ask Gradia, planning, and checking another model's draft. */
-  smart: "claude-sonnet-4-6",
+  smart: "claude-sonnet-5-6",
   /** Speaking on a live call, through the voice provider. */
   calls: "gpt-4o-mini",
   /** Reading a finished call. Its version is stored with every result. */
@@ -35,3 +35,31 @@ export function modelFor(role: ModelRole, env: Record<string, string | undefined
   }
   return DEFAULTS[role]
 }
+
+const SERIES_4 = /^claude-(haiku|sonnet|opus)-4\b/
+
+/**
+ * How much a model varies its wording. Models from the 5 series on refuse the setting outright, so it is only sent to
+ * the ones that take it. Found by the scorecard: every short task failed on the newer models because of it.
+ */
+export const withTemperature = (model: string, temperature: number): { temperature?: number } =>
+  SERIES_4.test(model) ? { temperature } : {}
+
+/**
+ * Newer models think before they answer, and that counts against the limit. Without room for it a short answer is cut
+ * off before it starts.
+ */
+export const roomToThink = (model: string, answerTokens: number): number => (SERIES_4.test(model) ? answerTokens : answerTokens + 1_536)
+
+/** Models that always think. They refuse to have it switched off, which the client library does unless told otherwise. */
+const ALWAYS_THINKS = (model: string): boolean => model.startsWith("claude-") && !SERIES_4.test(model) && !model.startsWith("claude-haiku-")
+export const lightThinking = (model: string): { thinking?: { type: "adaptive" }; outputConfig?: { effort: "low" } } =>
+  ALWAYS_THINKS(model) ? { thinking: { type: "adaptive" }, outputConfig: { effort: "low" } } : {}
+
+/** The larger newer models refuse to be made to use a tool, so they're asked to and the caller checks that they did. */
+export const mustUse = (model: string, tool: string): { type: "tool"; name: string } | { type: "auto" } =>
+  ALWAYS_THINKS(model) ? { type: "auto" } : { type: "tool", name: tool }
+
+/** Input and output prices, checked 2026-12-24. An unknown model is costed as the dearest, so a swap can only overstate cost. */
+export const dollarsPerMillionTokens = (model: string): readonly [number, number] =>
+  model.includes("haiku") ? [1, 5] : model.startsWith("claude-sonnet-5") ? [2, 10] : model.includes("sonnet") ? [3, 15] : model.includes("opus") ? [5, 25] : [10, 50]
