@@ -8,9 +8,11 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 import { stagingAvailability } from "@/lib/availability"
 import { loadConversation, type ConversationContext, type ConversationShop } from "@/lib/conversation-agent/context"
 import { writeTurn, type OwnerReason } from "@/lib/conversation-agent/write"
+import { recordUsage } from "@/lib/credits"
 import { recordActionDecision } from "@/lib/decision-log"
 import { greetingName } from "@/lib/lead-answer"
 import { signatureLine } from "@/lib/persona"
+import { getPricing, priceUsage } from "@/lib/pricing"
 import type { BoundaryModelClient, HoldReason } from "@/lib/provider-boundary"
 import { servicePayload, verifyServiceProof } from "@/lib/service-purpose"
 
@@ -100,6 +102,11 @@ export async function continueConversation(
   const context = await loadConversation(db, shop, input.customerId, deps.now)
   if (!context || context.messages.at(-1)?.role !== "customer") return { status: "not_in_conversation" }
   const turn = await writeTurn(context, { client: deps.client })
+  // Counted like every other draft, once per customer message, whenever the model ran.
+  if (turn.invoked) {
+    const priced = priceUsage(await getPricing(db), "outreach_draft", 1)
+    await recordUsage(db, shop.id, "outreach_draft", { credits: priced.credits, wholesaleCost: priced.wholesale_cost, retailCost: priced.retail_cost, vendorRef: `conversation:${input.messageRef}` })
+  }
   if (turn.status === "held") return { status: "held", reasons: turn.reasons, invoked: turn.invoked }
   const choice = turn.value
   if (choice.action === "no_reply") return { status: "nothing_to_say", invoked: true }

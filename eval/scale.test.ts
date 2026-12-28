@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 vi.mock("server-only", () => ({}))
 import { streamOneTurn } from "@/lib/bi-agent"
 import { isOverCreditLimit } from "@/lib/credits"
+import { PACKAGES } from "@/lib/packages"
 import { allRows, eachLimit, rotate } from "@/lib/scale"
 import { STRINGS } from "@/lib/strings"
 
@@ -22,8 +23,8 @@ describe("many shops, many rows", () => {
   it("still stops a shop that is over its credits after 1,000 messages", async () => {
     const shop = { id: "s", plan: "active", tier: "core", credit_period_start: "2026-12-01" } as never
     const used = (n: number) => db({ usage_events: Array.from({ length: n }, () => ({ credits: 1 })) })
-    expect(await isOverCreditLimit(used(3_999), shop)).toBe(false)
-    expect(await isOverCreditLimit(used(4_050), shop)).toBe(true)
+    expect(await isOverCreditLimit(used(PACKAGES.core.credits - 1), shop)).toBe(false)
+    expect(await isOverCreditLimit(used(PACKAGES.core.credits + 50), shop)).toBe(true)
   })
   it("a page that fails fails the whole total", async () => {
     let n = 0

@@ -19,6 +19,9 @@ merged, deployed, or changed production.
 ## Entries
 
 [AI: claude-code] [DATE: 2026-12-28] [AREA: platform] [STATUS: done]
+Core is $99 a month with 1,500 credits (was $199 with 4,000), founder's yes on 2026-12-28 (`claude/core-99-20261228`, not merged or deployed). It keeps 85.7% with the allowance used up; the margin test still guards it. Growth is unchanged. Stripe live has the new price `gradia_core_99_2026_12` on the Core product; nobody ever subscribed to the $199 price, so there is no old key to honor. Also fixed: conversation replies to customers were never recorded as usage. Each customer message the model reads for a reply now counts as one draft (3 credits), once per message id, in `conversation-agent/run.ts`. Tests that typed 4,000 now read the plan's own allowance. No migration. At release: in the Stripe billing portal, let shops switch to the new Core price (it still lists the $199 one), make $99 the product's default price and archive $199. NOT built: automatic top-ups when credits run out.
+
+[AI: claude-code] [DATE: 2026-12-28] [AREA: platform] [STATUS: done]
 Released PR #206 (`f4779ee`) with the founder's yes: merged, set `GRADIA_MENU_READER=true` for Production, built and promoted, then set the Vercel ignored build step back to "Don't build anything". Stripe live product Growth (`prod_VrfArIvOejgXVt`) now says 25 people. No migration. Checked live on the demo shop: Playbook, Home, Settings and one Ask Gradia question on the new model (6 jobs, $1,700, sums correctly). The past hour's only error log was an OpenAI 401 from before the release: `OPENAI_API_KEY` in Vercel is still the refused key. NOT checked live: reading prices from a website or photo, the demo quote page, a real connected Google Calendar. Rollback is `78f32c4`.
 
 [AI: codex] [DATE: 2026-12-08] [AREA: platform] [STATUS: done]

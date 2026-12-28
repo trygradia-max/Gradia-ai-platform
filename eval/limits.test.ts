@@ -21,6 +21,7 @@ vi.mock("@/lib/supabase/service", () => ({
 import { limitNotice } from "@/components/gradia/limit-notice"
 import { runCampaign } from "@/lib/campaigns"
 import { creditStop } from "@/lib/credits"
+import { PACKAGES } from "@/lib/packages"
 import { STRINGS } from "@/lib/strings"
 
 const T = STRINGS.packages
@@ -29,9 +30,9 @@ const session = {} as never
 describe("the hard stop", () => {
   beforeEach(() => Object.assign(h, { shop: { id: "s", plan: "active", tier: "core", credit_period_start: "2026-12-01" }, spent: 0, granted: 0, down: false, halted: false }))
   it("lets the last credit through and nothing after it", async () => {
-    h.spent = 3_996
+    h.spent = PACKAGES.core.credits - 4
     expect(await creditStop(session, "s", 4)).toBeNull()
-    h.spent = 3_997
+    h.spent = PACKAGES.core.credits - 3
     expect(await creditStop(session, "s", 4)).toBe(T.outOfCredits)
     h.granted = 1_000
     expect(await creditStop(session, "s", 4)).toBeNull()
@@ -51,7 +52,7 @@ describe("the hard stop", () => {
     expect(await creditStop(session, "s")).toBe(T.limitUnreadable)
   })
   it("a campaign that runs out stops instead of failing one by one", async () => {
-    h.spent = 3_992
+    h.spent = PACKAGES.core.credits - 8
     const approve = vi.fn(async () => {
       const error = await creditStop(session, "s", 4)
       if (error) return { ok: false as const, error }

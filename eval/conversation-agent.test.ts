@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-const h = vi.hoisted(() => ({ tables: {} as Record<string, unknown>, failed: "", inserted: [] as Record<string, unknown>[], updated: [] as Record<string, unknown>[], times: vi.fn(), untouched: true }))
+const h = vi.hoisted(() => ({ tables: {} as Record<string, unknown>, failed: "", inserted: [] as Record<string, unknown>[], updated: [] as Record<string, unknown>[], times: vi.fn(), untouched: true, usage: vi.fn(async () => "written") }))
+vi.mock("@/lib/credits", () => ({ recordUsage: h.usage }))
 vi.mock("@/lib/data/quote-times", () => ({ loadShopOpenTimes: h.times }))
 vi.mock("@/lib/availability", () => ({ stagingAvailability: vi.fn(async () => ({ summary: null, blocking: [], failure: null })) }))
 vi.mock("@/lib/decision-log", () => ({ recordActionDecision: vi.fn(async () => undefined) }))
@@ -39,7 +40,7 @@ const card = () => h.inserted[0]?.payload as Record<string, unknown>
 
 beforeEach(() => {
   h.failed = ""; h.inserted = []; h.updated = []; h.untouched = true
-  h.times.mockReset()
+  h.times.mockReset(); h.usage.mockClear()
   h.times.mockResolvedValue({ zone: "America/Los_Angeles", zoneName: "Pacific", days: [{ key: "a", times: ["2026-12-23T17:00:00.000Z"] }, { key: "b", times: ["2026-12-24T18:00:00.000Z"] }] })
   h.tables = {
     customers: { id: "ada", name: "Ada Rivera", phone: "+15035550101", email: null, do_not_contact: false },
@@ -123,6 +124,16 @@ describe("what reaches the owner", () => {
     h.untouched = false
     await run({ action: "reply", reply: "What day works for you?" })
     expect([h.updated.length, h.inserted.length]).toEqual([1, 1])
+  })
+  it("counts each customer message as one draft, and nothing when the model never ran", async () => {
+    await run({ action: "no_reply" })
+    expect(h.usage.mock.calls).toEqual([[db, "shop", "outreach_draft", { credits: 3, wholesaleCost: 0.8, retailCost: 3, vendorRef: "conversation:SM1" }]])
+    h.usage.mockClear()
+    await run(new Error("offline"))
+    expect(h.usage).toHaveBeenCalledTimes(1)
+    h.usage.mockClear(); h.tables.leads = []
+    await run({ action: "no_reply" })
+    expect(h.usage).not.toHaveBeenCalled()
   })
   it("stages nothing for thanks, an outage or an unsafe answer", async () => {
     expect(await run({ action: "no_reply" })).toMatchObject({ status: "nothing_to_say" })
