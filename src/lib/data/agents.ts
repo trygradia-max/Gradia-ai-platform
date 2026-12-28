@@ -1,5 +1,6 @@
 import { connectionStatus } from "@/lib/data/connections"
 import { agentEnabled } from "@/lib/features"
+import { hasOpenaiKey } from "@/lib/openai-key"
 import { createClient } from "@/lib/supabase/server"
 import { requireShop } from "@/lib/shop"
 import type {
@@ -151,7 +152,7 @@ function buildAgents(shop: ShopRow): Agent[] {
     },
     {
       label: "OpenAI key on server (for embeddings)",
-      done: envHas("OPENAI_API_KEY"),
+      done: hasOpenaiKey(),
     },
   ]
 

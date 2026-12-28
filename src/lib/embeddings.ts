@@ -4,6 +4,7 @@
  * `interactions.embedding` column type, so changing it requires a migration.
  */
 import { modelFor } from "@/lib/models"
+import { openaiKey } from "@/lib/openai-key"
 
 export const EMBEDDING_MODEL = modelFor("search")
 export const EMBEDDING_DIMENSIONS = 1536
@@ -16,14 +17,6 @@ const MAX_INPUT_CHARS = 30_000
 const RETRY_MAX_ATTEMPTS = 4
 const RETRY_BASE_MS = 500
 const RETRY_CAP_MS = 8_000
-
-function openaiKey(): string {
-  const key = process.env.OPENAI_API_KEY?.trim()
-  if (!key) {
-    throw new Error("OPENAI_API_KEY is not configured")
-  }
-  return key
-}
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
