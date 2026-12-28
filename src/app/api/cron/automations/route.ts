@@ -14,6 +14,7 @@ import { checkPlatformLimits } from "@/lib/platform-limits"
 import { allRows, eachLimit, rotate } from "@/lib/scale"
 import { runCron } from "@/lib/cron-run"
 import { closeOldPaidJobs } from "@/lib/jobs"
+import { indexMissedConversations } from "@/lib/memory-index"
 import { runAutomationSweeps, type SweepStats } from "@/lib/automation-sweeps"
 import { learnDueShops } from "@/lib/playbook-learn"
 import { workShop } from "@/lib/run-new-leads"
@@ -94,8 +95,15 @@ async function handle(request: Request) {
   // Last, so reading calendars never holds up a customer. Each shop comes around once a week.
   const learned = waiting > 0 ? 0 : await learnDueShops(supabase)
 
+  // Conversations that couldn't be made searchable when they were saved. A failure waits for the next run.
+  const memory = waiting > 0 ? null : await indexMissedConversations(supabase).catch((err: unknown) => {
+    console.error("[cron/automations] conversation index failed:", err)
+    return null
+  })
+
   return Response.json({
     ok: true,
+    memory,
     shops: shops.length,
     waiting,
     limits: limits?.readings.map((r) => ({ kind: r.kind, percent: Math.round((r.used / r.limit) * 100) })) ?? "unread",

@@ -18,6 +18,12 @@ merged, deployed, or changed production.
 
 ## Entries
 
+[AI: claude-code] [DATE: 2026-12-28] [AREA: platform] [STATUS: in-progress]
+Conversation search was empty in production: 65 of 65 saved conversations had no index, because the old OpenAI key was refused when each was saved and nothing retried (`claude/memory-index-20261228`, not merged or deployed). `src/lib/memory-index.ts` now indexes missed rows in the five-minute automations job, 100 at a time, newest first, never held messages, never a row already done. The search floor went from 0.5 to 0.3, because short questions score under 0.5 against real messages; not yet measured on live data. No migration. NOT covered: reviewed shop notes saved while the key was refused (1 row).
+
+[AI: claude-code] [DATE: 2026-12-28] [AREA: platform] [STATUS: done]
+Released PR #207 (`84045ec`) with the founder's yes: merged, built, promoted, Vercel ignored build step back to "Don't build anything". Stripe live: $99 is Core's default price and the only Core price in the billing portal; the $199 price is archived. Checked live: Billing shows $99 and $499; a conversation search ran on the new OpenAI key with no error. Checkout is still off. Rollback is `f4779ee` (it would show $199, whose price is archived).
+
 [AI: claude-code] [DATE: 2026-12-28] [AREA: platform] [STATUS: done]
 Core is $99 a month with 1,500 credits (was $199 with 4,000), founder's yes on 2026-12-28 (`claude/core-99-20261228`, not merged or deployed). It keeps 85.7% with the allowance used up; the margin test still guards it. Growth is unchanged. Stripe live has the new price `gradia_core_99_2026_12` on the Core product; nobody ever subscribed to the $199 price, so there is no old key to honor. Also fixed: conversation replies to customers were never recorded as usage. Each customer message the model reads for a reply now counts as one draft (3 credits), once per message id, in `conversation-agent/run.ts`. Tests that typed 4,000 now read the plan's own allowance. No migration. At release: in the Stripe billing portal, let shops switch to the new Core price (it still lists the $199 one), make $99 the product's default price and archive $199. NOT built: automatic top-ups when credits run out.
 Also: the founder saved the working OpenAI key in Vercel as `OPENAIAPIKEY`, so `src/lib/openai-key.ts` reads that first and `OPENAI_API_KEY` second.
