@@ -4,10 +4,11 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js"
 
-import { getAccessTokenForShop, listCalendarEvents, type AurinkoCalendarEvent } from "@/lib/aurinko"
+import { getAccessTokenForShop, type AurinkoCalendarEvent } from "@/lib/aurinko"
 import { learnFromCalendar, suggestionsFrom, type CalendarEntry } from "@/lib/calendar-learning"
 import { eventSpan } from "@/lib/calendar-span"
 import { connectionStatus } from "@/lib/data/connections"
+import { listShopEvents, needsCalendarPick } from "@/lib/shop-calendars"
 import { resolveTimeZone } from "@/lib/shop-day"
 import type { ServiceRow, ShopRow } from "@/lib/types/database"
 
@@ -17,12 +18,13 @@ const TIMEOUT_MS = 12_000
 export const LEARN_COLUMNS = "id, timezone, settings, plan, aurinko_account_id, aurinko_access_token_enc, aurinko_token_expires_at"
 export type LearnShop = Pick<ShopRow, "id" | "timezone" | "settings" | "plan" | "aurinko_account_id" | "aurinko_access_token_enc" | "aurinko_token_expires_at">
 
-export type LearnResult = { state: "ok"; entries: number; suggestions: number } | { state: "not_connected" | "unreadable" }
+export type LearnResult = { state: "ok"; entries: number; suggestions: number } | { state: "not_connected" | "unreadable" | "choose" }
 
 /** `db` is the service client: the caller has already decided this shop may be read. Never throws. */
 export async function learnShop(db: SupabaseClient, shop: LearnShop, now: Date = new Date()): Promise<LearnResult> {
   try {
     if (!connectionStatus(shop).calendar.connected) return { state: "not_connected" }
+    if (needsCalendarPick(shop.settings)) return { state: "choose" }
     const token = await getAccessTokenForShop(db, shop)
     if (!token) return { state: "unreadable" }
     const zone = resolveTimeZone(shop.timezone).zone
@@ -31,12 +33,12 @@ export async function learnShop(db: SupabaseClient, shop: LearnShop, now: Date =
     // Three at a time: a year is thirteen short reads, and the provider limits how fast they can come.
     for (let i = 0; i < months.length; i += 3) {
       const parts = await Promise.all(months.slice(i, i + 3).map((from) =>
-        listCalendarEvents(token, "primary", { timeMin: new Date(from).toISOString(), timeMax: new Date(from + 30 * DAY).toISOString() }, { signal: AbortSignal.timeout(TIMEOUT_MS) })))
+        listShopEvents(token, shop.settings, { timeMin: new Date(from).toISOString(), timeMax: new Date(from + 30 * DAY).toISOString() }, { signal: AbortSignal.timeout(TIMEOUT_MS) })))
       for (const [n, event] of parts.flat().entries()) seen.set(event.id || `${i}-${n}`, event)
     }
     const entries: CalendarEntry[] = [...seen.values()].flatMap((event) => {
       const span = eventSpan(event, zone)
-      return span === null || span === "nothing" ? [] : [{ startMs: span.startMs, endMs: span.endMs, title: event.subject ?? "", allDay: event.allDay ?? null }]
+      return span === null || span === "nothing" ? [] : [{ startMs: span.startMs, endMs: span.endMs, title: event.subject ?? "", allDay: event.allDay ?? null, side: event.side === true }]
     })
     const { data, error } = await db.from("services").select("id, name, duration_minutes, duration_by_size").eq("shop_id", shop.id).eq("active", true)
     if (error) return { state: "unreadable" }

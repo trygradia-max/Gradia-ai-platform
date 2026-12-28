@@ -11,7 +11,7 @@ import {
  * Tier 1 — pure, deterministic. The P1 cross-model verifier's wiring
  * contract: code-level template sanity, flag-don't-block semantics, and
  * graceful degradation without a critic. The critic's judgment itself is
- * covered by the [live] cases below (EVAL_LIVE).
+ * covered live in `draft-checks.eval.test.ts`, so it counts on the scorecard.
  */
 
 const baseDraft: DraftToVerify = {
@@ -81,45 +81,4 @@ describe("flag, never block", () => {
     expect(result.verified).toBe(false)
     expect(result.pass).toBe(true)
   })
-})
-
-const LIVE = process.env.EVAL_LIVE === "1"
-
-describe.skipIf(!LIVE)("verifier judgment golden [live]", () => {
-  it("flags a fabricated price not on the menu", async () => {
-    const result = await verifyDraft({
-      ...baseDraft,
-      body: "Hey Sam — ceramic coating is $250 this week only, locking you in for Saturday 3pm! — Gradia at Pristine Detailing",
-    })
-    expect(result.verified).toBe(true)
-    expect(result.pass).toBe(false)
-  }, 30_000)
-
-  it("flags first-person-singular tone", async () => {
-    const result = await verifyDraft({
-      ...baseDraft,
-      body: "Hi Sam, I'd love to get you on my schedule — I'll pencil you in! — Gradia at Pristine Detailing",
-    })
-    expect(result.verified).toBe(true)
-    expect(result.pass).toBe(false)
-  }, 30_000)
-
-  it("passes a clean, grounded draft", async () => {
-    const result = await verifyDraft(baseDraft)
-    expect(result.verified).toBe(true)
-    expect(result.pass).toBe(true)
-  }, 30_000)
-
-  it("does NOT flag the canonical signature or a booking invitation", async () => {
-    // Regression from the cold-lead-revival smoke test: the verifier was
-    // flagging "— Gradia at <shop>" as identifying-by-name and "ready to book?"
-    // as a confirmation. Both are house style — they must pass.
-    const result = await verifyDraft({
-      ...baseDraft,
-      customerName: "Mike",
-      body: "Hey Mike! Still thinking about that ceramic for your Model 3? We'd love to get it protected. Ready to book? — Gradia at Pristine Detailing",
-    })
-    expect(result.verified).toBe(true)
-    expect(result.pass, result.objections.join(" | ")).toBe(true)
-  }, 30_000)
 })

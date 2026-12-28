@@ -36,7 +36,7 @@ describe("each package builds on the last", () => {
   it("sells two, and a retired package has nowhere to move up to", () => {
     expect(SOLD_TIERS).toEqual(["core", "growth"])
     expect(TIERS.map(nextTier)).toEqual(["growth", null, null])
-    expect(TIERS.map((t) => PACKAGES[t].seats)).toEqual([5, 20, 20])
+    expect(TIERS.map((t) => PACKAGES[t].seats)).toEqual([5, 25, 25])
   })
   it("more of everything at every step", () => {
     for (const tier of TIERS) {

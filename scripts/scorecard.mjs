@@ -32,8 +32,8 @@ if (process.argv.includes("--record")) {
   const card = JSON.parse(readFileSync(CARD, "utf8"))
   for (const [role, name] of [["fast", "GRADIA_MODEL_FAST"], ["smart", "GRADIA_MODEL_SMART"]]) {
     // Without a variable, what was scored is today's default.
-    const model = process.env[name]?.trim() || Object.keys(card.models).find((m) => card.models[m].role === role)
-    card.models[model] = { role, score, passed, total, date: new Date().toISOString().slice(0, 10) }
+    const model = process.env[name]?.trim() || readFileSync("src/lib/models.ts", "utf8").match(new RegExp(`\\b${role}: "([^"]+)"`))[1]
+    card.models[model] = { ...card.models[model], role: card.models[model]?.role ?? role, score, passed, total, date: new Date().toISOString().slice(0, 10) }
   }
   writeFileSync(CARD, `${JSON.stringify(card, null, 2)}\n`)
 }

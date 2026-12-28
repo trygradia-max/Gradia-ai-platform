@@ -1,4 +1,5 @@
-import { getAccessTokenForShop, listCalendarEvents } from "@/lib/aurinko"
+import { getAccessTokenForShop } from "@/lib/aurinko"
+import { listShopEvents } from "@/lib/shop-calendars"
 import { connectionStatus } from "@/lib/data/connections"
 import { toGoogleWeek, type GoogleWeek } from "@/lib/google-week"
 import { requireShop } from "@/lib/shop"
@@ -10,7 +11,7 @@ const TIMEOUT_MS = 6_000
 
 type ShopFields = Pick<
   ShopRow,
-  "id" | "timezone" | "aurinko_account_id" | "aurinko_access_token_enc" | "aurinko_token_expires_at"
+  "id" | "timezone" | "settings" | "aurinko_account_id" | "aurinko_access_token_enc" | "aurinko_token_expires_at"
 >
 
 /**
@@ -24,7 +25,7 @@ export async function loadGoogleWeek(range: { startIso: string; endIso: string }
     const db = await createClient()
     const { data, error } = await db
       .from("shops")
-      .select("id, timezone, aurinko_account_id, aurinko_access_token_enc, aurinko_token_expires_at")
+      .select("id, timezone, settings, aurinko_account_id, aurinko_access_token_enc, aurinko_token_expires_at")
       .eq("id", shop.id)
       .maybeSingle()
     if (error || !data) return { state: "unavailable" }
@@ -34,7 +35,7 @@ export async function loadGoogleWeek(range: { startIso: string; endIso: string }
     const token = await getAccessTokenForShop(db, fields)
     if (!token) return { state: "unavailable" }
     const [events, mirrored] = await Promise.all([
-      listCalendarEvents(token, "primary", { timeMin: range.startIso, timeMax: range.endIso }, {
+      listShopEvents(token, fields.settings, { timeMin: range.startIso, timeMax: range.endIso }, {
         signal: AbortSignal.timeout(TIMEOUT_MS),
       }),
       // Gradia's own bookings are already on the page as jobs.

@@ -14,6 +14,7 @@ import { menuConfirmed, missingBasics, opensOnHolidays, priceable, readBays, rea
 import { describePrice, durationSpread } from "@/lib/service-pricing"
 import { formatDateKey, formatShortDate, shopDate, type DateKey } from "@/lib/shop-day"
 import { readShopTimeZone } from "@/lib/shop-time-zone"
+import { needsCalendarPick, pickedCalendars, readCalendars } from "@/lib/shop-calendars"
 import { requireShop } from "@/lib/shop"
 import { STRINGS } from "@/lib/strings"
 import { createClient } from "@/lib/supabase/server"
@@ -147,7 +148,7 @@ export async function loadPlaybook(now: Date = new Date()): Promise<PlaybookView
       const question = askAs(row)
       return question ? [{ id: row.id, kind: row.kind, question, from: row.source === "calendar" ? T.from.calendar(row.seen) : T.from.leads(row.seen), minutes: row.kind === "new_service" && Number(row.value.minutes) > 0 ? Number(row.value.minutes) : null }] : []
     }),
-    calendar: { connected: connectionStatus(shop).calendar.connected, available: integrationAvailability().calendar, onlyGradia: usesOnlyGradia(shop.settings), demo: shop.is_demo === true, lastRead: learnedAt ? formatShortDate(learnedAt, zone) : null },
+    calendar: { connected: connectionStatus(shop).calendar.connected, available: integrationAvailability().calendar, onlyGradia: usesOnlyGradia(shop.settings), demo: shop.is_demo === true, choose: needsCalendarPick(shop.settings), names: pickedCalendars(shop.settings) ? readCalendars(shop.settings).read.map((c) => c.name) : [], lastRead: learnedAt ? formatShortDate(learnedAt, zone) : null },
     hours: { hours: toCheck(shop.settings), openHolidays: opensOnHolidays(shop.settings), bays: readBays(shop.settings), daysOff: readDaysOff(shop.settings).filter((d) => d.to >= today) },
     services: menu.map((s) => ({ id: s.id, name: s.name, price: describePrice(s), time: spanText(s), ready: priceable(s) })),
     menuConfirmed: menuConfirmed(shop.settings),

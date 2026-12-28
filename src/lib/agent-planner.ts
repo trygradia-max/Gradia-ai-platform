@@ -14,7 +14,7 @@
 import { z } from "zod"
 
 import type { AgentConfig } from "@/lib/types/database"
-import { modelFor } from "@/lib/models"
+import { modelFor, mustUse, roomToThink } from "@/lib/models"
 
 const ANTHROPIC_API = "https://api.anthropic.com/v1/messages"
 const ANTHROPIC_VERSION = "2023-06-01"
@@ -405,7 +405,7 @@ export async function planAgentFromProblem(problem: string): Promise<PlanResult>
       },
       body: JSON.stringify({
         model: MODEL,
-        max_tokens: MAX_TOKENS,
+        max_tokens: roomToThink(MODEL, MAX_TOKENS),
         system: SYSTEM,
         tools: [
           {
@@ -414,7 +414,7 @@ export async function planAgentFromProblem(problem: string): Promise<PlanResult>
             input_schema: z.toJSONSchema(planSchema),
           },
         ],
-        tool_choice: { type: "tool", name: TOOL_NAME },
+        tool_choice: mustUse(MODEL, TOOL_NAME),
         messages: [
           {
             role: "user",

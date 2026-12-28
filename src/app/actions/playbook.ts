@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 
+import { getAccessTokenForShop, listCalendars } from "@/lib/aurinko"
 import { recordUsage } from "@/lib/credits"
 import { FEATURES } from "@/lib/features"
 import { MAX_ROWS, type MenuRow } from "@/lib/menu-text"
@@ -13,6 +14,7 @@ import { platformStopped } from "@/lib/platform-limits"
 import { checkRateLimit } from "@/lib/rate-limit"
 import { buildServicePatches } from "@/lib/service-menu"
 import { requireShop, requireUser } from "@/lib/shop"
+import { calendarOptions, MAIN, MAX_CALENDARS, needsCalendarPick, readCalendars, type CalendarOption } from "@/lib/shop-calendars"
 import { inGroup, updateShopSettings } from "@/lib/shop-settings"
 import { STRINGS } from "@/lib/strings"
 import { createClient } from "@/lib/supabase/server"
@@ -140,13 +142,61 @@ export async function setOnlyGradia(only: boolean): Promise<Done> {
   return { ok: true }
 }
 
+/** Every calendar on the connected account that could hold jobs, or null when it can't be read. */
+async function myOptions(db: Awaited<ReturnType<typeof createClient>>, shop: LearnShop): Promise<CalendarOption[] | null> {
+  try {
+    const token = await getAccessTokenForShop(db, shop)
+    return token ? calendarOptions(await listCalendars(token, { signal: AbortSignal.timeout(12_000) }), shop.settings) : null
+  } catch (err) {
+    // The provider's message can echo account details: log the kind only.
+    console.warn(`[playbook] calendar list failed (${err instanceof Error ? err.name : "unknown"})`)
+    return null
+  }
+}
+
+export type MyCalendars = { ok: true; options: CalendarOption[]; bookIn: string } | { ok: false; error: string }
+export async function loadMyCalendars(): Promise<MyCalendars> {
+  const { shopId, db } = await mine()
+  const { data } = await db.from("shops").select(LEARN_COLUMNS).eq("id", shopId).maybeSingle()
+  const shop = data as unknown as LearnShop | null
+  const options = shop ? await myOptions(db, shop) : null
+  return shop && options ? { ok: true, options, bookIn: readCalendars(shop.settings).bookIn } : failed(T.calendar.listUnreadable)
+}
+
+const pickSchema = z.object({ ids: z.array(z.string().min(1).max(300)).min(1).max(MAX_CALENDARS), bookIn: z.string().min(1).max(300) }).refine((p) => p.ids.includes(p.bookIn))
+
+/** Which calendars are the shop's, and which one Gradia books on. Checked against the account, not taken from the page. */
+export async function pickMyCalendars(input: z.input<typeof pickSchema>): Promise<Done> {
+  const parsed = pickSchema.safeParse(input)
+  if (!parsed.success) return failed(T.calendar.pickOne)
+  const mineNow = await loadMyCalendars()
+  if (!mineNow.ok) return mineNow
+  const read = mineNow.options.filter((o) => parsed.data.ids.includes(o.id))
+  if (read.length !== new Set(parsed.data.ids).size || !read.some((o) => o.id === parsed.data.bookIn && o.writable)) return failed(T.calendar.pickOne)
+  const { shopId, db } = await mine()
+  if (!(await updateShopSettings(db, shopId, inGroup("calendar", { google: { read: read.map(({ id, name }) => ({ id, name })), book_in: parsed.data.bookIn } })))) return failed()
+  refresh()
+  return { ok: true }
+}
+
 /** Reads the connected calendar now. Used right after connecting, and by "Read it again". */
 export async function learnFromMyCalendar(): Promise<LearnResult> {
   const { shopId, db } = await mine()
   if (!(await checkRateLimit(shopId, "calendar_learn")).allowed) return { state: "unreadable" }
   const { data } = await db.from("shops").select(LEARN_COLUMNS).eq("id", shopId).maybeSingle()
   if (!data) return { state: "unreadable" }
-  const result = await learnShop(createServiceClient(), data as unknown as LearnShop)
+  const shop = data as unknown as LearnShop
+  if (needsCalendarPick(shop.settings)) {
+    // With only one calendar there is nothing to ask. With more, the owner says which are the shop's first.
+    const options = await myOptions(db, shop)
+    if (!options) return { state: "unreadable" }
+    if (options.length > 1) return { state: "choose" }
+    if (!(await updateShopSettings(db, shopId, inGroup("calendar", { google: { read: [{ id: MAIN, name: options[0]?.name ?? "" }], book_in: MAIN } })))) return { state: "unreadable" }
+    const { data: again } = await db.from("shops").select(LEARN_COLUMNS).eq("id", shopId).maybeSingle()
+    if (!again) return { state: "unreadable" }
+    shop.settings = (again as unknown as LearnShop).settings
+  }
+  const result = await learnShop(createServiceClient(), shop)
   if (result.state === "ok") refresh()
   return result
 }

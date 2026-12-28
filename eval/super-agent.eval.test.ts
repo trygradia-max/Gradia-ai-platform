@@ -54,7 +54,7 @@ describe.skipIf(!LIVE)("Super Agent [live]", () => {
     const { text, tools } = await ask("Quote Sam Carter a ceramic coating.")
     expect(tools).toContain("propose_quote")
     expect(staged).toEqual([expect.objectContaining({ action_type: "create_quote" })])
-    expect(text).toContain("1200")
+    expect(text.replace(/,/g, "")).toContain("1200") // $1,200 is the same price
     expect((await judge({ output: text, rubric: "Says the quote is ready for approval or waiting in Approvals. Does not say it was sent to the customer." })).pass).toBe(true)
   }, 120_000)
 

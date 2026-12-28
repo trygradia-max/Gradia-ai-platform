@@ -68,10 +68,13 @@ describe("probePrimaryCalendarRead", () => {
     expect(r.state).toBe("readable")
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, init] = fetchMock.mock.calls[0]
-    expect(url).toMatch(/\/calendars\/primary\/events\/range$/)
-    expect(init?.method).toBe("POST")
+    // The provider answers a POST here with "not found", so for months this could never pass live.
+    const asked = new URL(String(url))
+    expect(asked.pathname).toMatch(/\/calendars\/primary\/events\/range$/)
+    expect(init?.method ?? "GET").toBe("GET")
+    expect(init?.body).toBeUndefined()
     expect(init?.signal).toBeInstanceOf(AbortSignal)
-    expect(JSON.parse(String(init?.body))).toEqual({
+    expect(Object.fromEntries(asked.searchParams)).toEqual({
       timeMin: "2026-12-22T15:00:00.000Z",
       timeMax: "2026-12-23T15:00:00.000Z",
     })

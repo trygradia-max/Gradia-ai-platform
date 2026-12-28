@@ -26,7 +26,8 @@ let next = 0
 const text = (n: number | null | undefined) => (n == null ? "" : String(n))
 const blank = (): Draft => ({ id: (next += 1), name: "", price: "", suv: "", hours: "", typical: false, startingAt: false, other: {} })
 export function toDraft(row: MenuRow): Draft {
-  const typical = row.minutes === null ? typicalMinutes(row.name) : null
+  // A small extra nobody gave a time for is about half an hour. Bigger work has to be told.
+  const typical = row.minutes === null ? (typicalMinutes(row.name) ?? (row.priceDollars !== null && row.priceDollars <= 75 ? 30 : null)) : null
   const minutes = row.minutes ?? typical
   const { truck_suv, sedan, ...other } = row.bySize
   return { id: (next += 1), name: row.name, price: text(sedan ?? row.priceDollars), suv: text(truck_suv), hours: minutes === null ? "" : text(Math.round((minutes / 60) * 100) / 100), typical: typical !== null, startingAt: row.startingAt, other }
@@ -57,8 +58,9 @@ export function MenuFiller({ readerOn, onSaved }: { readerOn: boolean; onSaved?:
   const router = useRouter()
   const [way, setWay] = React.useState<Way | null>(null)
   const [drafts, setDrafts] = React.useState<Draft[] | null>(null)
-  /** Started from the common list: a row left without a price is one they don't do. */
+  /** Where the rows came from. Only ones they typed themselves have to be finished: a long list can be saved as far as it goes. */
   const [common, setCommon] = React.useState(false)
+  const [typed, setTyped] = React.useState(false)
   const [source, setSource] = React.useState("")
   const [busy, setBusy] = React.useState<"read" | "save" | null>(null)
   const [error, setError] = React.useState<string | null>(null)
@@ -68,6 +70,7 @@ export function MenuFiller({ readerOn, onSaved }: { readerOn: boolean; onSaved?:
     if (rows.length === 0) return setError(T.unreadable)
     setError(null)
     setCommon(rows === COMMON)
+    setTyped(false)
     setDrafts(rows.map(toDraft))
   }
   async function read(input: () => Promise<unknown> | unknown) {
@@ -86,7 +89,7 @@ export function MenuFiller({ readerOn, onSaved }: { readerOn: boolean; onSaved?:
   }
   async function save() {
     if (!drafts || busy) return
-    const mine = common ? drafts.filter((d) => d.price.trim() !== "" || d.suv.trim() !== "") : drafts
+    const mine = typed ? drafts : drafts.filter(complete)
     if (mine.length === 0 || !mine.every(complete)) return setError(T.incomplete)
     setBusy("save")
     setError(null)
@@ -130,6 +133,7 @@ export function MenuFiller({ readerOn, onSaved }: { readerOn: boolean; onSaved?:
             </li>
           ))}
         </ul>
+        {!typed && !common && drafts.some((d) => !complete(d)) ? <p role="status" className="text-sm text-status-warning-fg">{T.leftOut(drafts.filter((d) => !complete(d)).length)}</p> : null}
         {problem}
         <div className="flex flex-wrap gap-2">
           <Button type="button" className="min-h-11 gap-2" disabled={busy !== null || drafts.length === 0} onClick={() => void save()}>
@@ -148,7 +152,7 @@ export function MenuFiller({ readerOn, onSaved }: { readerOn: boolean; onSaved?:
       <div className="grid gap-2 sm:grid-cols-2">
         {ways.map(({ key, icon: Icon }) => (
           <Button key={key} type="button" variant="outline" aria-pressed={way === key} className="min-h-11 justify-start gap-2 aria-pressed:border-primary" disabled={busy !== null}
-            onClick={() => { setError(null); if (key === "byHand") { setCommon(false); setDrafts([blank()]) } else if (key === "common") show(COMMON); else setWay(key) }}>
+            onClick={() => { setError(null); if (key === "byHand") { setCommon(false); setTyped(true); setDrafts([blank()]) } else if (key === "common") show(COMMON); else setWay(key) }}>
             <Icon className="size-4" aria-hidden />{T.ways[key]}
           </Button>
         ))}

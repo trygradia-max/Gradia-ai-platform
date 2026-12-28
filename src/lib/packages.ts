@@ -43,8 +43,8 @@ export type Package = {
 
 export const PACKAGES: Record<Tier, Package> = {
   core: { tier: "core", name: "Core", lookupKey: "gradia_core_2026_12", priceCents: 19_900, credits: 4_000, voiceMinutes: 0, seats: 5, unbilledCents: 200, adds: ["agent", "leads", "follow_ups", "autopilot"] },
-  growth: { tier: "growth", name: "Growth", lookupKey: "gradia_growth_2026_12", priceCents: 49_900, credits: 8_000, voiceMinutes: 150, seats: 20, unbilledCents: 400, adds: ["receptionist", "campaigns", "manager_approvals"] },
-  scale: { tier: "scale", name: "Scale", lookupKey: "gradia_scale_2026_12", priceCents: 99_900, credits: 13_000, voiceMinutes: 400, seats: 20, unbilledCents: 800, adds: [] },
+  growth: { tier: "growth", name: "Growth", lookupKey: "gradia_growth_2026_12", priceCents: 49_900, credits: 8_000, voiceMinutes: 150, seats: 25, unbilledCents: 400, adds: ["receptionist", "campaigns", "manager_approvals"] },
+  scale: { tier: "scale", name: "Scale", lookupKey: "gradia_scale_2026_12", priceCents: 99_900, credits: 13_000, voiceMinutes: 400, seats: 25, unbilledCents: 800, adds: [] },
 }
 
 /** One-time extras for the current month. Priced at the same margin, so moving up a package is the better deal. */
