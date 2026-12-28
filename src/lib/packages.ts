@@ -1,7 +1,7 @@
 import type { ShopRow } from "@/lib/types/database"
 
 /**
- * What Gradia sells (founder, 2026-12-24): two packages, one for a small shop and one for a mid-size shop, priced so
+ * What Gradia sells (founder, 2026-12-24; Core went from $199 to $99 on 2026-12-28): two packages, one for a small shop and one for a mid-size shop, priced so
  * that a shop using ALL of its allowance still leaves 85% after direct costs. `packageMargin` is the proof and
  * `eval/packages.test.ts` refuses a change that breaks it. Prices are in cents. Stripe prices are found by lookup
  * key, so no Stripe id or price is typed anywhere else.
@@ -42,7 +42,7 @@ export type Package = {
 }
 
 export const PACKAGES: Record<Tier, Package> = {
-  core: { tier: "core", name: "Core", lookupKey: "gradia_core_2026_12", priceCents: 19_900, credits: 4_000, voiceMinutes: 0, seats: 5, unbilledCents: 200, adds: ["agent", "leads", "follow_ups", "autopilot"] },
+  core: { tier: "core", name: "Core", lookupKey: "gradia_core_99_2026_12", priceCents: 9_900, credits: 1_500, voiceMinutes: 0, seats: 5, unbilledCents: 200, adds: ["agent", "leads", "follow_ups", "autopilot"] },
   growth: { tier: "growth", name: "Growth", lookupKey: "gradia_growth_2026_12", priceCents: 49_900, credits: 8_000, voiceMinutes: 150, seats: 25, unbilledCents: 400, adds: ["receptionist", "campaigns", "manager_approvals"] },
   scale: { tier: "scale", name: "Scale", lookupKey: "gradia_scale_2026_12", priceCents: 99_900, credits: 13_000, voiceMinutes: 400, seats: 25, unbilledCents: 800, adds: [] },
 }

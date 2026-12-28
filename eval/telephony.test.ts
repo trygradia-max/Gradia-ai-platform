@@ -6,6 +6,7 @@ import { paged } from "./_paged"
 import type { SupabaseClient } from "@supabase/supabase-js"
 
 import { encryptSecret } from "@/lib/crypto"
+import { PACKAGES } from "@/lib/packages"
 import { NUMBERS_NOT_READY, purchaseNumber, smsGateForShop } from "@/lib/telephony-provider"
 import { pilotEnvNumberFor, resolveTwilioCredentials, verifyTwilioSignature } from "@/lib/twilio"
 import { advancesDeliveryStatus, conflictingTerminalOutcome } from "@/lib/twilio-delivery-status"
@@ -55,7 +56,7 @@ const shop = {
   gradia_number_sid: null,
   a2p_status: "unregistered" as const,
   plan: "active" as const,
-  tier: "core" as const, // 4,000 credits
+  tier: "core" as const,
   credit_period_start: "2026-06-01T00:00:00Z",
 }
 
@@ -178,7 +179,7 @@ describe("purchase — credit pre-check runs before any vendor call", () => {
     })
     vi.stubGlobal("fetch", fetchSpy)
 
-    const supabase = mockSupabase([{ credits: 4000 }]) // allowance fully spent
+    const supabase = mockSupabase([{ credits: PACKAGES.core.credits }]) // allowance fully spent
     const result = await purchaseNumber({
       supabase,
       shop,

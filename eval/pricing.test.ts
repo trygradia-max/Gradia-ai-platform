@@ -4,6 +4,7 @@ import { paged } from "./_paged"
 import type { SupabaseClient } from "@supabase/supabase-js"
 
 import { precheckCredits } from "@/lib/credits"
+import { PACKAGES } from "@/lib/packages"
 import {
   DEFAULT_PRICING,
   getPricing,
@@ -132,12 +133,12 @@ describe("pre-check before vendor call — the allowance prevents the spend", ()
   const shop = {
     id: "shop-1",
     plan: "active" as const,
-    tier: "core" as const, // 4,000 included
+    tier: "core" as const,
     credit_period_start: "2026-06-01T00:00:00Z",
   }
 
   it("blocks when the priced cost exceeds remaining credits", async () => {
-    const supabase = mockLedger([{ credits: 3900 }])
+    const supabase = mockLedger([{ credits: PACKAGES.core.credits - 100 }])
     const cost = priceUsage(FIXTURE, "number_monthly").credits // 300
     const check = await precheckCredits(supabase, shop, cost)
     expect(check.ok).toBe(false)
@@ -148,7 +149,7 @@ describe("pre-check before vendor call — the allowance prevents the spend", ()
   })
 
   it("allows when the cost fits, reporting what remains", async () => {
-    const supabase = mockLedger([{ credits: 3100 }])
+    const supabase = mockLedger([{ credits: PACKAGES.core.credits - 900 }])
     const check = await precheckCredits(supabase, shop, 300)
     expect(check).toEqual({ ok: true, remaining: 900 })
   })

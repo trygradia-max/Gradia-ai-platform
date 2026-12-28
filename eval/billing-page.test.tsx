@@ -26,9 +26,9 @@ const usage = (over: Partial<UsageState> = {}): UsageState => ({
   tier: "core",
   managed: true,
   voiceAddon: false,
-  credits: { used: 40, allowance: 4000, remaining: 3960, warn: false, over: false },
+  credits: { used: 40, allowance: 1500, remaining: 1460, warn: false, over: false },
   minutes: { used: 0, allowance: 0, remaining: 0, warn: false, over: false },
-  human: { texts: 990, emails: 3960, calls: null },
+  human: { texts: 365, emails: 1460, calls: null },
   ...over,
 })
 
@@ -45,7 +45,7 @@ afterEach(() => vi.unstubAllEnvs())
 describe("/billing (server render)", () => {
   it("shows the two packages on sale, reads once and buys nothing", async () => {
     const html = await page()
-    for (const price of ["$199", "$499"]) expect(html).toContain(price)
+    for (const price of ["$99", "$499"]) expect(html).toContain(price)
     expect(html).not.toContain("$999")
     expect(html).toContain("Everything in Core, plus:")
     expect(html).toContain("For a small shop")
@@ -86,7 +86,7 @@ describe("/billing (server render)", () => {
     const html = await page()
     const section = html.slice(html.indexOf('data-testid="billing-usage"'))
     expect(section).toContain(s.usage.heading)
-    expect(section).toContain("3,960 of 4,000 credits")
+    expect(section).toContain("1,460 of 1,500 credits")
     expect(section).toContain("not a bill")
   })
 

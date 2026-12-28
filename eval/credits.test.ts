@@ -44,7 +44,7 @@ function mockSupabase(input: {
 const shop = {
   id: "shop-1",
   plan: "active" as const,
-  tier: "core" as const, // 4,000 credits
+  tier: "core" as const,
   credit_period_start: "2026-06-01T00:00:00Z",
 }
 
@@ -67,7 +67,7 @@ describe("credit allowance — the package plus packs", () => {
     const supabase = mockSupabase({
       grants: [{ credits: 950 }, { credits: 300 }],
     })
-    expect(await creditAllowanceThisPeriod(supabase, shop)).toBe(5250)
+    expect(await creditAllowanceThisPeriod(supabase, shop)).toBe(PACKAGES.core.credits + 1_250)
   })
 
   it("a pre-subscription (free) shop has only its grants", async () => {
@@ -86,11 +86,11 @@ describe("fail closed at the allowance", () => {
   it("under: not over, remainder = allowance - spend", async () => {
     const supabase = mockSupabase({ spent: [{ credits: 400 }, { credits: 100 }] })
     expect(await isOverCreditLimit(supabase, shop)).toBe(false)
-    expect(await remainingCredits(supabase, shop)).toBe(3500)
+    expect(await remainingCredits(supabase, shop)).toBe(PACKAGES.core.credits - 500)
   })
 
   it("at the allowance exactly: over (>= is the fail-closed edge)", async () => {
-    const supabase = mockSupabase({ spent: [{ credits: 4000 }] })
+    const supabase = mockSupabase({ spent: [{ credits: PACKAGES.core.credits }] })
     expect(await isOverCreditLimit(supabase, shop)).toBe(true)
     expect(await remainingCredits(supabase, shop)).toBe(0)
   })
@@ -100,11 +100,11 @@ describe("fail closed at the allowance", () => {
     const supabase = mockSupabase({
       spent: [{ credits: 0 }, { credits: 0 }, { credits: 0 }],
     })
-    expect(await remainingCredits(supabase, shop)).toBe(4000)
+    expect(await remainingCredits(supabase, shop)).toBe(PACKAGES.core.credits)
   })
 
   it("pre-check blocks before any vendor call, with the pack offer", async () => {
-    const supabase = mockSupabase({ spent: [{ credits: 3950 }] })
+    const supabase = mockSupabase({ spent: [{ credits: PACKAGES.core.credits - 50 }] })
     const check = await precheckCredits(supabase, shop, 100)
     expect(check.ok).toBe(false)
     if (!check.ok) {
@@ -115,7 +115,7 @@ describe("fail closed at the allowance", () => {
 
   it("a pack purchase un-blocks the same spend", async () => {
     const supabase = mockSupabase({
-      spent: [{ credits: 3950 }],
+      spent: [{ credits: PACKAGES.core.credits - 50 }],
       grants: [{ credits: 950 }],
     })
     const check = await precheckCredits(supabase, shop, 100)
@@ -132,7 +132,7 @@ describe("checkFeatureAccess — feature shutoff for Gradia Agent + Whisper", ()
   })
 
   it("shuts off when the credit allowance is used up (buy-a-pack message)", async () => {
-    const supabase = mockSupabase({ spent: [{ credits: 4000 }] })
+    const supabase = mockSupabase({ spent: [{ credits: PACKAGES.core.credits }] })
     const access = await checkFeatureAccess(supabase, shop)
     expect(access.ok).toBe(false)
     if (!access.ok) {

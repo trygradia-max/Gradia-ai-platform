@@ -12,6 +12,7 @@ import { ChatAnthropic } from "@langchain/anthropic"
 import { ChatPromptTemplate } from "@langchain/core/prompts"
 import { z } from "zod"
 import { modelFor, roomToThink, withTemperature } from "@/lib/models"
+import { openaiKey } from "@/lib/openai-key"
 
 const CLAUDE_MODEL = modelFor("fast")
 const TOOL_NAME = "submit_whisper_intent"
@@ -107,12 +108,6 @@ const promptTemplate = ChatPromptTemplate.fromMessages([
 function anthropicKey(): string {
   const key = process.env.ANTHROPIC_API_KEY?.trim()
   if (!key) throw new Error("ANTHROPIC_API_KEY is not configured")
-  return key
-}
-
-function openaiKey(): string {
-  const key = process.env.OPENAI_API_KEY?.trim()
-  if (!key) throw new Error("OPENAI_API_KEY is not configured")
   return key
 }
 
