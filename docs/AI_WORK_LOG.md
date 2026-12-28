@@ -18,6 +18,9 @@ merged, deployed, or changed production.
 
 ## Entries
 
+[AI: claude-code] [DATE: 2026-12-28] [AREA: platform] [STATUS: done]
+Released PR #206 (`f4779ee`) with the founder's yes: merged, set `GRADIA_MENU_READER=true` for Production, built and promoted, then set the Vercel ignored build step back to "Don't build anything". Stripe live product Growth (`prod_VrfArIvOejgXVt`) now says 25 people. No migration. Checked live on the demo shop: Playbook, Home, Settings and one Ask Gradia question on the new model (6 jobs, $1,700, sums correctly). The past hour's only error log was an OpenAI 401 from before the release: `OPENAI_API_KEY` in Vercel is still the refused key. NOT checked live: reading prices from a website or photo, the demo quote page, a real connected Google Calendar. Rollback is `78f32c4`.
+
 [AI: codex] [DATE: 2026-12-08] [AREA: platform] [STATUS: done]
 Stabilized the pre-existing Call Copilot Prepare UI completion assertion after PR #175 CI exposed a render-boundary race: the server result and status were already present, but the test synchronously queried the restored button before React committed that final control state. The assertion now waits for the enabled `Prepare proposals` button without changing component behavior. Verified the focused file 11/11 and the full deterministic suite 243 files / 3,945 passed / 4 skipped. No provider call, migration, deployment, shared-data write or production activation occurred.
 
