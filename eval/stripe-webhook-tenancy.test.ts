@@ -221,3 +221,19 @@ describe("stripe webhook — Connect invoice/refund fail closed without a shop",
     expect(calls.filter((c) => c.table === "payments")).toEqual([])
   })
 })
+
+describe("stripe webhook — a renewal in either Stripe format moves the shop's month on", () => {
+  it.each([
+    ["the older one", { subscription: "sub_1" }],
+    ["the current one", { parent: { subscription_details: { subscription: "sub_1" } } }],
+  ])("%s", async (_name, where) => {
+    const res = await POST(stripeRequest({ id: "evt_renew", type: "invoice.paid", data: { object: { id: "in_1", ...where } } }))
+    expect(await res.json()).toEqual({ ok: true, package: "synced" })
+    expect(shopsUpdates[0]?.values).toMatchObject({ plan: "active", tier: "growth", stripe_subscription_id: "sub_1" })
+  })
+  it("leaves an invoice that isn't a subscription alone", async () => {
+    const res = await POST(stripeRequest({ id: "evt_other", type: "invoice.paid", data: { object: { id: "in_2" } } }))
+    expect(await res.json()).toEqual({ ok: true, ignored: "not a Gradia package" })
+    expect(shopsUpdates).toEqual([])
+  })
+})

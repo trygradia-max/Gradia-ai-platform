@@ -18,6 +18,10 @@ merged, deployed, or changed production.
 
 ## Entries
 
+[AI: claude-code] [DATE: 2026-12-29] [AREA: platform] [STATUS: done]
+Released PR #208 (`cb81351`) with the founder's yes: merged, built, promoted, Vercel ignored build step back to "Don't build anything". Checked live on the demo shop: "who asked about paint protection or rock chips" found the three film customers with their own words, where it found nobody the day before. No errors in the log. Rollback is `84045ec`.
+Getting checkout ready (`claude/checkout-ready-20261229`, not merged): a renewal invoice in Stripe's current event format keeps the subscription under `parent`, so the webhook reads both places. Checkout is still OFF. To turn it on: a Stripe webhook endpoint for `/api/stripe/webhook` on the live address (only trygradia.com has one today), its signing secret in `STRIPE_WEBHOOK_SECRET`, `STRIPE_API_BASE` removed and `api.stripe.com` allowed in `NO_PROXY`, then `GRADIA_CHECKOUT=true` and one real purchase and refund.
+
 [AI: claude-code] [DATE: 2026-12-28] [AREA: platform] [STATUS: in-progress]
 Conversation search was empty in production: 65 of 65 saved conversations had no index, because the old OpenAI key was refused when each was saved and nothing retried (`claude/memory-index-20261228`, not merged or deployed). `src/lib/memory-index.ts` now indexes missed rows in the five-minute automations job, 100 at a time, newest first, never held messages, never a row already done. The search floor went from 0.5 to 0.3, because short questions score under 0.5 against real messages; not yet measured on live data. No migration. NOT covered: reviewed shop notes saved while the key was refused (1 row).
 
