@@ -41,8 +41,8 @@ export type RecordInteractionResult =
 /**
  * Logs a customer touchpoint and embeds the content. Embedding is best-
  * effort: if the embeddings API fails, the row is still written with a
- * NULL embedding so the interaction isn't lost. A future backfill job can
- * fill in NULLs.
+ * NULL embedding so the interaction isn't lost. `memory-index.ts` fills in
+ * the NULLs every five minutes.
  */
 export async function recordInteraction(
   supabase: SupabaseClient,
@@ -115,7 +115,8 @@ export async function recentInteractions(
 
 export type SearchMemoryOptions = {
   limit?: number
-  /** 0..1 cosine similarity threshold; 0.5 is a reasonable default. */
+  /** 0..1 cosine similarity floor. The search model scores a short question against a real customer message well
+   * under 0.5 even when it is about the same thing, so the floor only drops the unrelated and the order does the rest. */
   minSimilarity?: number
 }
 
@@ -138,7 +139,7 @@ export async function searchCustomerMemory(
 
   const queryEmbedding = await embedText(trimmed)
   const matchCount = opts.limit ?? 6
-  const minSimilarity = opts.minSimilarity ?? 0.5
+  const minSimilarity = opts.minSimilarity ?? 0.3
 
   const { data, error } = await supabase.rpc("match_customer_memory", {
     p_shop_id: shopId,
