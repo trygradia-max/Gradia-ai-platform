@@ -36,6 +36,8 @@ export const maxDuration = 30
 type StripeInvoice = {
   id?: string
   subscription?: string | null
+  /** Where newer Stripe versions put the subscription. */
+  parent?: { subscription_details?: { subscription?: string | null } | null } | null
   number?: string | null
   hosted_invoice_url?: string | null
   status?: string
@@ -187,8 +189,9 @@ async function handlePackPurchase(
 }
 
 /** A renewal: Stripe's current record moves the credit period on. Unused credits do not roll over. */
-async function handlePlatformRenewal(supabase: SupabaseClient, invoice: { subscription?: string | null }): Promise<Response> {
-  const packaged = invoice.subscription ? await syncPackage(supabase, invoice.subscription) : null
+async function handlePlatformRenewal(supabase: SupabaseClient, invoice: Pick<StripeInvoice, "subscription" | "parent">): Promise<Response> {
+  const subscription = invoice.subscription ?? invoice.parent?.subscription_details?.subscription
+  const packaged = subscription ? await syncPackage(supabase, subscription) : null
   return packaged ?? Response.json({ ok: true, ignored: "not a Gradia package" })
 }
 
