@@ -281,7 +281,7 @@ describe("team", () => {
     expect([g.today, g.upcoming, g.earlier].map((l) => l.map((x) => x.id))).toEqual([["done-today", "late-today"], ["later"], ["stuck"]])
   })
   const data = (): TeamData => ({
-    zone: "America/Los_Angeles", seats: 3,
+    zone: "America/Los_Angeles",
     members: [{ id: ID(2), user_id: ID(3), display_name: "Olive", role: "owner", active: true, capabilities: [] }, { id: ID(4), user_id: ID(5), display_name: "Tess", role: "staff", active: true, capabilities: [] }],
     customers: [], assignments: [{ id: ID(6), member_id: ID(4), customer_id: null, appointment_id: ID(7) }], invitations: [], audit: [], notes: [],
     jobs: [{ id: ID(7), customer_id: ID(8), customer: { name: "Sam Carter", phone: "+15035550142" }, service_name: "Tint", scheduled_at: new Date().toISOString(), status: "checked_in", vehicle: "2018 Ford F-150" }],
@@ -320,8 +320,11 @@ describe("team", () => {
       expect(sent.body).toContain("Hi Tess Bcc: x,")
       expect(sent.subject).not.toMatch(/[\r\n]/)
     })
-    it("says the package is full before any invitation goes out", async () => {
-      mail.people = 5
+    it("holds the whole team, and says it is full only at the very end", async () => {
+      mail.people = 30
+      expect(await invite()).toMatchObject({ ok: true })
+      vi.clearAllMocks()
+      mail.people = 100
       expect(await invite()).toEqual({ ok: false, message: STRINGS.packages.seatLimit })
       expect(mail.rpc).not.toHaveBeenCalledWith("team_invite", expect.anything())
       mail.people = 1

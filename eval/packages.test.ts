@@ -39,12 +39,11 @@ describe("each package builds on the last", () => {
     expect(TIERS.map(nextTier)).toEqual([null, null, null])
     expect([isOffered("leads"), isOffered("receptionist"), isOffered("campaigns"), isOffered("manager_approvals")]).toEqual([true, false, false, false])
     expect(needsPackage("receptionist")).toBe("Front Desk isn't available yet.")
-    expect(TIERS.map((t) => PACKAGES[t].seats)).toEqual([5, 25, 25])
   })
   it("more of everything at every step", () => {
     for (const [i, tier] of TIERS.slice(0, -1).entries()) {
       const a = PACKAGES[tier], b = PACKAGES[TIERS[i + 1]]
-      expect([b.priceCents > a.priceCents, b.credits > a.credits, b.voiceMinutes > a.voiceMinutes, b.seats >= a.seats]).toEqual([true, true, true, true])
+      expect([b.priceCents > a.priceCents, b.credits > a.credits, b.voiceMinutes > a.voiceMinutes]).toEqual([true, true, true])
     }
   })
   const shop = (tier: string | null, plan = "active") => ({ plan, tier, voice_addon: true }) as never

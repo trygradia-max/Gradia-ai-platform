@@ -17,6 +17,8 @@ export type Tier = (typeof TIERS)[number]
  */
 export const SOLD_TIERS: readonly Tier[] = ["core"]
 export const TARGET_MARGIN = 0.85
+/** Every package includes the whole team, at no charge per person. This only stops a team growing without end; the database holds the same number. */
+export const TEAM_LIMIT = 100
 
 /** The high end of each provider's published range (checked 2026-11-16) and what a credit can cost at most. */
 export const DIRECT_COST = {
@@ -37,7 +39,6 @@ export type Package = {
   priceCents: number
   credits: number
   voiceMinutes: number
-  seats: number
   /** Reading and sorting incoming messages, which shops are never charged for. */
   unbilledCents: number
   /** Only what this package adds. `packageHas` includes the ones below. */
@@ -45,9 +46,9 @@ export type Package = {
 }
 
 export const PACKAGES: Record<Tier, Package> = {
-  core: { tier: "core", name: "Core", lookupKey: "gradia_core_99_2026_12", priceCents: 9_900, credits: 1_500, voiceMinutes: 0, seats: 5, unbilledCents: 200, adds: ["agent", "leads", "follow_ups", "autopilot"] },
-  growth: { tier: "growth", name: "Growth", lookupKey: "gradia_growth_2026_12", priceCents: 49_900, credits: 8_000, voiceMinutes: 150, seats: 25, unbilledCents: 400, adds: ["receptionist", "campaigns", "manager_approvals"] },
-  scale: { tier: "scale", name: "Scale", lookupKey: "gradia_scale_2026_12", priceCents: 99_900, credits: 13_000, voiceMinutes: 400, seats: 25, unbilledCents: 800, adds: [] },
+  core: { tier: "core", name: "Core", lookupKey: "gradia_core_99_2026_12", priceCents: 9_900, credits: 1_500, voiceMinutes: 0, unbilledCents: 200, adds: ["agent", "leads", "follow_ups", "autopilot"] },
+  growth: { tier: "growth", name: "Growth", lookupKey: "gradia_growth_2026_12", priceCents: 49_900, credits: 8_000, voiceMinutes: 150, unbilledCents: 400, adds: ["receptionist", "campaigns", "manager_approvals"] },
+  scale: { tier: "scale", name: "Scale", lookupKey: "gradia_scale_2026_12", priceCents: 99_900, credits: 13_000, voiceMinutes: 400, unbilledCents: 800, adds: [] },
 }
 
 /** One-time extras for the current month. Priced at the same margin, so moving up a package is the better deal. */
