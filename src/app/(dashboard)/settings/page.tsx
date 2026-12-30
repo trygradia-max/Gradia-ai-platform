@@ -37,7 +37,9 @@ import { getA2pState } from "@/app/actions/a2p"
 import { A2pWizard } from "@/components/gradia/a2p-wizard"
 import { SmsSettingsCard } from "@/components/gradia/sms-settings-card"
 import { StripeSettingsCard } from "@/components/gradia/stripe-settings-card"
+import { UpgradeNote } from "@/components/gradia/upgrade-note"
 import { VoiceBuilderCard } from "@/components/gradia/voice-builder-card"
+import { isOffered } from "@/lib/packages"
 import { listVoiceOptions } from "@/lib/voice-provider"
 import { ConnectionTile } from "@/components/gradia/connection-tile"
 import { HelpTip } from "@/components/gradia/help-tip"
@@ -360,7 +362,9 @@ export default async function SettingsPage({
         )}
 
         <section id="voice">
-          {shop ? (
+          {shop && !shop.voice_addon && !isOffered("receptionist") ? (
+            <UpgradeNote feature="receptionist" />
+          ) : shop ? (
             <VoiceBuilderCard
               shop={shop}
               voiceOptions={voiceOptions}

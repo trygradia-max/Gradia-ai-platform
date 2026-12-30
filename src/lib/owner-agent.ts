@@ -24,6 +24,7 @@
  */
 
 import { STRINGS } from "@/lib/strings"
+import { needsPackage } from "@/lib/package-copy"
 import { packageHas } from "@/lib/packages"
 import { servicePayload } from "@/lib/service-purpose"
 import type { SupabaseClient } from "@supabase/supabase-js"
@@ -564,7 +565,7 @@ export async function runOwnerTool(
   }
 
   if (block.name === "preview_outreach" || block.name === "stage_outreach") {
-    if (!packageHas(ctx.shop, "campaigns")) return { content: json({ blocked: STRINGS.packages.campaignsBlocked }), isError: false }
+    if (!packageHas(ctx.shop, "campaigns")) return { content: json({ blocked: STRINGS.packages.campaignsBlocked(needsPackage("campaigns")) }), isError: false }
     const parsed = outreachSchema.safeParse(block.input)
     if (!parsed.success) {
       return {

@@ -20,6 +20,7 @@ import { VoiceBuilderCard } from "@/components/gradia/voice-builder-card"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import type { A2pState } from "@/app/actions/a2p"
+import { isOffered } from "@/lib/packages"
 import { STRINGS } from "@/lib/strings"
 import { WELCOME_DASHBOARD_HREF } from "@/lib/welcome"
 import type { ShopRow } from "@/lib/types/database"
@@ -237,6 +238,7 @@ export function ChooseHelpStep({
     router.push(WELCOME_DASHBOARD_HREF)
   }
 
+  const callsOffered = isOffered("receptionist")
   return (
     <StepShell
       title={STRINGS.pages.onboarding.helpTitle}
@@ -263,11 +265,13 @@ export function ChooseHelpStep({
         <Link className="inline-flex min-h-11 items-center underline" href="/settings#services">Set up services and hours</Link>
         <Link className="inline-flex min-h-11 items-center underline" href="/settings#email">Connect email</Link>
       </div>
-      <ol className="list-decimal space-y-2 pl-5 text-sm text-foreground">
-        <li>Save what the phone should say.</li>
-        <li>Place a test call to your own phone and listen.</li>
-        <li>Turn it on only after that call sounds right.</li>
-      </ol>
+      {shop.voice_addon || callsOffered ? (
+        <ol className="list-decimal space-y-2 pl-5 text-sm text-foreground">
+          <li>Save what the phone should say.</li>
+          <li>Place a test call to your own phone and listen.</li>
+          <li>Turn it on only after that call sounds right.</li>
+        </ol>
+      ) : null}
       {shop.voice_addon ? (
         <VoiceBuilderCard
           shop={shop}
@@ -277,14 +281,16 @@ export function ChooseHelpStep({
       ) : (
         <div className="space-y-3 rounded-md border border-dashed border-border/60 bg-muted/10 px-5 py-8 text-center">
           <p className="font-display text-lg text-foreground">
-            {STRINGS.pages.onboarding.phoneOptionalTitle}
+            {callsOffered ? STRINGS.pages.onboarding.phoneOptionalTitle : STRINGS.pages.onboarding.phoneLaterTitle}
           </p>
           <p className="mx-auto max-w-sm text-sm text-muted-foreground">
-            {STRINGS.pages.onboarding.phoneOptionalBody}
+            {callsOffered ? STRINGS.pages.onboarding.phoneOptionalBody : STRINGS.pages.onboarding.phoneLaterBody}
           </p>
-          <Link href="/billing" className={cn(buttonVariants(), "mt-1 min-h-11")}>
-            See phone help
-          </Link>
+          {callsOffered ? (
+            <Link href="/billing" className={cn(buttonVariants(), "mt-1 min-h-11")}>
+              See phone help
+            </Link>
+          ) : null}
         </div>
       )}
       {error ? (

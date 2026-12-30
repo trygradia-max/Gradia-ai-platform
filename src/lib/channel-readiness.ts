@@ -1,6 +1,8 @@
 import { hasMailCredential } from "@/lib/google-access"
 import type { ShopRow } from "@/lib/types/database"
 import { a2pEvidenceFresh } from "@/lib/a2p-evidence"
+import { needsPackage } from "@/lib/package-copy"
+import { isOffered } from "@/lib/packages"
 import { voiceLaunchGate } from "@/lib/voice-launch-gate"
 
 /**
@@ -79,7 +81,7 @@ export function callsReadiness(shop: ReadinessShop, configured: boolean): Channe
   if (!configured) return result("calls", "unavailable", ["server_not_configured"], "Calls aren't available on this deployment yet.")
   const gate = voiceLaunchGate(shop)
   const reasons: ReadinessReason[] = gate.missing.map((m) => (m === "number" ? "no_voice_number" : m === "assistant" ? "no_assistant" : "no_test_call"))
-  if (gate.missing.length === 3) return result("calls", "not_set_up", reasons, "Set up Front Desk to answer calls.")
+  if (gate.missing.length === 3) return result("calls", "not_set_up", reasons, shop.voice_addon || isOffered("receptionist") ? "Set up Front Desk to answer calls." : needsPackage("receptionist"))
   if (!shop.voice_addon) reasons.push("voice_addon_inactive")
   if (reasons.length > 0) {
     const first = reasons[0]
@@ -87,7 +89,7 @@ export function callsReadiness(shop: ReadinessShop, configured: boolean): Channe
       no_voice_number: "Connect a phone number for calls.",
       no_assistant: "Finish setting up Front Desk.",
       no_test_call: "Place a test call before going live.",
-      voice_addon_inactive: "Front Desk comes with Growth. Move up in Billing to answer calls.",
+      voice_addon_inactive: needsPackage("receptionist"),
     } as Record<string, string>
     return result("calls", "action_needed", reasons, message[first])
   }

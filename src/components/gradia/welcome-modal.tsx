@@ -11,6 +11,7 @@ import {
 } from "lucide-react"
 
 import { Button, buttonVariants } from "@/components/ui/button"
+import { isOffered } from "@/lib/packages"
 import { STRINGS } from "@/lib/strings"
 import {
   Dialog,
@@ -31,7 +32,7 @@ function writeDismissedCookie(): void {
   } catch {}
 }
 
-const STEPS = [
+const ALL_STEPS = [
   {
     icon: Phone,
     label: "Front Desk",
@@ -51,6 +52,8 @@ const STEPS = [
     href: "/settings#sms",
   },
 ] as const
+
+const STEPS = ALL_STEPS.filter((s) => s.icon !== Phone || isOffered("receptionist"))
 
 /**
  * One-time welcome modal that shows on the first /dashboard visit

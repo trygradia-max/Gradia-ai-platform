@@ -58,7 +58,7 @@ describe("onboarding wizard presentation", () => {
     expect(html).not.toContain("Carrier approval") // No Gradia number: registration does not apply yet.
   })
 
-  it("shows test-call steps and message approval on the help step", () => {
+  it("says phone help isn't available yet and keeps message approval on the help step", () => {
     const html = renderToStaticMarkup(
       createElement(OnboardingWizard, {
         initialShop: { ...shop, settings: { business_kind: "general", onboarding_step: 3 } } as never,
@@ -69,10 +69,11 @@ describe("onboarding wizard presentation", () => {
       })
     )
     expect(html).toContain("What would you like help with first?")
-    expect(html).toContain("Place a test call")
+    expect(html).not.toContain("Place a test call")
+    expect(html).not.toContain("See phone help")
     expect(html).toContain("Waiting for you")
     expect(html).toContain("Finish setup")
-    expect(html).toContain("Phone help is optional")
+    expect(html).toContain("You can finish setup now")
     expect(html).toContain("Nothing sends until you approve it")
     expect(html).not.toContain("agentic")
     expect(html).not.toContain("everything is connected")

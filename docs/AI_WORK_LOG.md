@@ -18,6 +18,9 @@ merged, deployed, or changed production.
 
 ## Entries
 
+[AI: claude-code] [DATE: 2026-12-29] [AREA: platform] [STATUS: in-progress]
+Growth is hidden and Core is the only package on sale, founder's decision on 2026-12-29 (`claude/core-only-20261229`, not merged or deployed). `SOLD_TIERS` is the one switch: adding "growth" back returns its card, links and copy. While it's off, what only Growth has (Front Desk, Comeback, Keyholders) reads "isn't available yet" or isn't shown, a shop already on a hidden package keeps everything, and the server refuses to sell one. PR #209 is merged. Checkout is still OFF: `STRIPE_WEBHOOK_SECRET` still holds its September 1 value, and Production still points Stripe at a dead address (`STRIPE_API_BASE`). The Stripe endpoint for the live app exists and is enabled. No migration.
+
 [AI: claude-code] [DATE: 2026-12-29] [AREA: platform] [STATUS: done]
 Released PR #208 (`cb81351`) with the founder's yes: merged, built, promoted, Vercel ignored build step back to "Don't build anything". Checked live on the demo shop: "who asked about paint protection or rock chips" found the three film customers with their own words, where it found nobody the day before. No errors in the log. Rollback is `84045ec`.
 Getting checkout ready (`claude/checkout-ready-20261229`, not merged): a renewal invoice in Stripe's current event format keeps the subscription under `parent`, so the webhook reads both places. Checkout is still OFF. To turn it on: a Stripe webhook endpoint for `/api/stripe/webhook` on the live address (only trygradia.com has one today), its signing secret in `STRIPE_WEBHOOK_SECRET`, `STRIPE_API_BASE` removed and `api.stripe.com` allowed in `NO_PROXY`, then `GRADIA_CHECKOUT=true` and one real purchase and refund.

@@ -43,13 +43,11 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs())
 
 describe("/billing (server render)", () => {
-  it("shows the two packages on sale, reads once and buys nothing", async () => {
+  it("shows only the package on sale, reads once and buys nothing", async () => {
     const html = await page()
-    for (const price of ["$99", "$499"]) expect(html).toContain(price)
-    expect(html).not.toContain("$999")
-    expect(html).toContain("Everything in Core, plus:")
+    expect(html).toContain("$99")
     expect(html).toContain("For a small shop")
-    expect(html).toContain("For a mid-size shop")
+    for (const hidden of ["$499", "$999", "Growth", "Front Desk", "Next step up"]) expect(html).not.toContain(hidden)
     expect(billing.getUsageState).toHaveBeenCalledTimes(1)
     for (const fn of Object.values(buying)) expect(fn).not.toHaveBeenCalled()
   })
@@ -110,10 +108,17 @@ describe("/billing (server render)", () => {
     expect(html).not.toContain(`>${T.current}<`)
   })
 
-  it("running low points to the next package", async () => {
+  it("a shop on a package that's no longer sold still sees everything in it", async () => {
+    billing.getUsageState.mockResolvedValue(usage({ tier: "scale" }))
+    const html = await page()
+    for (const own of ["Everything in Core, plus:", "Front Desk", "Comeback", "Keyholders", "$999"]) expect(html).toContain(own)
+    expect(html).not.toContain("$499")
+  })
+
+  it("running low offers more credits while there is no bigger package to buy", async () => {
     billing.getUsageState.mockResolvedValue(usage({ credits: { used: 3400, allowance: 4000, remaining: 600, warn: true, over: false } }))
     const html = await page()
-    expect(html).toContain('href="#growth"')
-    expect(html).toContain(T.moveTo("Growth"))
+    expect(html).toContain('href="#packages-heading"')
+    expect(html).not.toContain("Growth")
   })
 })

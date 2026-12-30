@@ -109,11 +109,11 @@ describe("/agents (home)", () => {
     expect(html).not.toContain("No confirmed run yet")
   })
 
-  it("names the package a crew member comes with, and never a price", async () => {
+  it("shows no crew member nobody can buy yet, and never a price", async () => {
     actions.getAgentsHome.mockResolvedValue(ok(home()))
     const html = await render(AgentsPage())
-    expect(html).toContain("Part of Growth")
-    expect(html).toContain('href="/billing#growth"')
+    for (const hidden of ["Growth", "Front Desk", "Comeback"]) expect(html).not.toContain(hidden)
+    expect(html).toContain("Lead Desk")
     expect(html).not.toMatch(/\$\d|per month|\/month/)
   })
 

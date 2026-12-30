@@ -245,7 +245,7 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("voice identity and launch-gate colum
       await resetAll()
       const addon = await go(true)
       expect(addon).toMatchObject({ ok: false })
-      expect((addon as { error: string }).error).toMatch(/comes with Growth/)
+      expect((addon as { error: string }).error).toMatch(/isn't available yet/)
       await serverSet({ voice_addon: true })
       const gate = await go(true)
       expect((gate as { error: string }).error).toMatch(/connect your business number.*save Front Desk.*do a test call/)
