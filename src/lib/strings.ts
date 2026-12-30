@@ -2502,7 +2502,7 @@ export const STRINGS = {
     cameFrom: (source: string) => `Came from ${source}`,
     card: {
       title: "The software you already use",
-      body: "Keep OrbisX, Urable or whatever you run on. New leads, customers and jobs come into Gradia by themselves, through Zapier.",
+      body: "Keep OrbisX, Urable or anything else that works with Zapier. New leads, customers and jobs come into Gradia by themselves.",
       connect: "Connect with Zapier",
       manage: "Open Zapier",
       receiving: "Receiving",
