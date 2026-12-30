@@ -56,7 +56,7 @@ export async function addLead(db: SupabaseClient, shop: ZapierShop, body: unknow
   if (!phone && !email) return no(E.contact)
   // Zapier retries. The same lead must not become two, with or without the other tool's own id.
   const key = lead.external_id ? digest(`${lead.source ?? ""}|${lead.external_id}`) : digest(JSON.stringify([lead, now.toISOString().slice(0, 10)]))
-  const message = [lead.message, lead.source ? STRINGS.zapier.cameFrom(lead.source) : null].filter(Boolean).join("\n")
+  const message = [lead.message, STRINGS.zapier.cameFrom(lead.source ?? "Zapier")].filter(Boolean).join("\n")
   const result = await recordLeadIntake(db, {
     shopId: shop.id, channel: "website_form", provider: "public_website_form", providerEventId: `zapier:${shop.id}:${key}`, receivedAt: now.toISOString(),
     payload: {

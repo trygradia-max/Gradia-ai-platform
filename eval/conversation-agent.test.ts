@@ -70,6 +70,15 @@ describe("what the agent knows", () => {
     await run({ action: "no_reply" })
     expect(prompt()).toContain(expected)
   })
+  it("knows which one they picked from the services Gradia had just listed", async () => {
+    const services = h.tables.services
+    const coat = (services as Record<string, unknown>[]).find((s) => s.name === "Ceramic coating")!
+    h.tables.services = [{ ...coat, id: "c2", name: "Ceramic coating, 2 year", price_cents: 95_000, base_price_by_size: null }, { ...coat, id: "c5", name: "Ceramic coating, 5 year", price_cents: 165_000, base_price_by_size: null }]
+    h.tables.interactions = [said("the 5 year one"), said("Here's what we offer:\n- Ceramic coating, 2 year: $950\n- Ceramic coating, 5 year: $1650\nWhich one sounds right?", "gradia", "2026-12-21T00:00:00Z")]
+    await run({ action: "no_reply" })
+    h.tables.services = services
+    expect(prompt()).toContain("Price for what they asked: Ceramic coating, 5 year, $1650")
+  })
   it("leaves strangers, people marked do not contact and unreadable records alone", async () => {
     h.tables.leads = []
     expect(await run({ action: "no_reply" })).toEqual({ status: "not_in_conversation" })

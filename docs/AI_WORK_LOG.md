@@ -18,6 +18,11 @@ merged, deployed, or changed production.
 
 ## Entries
 
+[AI: claude-code] [DATE: 2026-12-30] [AREA: platform] [STATUS: in-progress]
+Zapier is live and proven on the demo shop. Private Zapier app 254580, version 1.0.0, was built in Zapier's own editor with the founder's yes (he approved the Platform Agreement) and mirrors `zapier/index.js`; `ZAPIER_APP_ID` and `ZAPIER_APP_URL` are set for Production and the site was rebuilt. Tested against the live site: Allow and the connection's name, Create Lead (and the same lead twice stays one), Create or Update Customer, Create or Update Job (added, then canceled), New Lead and New Booking (neither returns what came from Zapier), and the Settings card says Receiving. Not tested: a real OrbisX or Urable account, a Zap left running, a real shop.
+The test found a real problem for every lead channel, fixed on `claude/coating-options-20261230` (not merged or deployed): a lead asking for "Ceramic coating" at a shop that sells a 2 year and a 5 year got "What would you like done?", and the Playbook told the owner they don't sell it. Now the first reply lists up to four matching services with the menu's own prices and asks which one, the customer's "the 5 year one" is understood, "5 year ceramic coating" matches "Ceramic coating, 5 year", and the Playbook stays quiet. Rules only, no model. The lead card also no longer says "Website form" for a lead that says which software it came from. No database change.
+Known: the board's small icon and the table still show such a lead as a website form.
+
 [AI: claude-code] [DATE: 2026-12-30] [AREA: platform] [STATUS: done]
 Released PR #212, the Zapier connection (`65261e3`), with the founder's yes. `20261230120000_app_connections.sql` was applied in production first and read back (2 columns, 2 locked tables, 5 functions). Built and promoted; live, `/api/zapier/me` refuses a call without a key and Settings shows nothing about Zapier. The founder signed up at Zapier. Gradia's app is NOT created there yet: the Zapier Platform Agreement is his to accept. Rollback is `dae688d`.
 

@@ -25,7 +25,7 @@ vi.mock("@/lib/data/lead-qualification", () => ({ loadLeadQualification: async (
 import { getLeadDetail } from "@/app/actions/pipeline"
 import { LeadHistoryBlock, LeadRequestBlock, LeadSourceMark } from "@/components/gradia/pipeline-board"
 import { executeApproval } from "@/lib/approvals"
-import { leadSourceLabel } from "@/lib/lead-source"
+import { leadSourceLabel, namesItsSource } from "@/lib/lead-source"
 import { STRINGS } from "@/lib/strings"
 
 /**
@@ -38,6 +38,15 @@ type Row = Record<string, unknown>
 const html = (node: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(node)
 
 describe("a lead's source", () => {
+  it("doesn't call a lead from the shop's other software a website form", () => {
+    const detail = (request: string) => ({ request, source: "website_form", inquiry: { status: "none" as const }, booking: { kind: "none" } as never })
+    const other = html(createElement(LeadRequestBlock, { detail: detail("Requested service: Ceramic coating\nCame from OrbisX") }))
+    expect(other).toContain("Came from OrbisX")
+    expect(other).not.toContain("Website form")
+    expect(html(createElement(LeadRequestBlock, { detail: detail("Requested service: Ceramic coating") }))).toContain("Came from: Website form")
+    expect(namesItsSource("Came from work, need a wash\nThanks")).toBe(false)
+    expect(namesItsSource(null)).toBe(false)
+  })
   it.each([["website_form", "Website form"], ["meta_lead_ads", "Facebook lead ad"], ["sms", "Text"], ["voice", "Phone call"], ["import", "Imported list"], ["quote_page", "Quote page"], ["Referral", "Referral"], [" Google ", "Google"], ["", null], [null, null]])("%j reads %j", (source, label) => {
     expect(leadSourceLabel(source)).toBe(label)
   })

@@ -16,6 +16,11 @@ export function leadSourceLabel(source: string | null | undefined): string | nul
   return words[0].toUpperCase() + words.slice(1)
 }
 
+/** The request already says which software sent it ("Came from OrbisX"), so naming the form it arrived through would contradict it. */
+export function namesItsSource(request: string | null | undefined): boolean {
+  return /^Came from \S.*$/.test((request ?? "").trimEnd().split("\n").at(-1) ?? "")
+}
+
 const CAPTURED = new Set(["sms", "voice", "email", "owner_agent", "whisper", "mcp"])
 
 /** What an approved proposal may record on the lead it creates. Anything else says nothing about the person. */

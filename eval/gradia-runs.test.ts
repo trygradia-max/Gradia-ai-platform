@@ -6,7 +6,7 @@ import { AUTOMATION_KEYS, loadAutomationConfigs } from "@/lib/automations"
 import { LEAD_CHASE_DAYS } from "@/lib/automation-sweeps"
 import { goesOutAlone, runLine } from "@/lib/data/run-status"
 import type { QuotableService } from "@/lib/quotes"
-import { askedFor, firstMessage, workShop } from "@/lib/run-new-leads"
+import { askedFor, firstMessage, optionsFor, workShop } from "@/lib/run-new-leads"
 import { askWhy, isRunning, runWaitingWork, type RunShop } from "@/lib/runs"
 import { STRINGS } from "@/lib/strings"
 import { knownSize } from "@/lib/vehicle-size"
@@ -94,6 +94,31 @@ describe("the first reply to a new lead", () => {
     expect(askedFor([flat, sized], "Requested service: ceramic coating\nHow much?")?.id).toBe("2")
     expect(askedFor([flat, sized], "Just looking around")).toBeNull()
     expect(askedFor([flat, sized], null)).toBeNull()
+  })
+  it("offers the choice when the shop sells more than one of what they asked for", () => {
+    const two = { ...sized, id: "4", name: "Ceramic coating, 2 year", base_price_by_size: { sedan: 95_000, truck_suv: 120_000 } } as unknown as QuotableService
+    const five = { ...sized, id: "5", name: "Ceramic coating, 5 year", base_price_by_size: { sedan: 165_000, truck_suv: 195_000 } } as unknown as QuotableService
+    const tint = { ...flat, id: "6", name: "Ceramic window tint" } as unknown as QuotableService
+    const menu = [two, five, tint, flat]
+    const notes = "Requested service: Ceramic coating\nHow much?"
+    expect(askedFor(menu, notes)).toBeNull()
+    expect(optionsFor(menu, notes)).toEqual([two, five])
+    const ask = (vehicle: never, size: "truck_suv" | null) => {
+      const m = firstMessage({ shopName: "Cascade", name: "Ada Rivera", vehicle, service: null, options: optionsFor(menu, notes), size })
+      if (m.kind !== "ask") throw new Error("should ask")
+      return m.body
+    }
+    expect(ask(y, "truck_suv")).toBe("Hi Ada, thanks for reaching out to Cascade! Here's what we offer for your 2022 Tesla Model Y:\n- Ceramic coating, 2 year: $1200\n- Ceramic coating, 5 year: $1950\nWhich one sounds right? — Cascade")
+    expect(ask(none, null)).toContain("- Ceramic coating, 5 year: $1650 to $1950\nWhich one sounds right, and what vehicle is it for?")
+    expect(askedFor(menu, "Requested service: 5-year ceramic coating")?.id).toBe("5")
+    for (const other of ["Requested service: Full Detail", "Requested service: Headlights", "Ceramic coating?", null]) expect(optionsFor(menu, other)).toEqual([])
+    expect(optionsFor([sized, two, five], notes)).toEqual([])
+  })
+  it("doesn't tell the owner a service is missing when they sell two kinds of it", () => {
+    const code = readFileSync("src/lib/run-new-leads.ts", "utf8")
+    const note = code.slice(code.indexOf("async function noteMissing"))
+    expect(note.indexOf("serviceOptions(menu, asked).length > 0) return")).toBeGreaterThan(0)
+    expect(note.indexOf("serviceOptions(")).toBeLessThan(note.indexOf("put_shop_suggestion"))
   })
   it("knows the size of common vehicles and leaves the rest alone", () => {
     expect(knownSize({ make: "Tesla", model: "Model Y" })).toBe("truck_suv")

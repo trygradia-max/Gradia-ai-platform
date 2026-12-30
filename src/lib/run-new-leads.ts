@@ -9,7 +9,7 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 import { ensureAutomationRow } from "@/lib/automations"
 import { loadShopOpenTimes } from "@/lib/data/quote-times"
 import { canEmail, canText } from "@/lib/follow-up-route"
-import { buildLeadAnswer, greetingName, pricedSizes, QUOTE_LINK, recognizedVehicle, requestedService } from "@/lib/lead-answer"
+import { buildLeadAnswer, greetingName, pricedSizes, QUOTE_LINK, recognizedVehicle, requestedService, serviceOptions } from "@/lib/lead-answer"
 import { bestOffer, OFFER_COLUMNS, type ShopOffer } from "@/lib/offers"
 import { recordInteraction } from "@/lib/memory"
 import { isUniqueViolation } from "@/lib/provider-events"
@@ -88,19 +88,39 @@ async function claimFirstAnswer(db: SupabaseClient, shop: RunShop, lead: NewLead
   return !error
 }
 
+const namedIn = (notes: string | null) => /^Requested service: (.+)$/m.exec(notes ?? "")?.[1]
+
 /** What they asked for, from the line the form itself wrote into the lead. Never a guess. */
 export function askedFor(menu: readonly QuotableService[], notes: string | null): QuotableService | null {
-  const named = /^Requested service: (.+)$/m.exec(notes ?? "")?.[1]
+  const named = namedIn(notes)
   return requestedService(menu, named) ?? requestedService(menu, (notes ?? "").replace(/^Requested service: .+$/m, ""))
+}
+
+/** What they could have meant, when the shop sells more than one of it: "ceramic coating" at a shop with a 2 year and a 5 year. */
+export function optionsFor(menu: readonly QuotableService[], notes: string | null): QuotableService[] {
+  return askedFor(menu, notes) ? [] : serviceOptions(menu, namedIn(notes))
+}
+
+/** The menu's own price for one option: exact when this vehicle's size is known, the menu's range when it isn't, nothing when there's no price. */
+function optionPrice(service: QuotableService, size: VehicleSizeClass | null): string | null {
+  const sizes = pricedSizes(service)
+  const cents = sizes.length === 0 ? [service.price_cents] : size && sizes.includes(size) ? [resolvePriceCents(service, size)] : sizes.map((s) => resolvePriceCents(service, s))
+  const [low, high] = [Math.min(...cents), Math.max(...cents)]
+  if (!(low > 0)) return null
+  return low === high ? formatPriceUsd(low) : T.firstReply.range(formatPriceUsd(low), formatPriceUsd(high))
 }
 
 export type FirstMessage = { kind: "quote"; service: QuotableService; size: VehicleSizeClass | null } | { kind: "ask" | "confirmPrice"; body: string }
 
 /** The next message for a new lead. Rules only: the same lead and menu always give the same answer. */
-export function firstMessage(input: { shopName: string; name: string | null; vehicle: ParsedVehicle; service: QuotableService | null; size: VehicleSizeClass | null }): FirstMessage {
+export function firstMessage(input: { shopName: string; name: string | null; vehicle: ParsedVehicle; service: QuotableService | null; options?: readonly QuotableService[]; size: VehicleSizeClass | null }): FirstMessage {
   const { service, size, shopName } = input
   const first = greetingName(input.name)
   const vehicle = recognizedVehicle(input.vehicle)
+  if (!service && input.options?.length) {
+    const lines = input.options.map((o) => T.firstReply.option(o.name, optionPrice(o, size)))
+    return { kind: "ask", body: T.firstReply.whichOne(first, shopName, vehicle, lines) }
+  }
   if (!service) return { kind: "ask", body: T.firstReply.whichService(first, shopName, vehicle) }
   const sizes = pricedSizes(service)
   if (sizes.length === 0) {
@@ -119,7 +139,7 @@ async function answerLead(db: SupabaseClient, shop: RunShop, lead: NewLead & { c
   const size = sizeOf(lead.car_info)
   const vehicleId = await upsertCustomerVehicle(db, shop.id, lead.customer_id, vehicle)
   if (vehicleId && size) await db.from("vehicles").update({ size_class: size }).eq("id", vehicleId).eq("shop_id", shop.id).is("size_class", null)
-  const message = firstMessage({ shopName: shop.name, name: lead.customer_name, vehicle, service: askedFor(menu, lead.pin_notes), size })
+  const message = firstMessage({ shopName: shop.name, name: lead.customer_name, vehicle, service: askedFor(menu, lead.pin_notes), options: optionsFor(menu, lead.pin_notes), size })
 
   if (message.kind === "quote") {
     const offer = await runningOffer(db, shop, message.service, message.size, now)
@@ -140,10 +160,13 @@ async function answerLead(db: SupabaseClient, shop: RunShop, lead: NewLead & { c
 
 /** What the Playbook couldn't answer for this lead, asked of the owner once. The answer covers the next one too. */
 async function noteMissing(db: SupabaseClient, shop: RunShop, lead: NewLead, kind: FirstMessage["kind"]): Promise<void> {
-  const asked = /^Requested service: (.+)$/m.exec(lead.pin_notes ?? "")?.[1]?.replace(/\s+/g, " ").trim().slice(0, 60)
+  const asked = namedIn(lead.pin_notes)?.replace(/\s+/g, " ").trim().slice(0, 60)
   if (!asked || kind === "quote") return
   const { data } = await db.from("services").select("id, name, price_cents, base_price_by_size").eq("shop_id", shop.id).eq("active", true)
-  const service = requestedService((data as QuotableService[] | null) ?? [], asked)
+  const menu = (data as QuotableService[] | null) ?? []
+  // Selling two kinds of it is not the same as not selling it.
+  if (serviceOptions(menu, asked).length > 0) return
+  const service = requestedService(menu, asked)
   const priced = service && (service.price_cents > 0 || pricedSizes(service).length > 0)
   if (priced) return
   const { error } = await db.rpc("put_shop_suggestion", {
