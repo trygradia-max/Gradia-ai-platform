@@ -39,6 +39,7 @@ function database(over: Record<string, Row[]>, fail?: { table: string; column?: 
         select: (c: string) => ((columns = c), q), order: () => q, limit: () => q, not: () => q,
         eq: (c: string, v: unknown) => (filters.push((r) => at(r, c) === v), q),
         in: (c: string, v: unknown[]) => (filters.push((r) => v.includes(at(r, c))), q),
+        is: (c: string) => (filters.push((r) => (at(r, c) ?? null) === null), q),
         gte: (c: string, v: string) => (filters.push((r) => String(r[c]) >= v), q),
         lt: (c: string, v: string) => (filters.push((r) => String(r[c]) < v), q),
         maybeSingle: async () => { const r = result(); return { data: r.data?.[0] ?? null, error: r.error } },

@@ -591,9 +591,10 @@ async function completedTarget(
   if (!evt.customerId) return null
   const [{ data: person }, { data: appt }] = await Promise.all([
     supabase.from("customers").select("id, name, phone, email").eq("shop_id", shop.id).eq("id", evt.customerId).maybeSingle(),
-    supabase.from("appointments").select("service_name").eq("shop_id", shop.id).eq("id", evt.appointmentId).maybeSingle(),
+    supabase.from("appointments").select("service_name, external_id").eq("shop_id", shop.id).eq("id", evt.appointmentId).maybeSingle(),
   ])
-  if (!person) return null
+  // A job from the shop's other software gets its thank-you and review request there, not twice.
+  if (!person || (appt as { external_id: string | null } | null)?.external_id) return null
   const customer = person as RoutePerson & { name: string | null }
   return {
     person: customer,

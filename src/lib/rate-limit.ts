@@ -51,6 +51,10 @@ export const RATE_LIMITS = {
    *  request — generous per-hour ceiling guards against a scripted loop
    *  hammering the DB, not normal owner usage (a handful of downloads/day). */
   data_export: { limit: 10, windowSeconds: 3_600 },
+  /** Everything one shop's Zapier connection asks for or sends. */
+  zapier: { limit: 120, windowSeconds: 60 },
+  /** Each of these may be answered, so an old list poured in as "new leads" stops early. */
+  zapier_leads: { limit: 100, windowSeconds: 86_400 },
   /** Invitation emails Gradia sends for an owner. A shop adds a few people, not hundreds. */
   team_invite_email: { limit: 20, windowSeconds: 86_400 },
 } as const

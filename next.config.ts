@@ -6,6 +6,8 @@ const nextConfig: NextConfig = {
   // 127.0.0.1 is the disposable Supabase site URL, so the magic-link
   // callback can hydrate. Ngrok covers mobile and HTTPS tunnels.
   allowedDevOrigins: ["127.0.0.1", "localhost", "*.ngrok-free.dev", "*.ngrok-free.app"],
+  // The Allow button hands a key to another company, so no other site may frame it.
+  headers: async () => [{ source: "/connect/:path*", headers: [{ key: "Content-Security-Policy", value: "frame-ancestors 'none'" }, { key: "X-Frame-Options", value: "DENY" }] }],
 };
 
 // Sentry wrapper. No-ops in dev / when SENTRY_AUTH_TOKEN is missing —

@@ -15,6 +15,8 @@ import { UsageMeters } from "@/components/gradia/usage-meters"
 import { KnowledgeSettingsCard } from "@/components/gradia/knowledge-settings-card"
 import { ReviewLinkCard } from "@/components/gradia/review-link-card"
 import { getMetaLeadAdsState } from "@/app/actions/meta-lead-ads"
+import { getZapierState } from "@/app/actions/zapier"
+import { ZapierCard } from "@/components/gradia/zapier-card"
 import { MetaLeadAdsCard } from "@/components/gradia/meta-lead-ads-card"
 import { LeadPageCard } from "@/components/gradia/lead-page-card"
 import { WebsiteIntakeCard } from "@/components/gradia/website-intake-card"
@@ -73,6 +75,7 @@ import { FEATURES, integrationEnabled } from "@/lib/features"
 import { getReviewLink } from "@/lib/review-link"
 import { readWorkingHours } from "@/lib/working-hours"
 import { requireShop } from "@/lib/shop"
+import { resolveTimeZone } from "@/lib/shop-day"
 import { STRINGS } from "@/lib/strings"
 import { createClient } from "@/lib/supabase/server"
 import type { ShopRow } from "@/lib/types/database"
@@ -204,6 +207,7 @@ export default async function SettingsPage({
   const websiteForms = await listPublicIntakeForms(shopCtx.id)
   const websiteEvidence = await listPublicIntakeEvidence(shopCtx.id)
   const metaLeadAds = await getMetaLeadAdsState()
+  const zapier = await getZapierState()
   const demoRows = demoWorkspaceRows({
     footprint: await loadDemoFootprint(shopCtx.id),
     evidence: await loadIntakeSourceEvidence(shopCtx.id),
@@ -311,6 +315,7 @@ export default async function SettingsPage({
               manageHref="#jobber"
             />
           </div>
+          {zapier ? <ZapierCard state={zapier} zone={resolveTimeZone(shop?.timezone).zone} /> : null}
         </div>
       </div>
 

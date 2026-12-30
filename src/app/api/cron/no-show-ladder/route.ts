@@ -82,6 +82,8 @@ async function handle(request: Request) {
     .lt("scheduled_at", upper)
     .is("confirm_pending_action_id", null)
     .is("confirmed_at", null)
+    // Booked in the shop's other software, which sends its own reminder.
+    .is("external_id", null)
 
   if (error) {
     console.error("[cron/no-show-ladder] query failed:", error)

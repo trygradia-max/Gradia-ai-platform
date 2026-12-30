@@ -169,6 +169,8 @@ export async function loadOperatingHome(now: Date = new Date()): Promise<Operati
         .select("id, scheduled_at, duration_minutes, service_name, internal_note, status, customer:customers(name)")
         .eq("shop_id", shop.id)
         .in("status", [...UNFINISHED])
+        // The shop's other software says when its own jobs are done.
+        .is("external_id", null)
         .gte("scheduled_at", new Date(now.getTime() - WRAP_UP_DAYS * 24 * 60 * 60 * 1000).toISOString())
         .lt("scheduled_at", now.toISOString())
         .limit(ROW_LIMIT)

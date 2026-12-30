@@ -64,6 +64,12 @@ describe("service-role importer inventory (sweep visibility)", () => {
   // (trusted server-side shop resolution; no bare-id mutations; forShop
   // where it fits) and add the file here in the same PR.
   const REVIEWED_IMPORTERS = new Set([
+    // A shop's Zapier connection. The shop is the one the presented key was made for (app_connections, by digest);
+    // no shop id is read from the request, and every query in src/lib/zapier is scoped to that shop.
+    "src/app/api/zapier/[resource]/route.ts",
+    // Zapier's one-time code for that key. Reaches only redeem_app_connection, which re-checks the code, its
+    // challenge, its return address and that the same person still owns the shop.
+    "src/app/api/zapier/token/route.ts",
     // Gradia-wide spend totals and alert bookkeeping. Reads no shop's customers and writes no shop row.
     "src/lib/platform-limits.ts",
     // The owner's Playbook. The shop comes from requireShop(); the service client only removes that shop's answered

@@ -2497,6 +2497,52 @@ export const STRINGS = {
     notFoundHome: "Go to Home",
   },
 
+  /** The software a shop already runs on, joined through Zapier. */
+  zapier: {
+    cameFrom: (source: string) => `Came from ${source}`,
+    card: {
+      title: "The software you already use",
+      body: "Keep OrbisX, Urable or whatever you run on. New leads, customers and jobs come into Gradia by themselves, through Zapier.",
+      connect: "Connect with Zapier",
+      manage: "Open Zapier",
+      receiving: "Receiving",
+      waiting: "Connected",
+      nothingYet: "Connected. Turn on a Zap in Zapier and what it sends shows up here.",
+      last: (when: string) => `Last update came in ${when}.`,
+      cost: "Zapier is a separate company with its own free and paid plans. If your jobs already show on the Google Calendar you connected, you don't need to send them again.",
+      disconnect: "Disconnect",
+      disconnecting: "Disconnecting…",
+      disconnected: "Disconnected. Zapier can't reach this shop any more.",
+      disconnectFailed: "That didn't go through. Zapier is still connected. Try again.",
+    },
+    allow: {
+      title: "Connect Zapier to Gradia",
+      heading: (shop: string) => `Connect Zapier to ${shop}?`,
+      body: "This lets the software you already use share its work with Gradia.",
+      can: ["Add leads, customers and jobs to Gradia", "See your new Gradia leads and bookings"],
+      cannot: "Zapier can't message your customers through Gradia or change your settings. If Gradia is on, it answers new leads that come in this way. You can disconnect any time in Settings.",
+      allow: "Allow",
+      allowing: "Connecting…",
+      cancel: "Cancel",
+      stale: "This sign-in is out of date. Go back to Zapier and connect again.",
+      failed: "Nothing was connected. Try again.",
+      badTitle: "This link isn't complete",
+      badBody: "Start from Zapier: choose Gradia, then connect. It brings you back here.",
+    },
+    /** Zapier shows these to the owner when a step can't go through. */
+    errors: {
+      signIn: "Gradia is no longer connected. Reconnect your Gradia account in Zapier.",
+      unknown: "Gradia doesn't have that step.",
+      unreadable: "Gradia couldn't read that. Check the fields in this step.",
+      contact: "Add a phone number or email that works. Gradia needs one to know who this is.",
+      twoPeople: "The phone and email belong to two different customers in Gradia. Merge them there, then try again.",
+      jobId: "Choose the job's own ID, so the same job isn't added twice.",
+      startTime: "Choose the job's start date and time.",
+      tooMany: "That's a lot at once. Gradia will take more shortly.",
+      unavailable: "Gradia couldn't save that just now. Try again shortly.",
+    },
+  },
+
   /** Connection truth (UX-001). Three tile states — Connected / Connect /
    *  NOT AVAILABLE. The unavailable line names what is missing in owner terms:
    *  never an env var, never a vendor, never "coming soon" for something that

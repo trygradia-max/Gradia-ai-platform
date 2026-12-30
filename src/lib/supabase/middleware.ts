@@ -82,6 +82,7 @@ export const SIGNED_IN_PREFIXES = [
   "/calendar",
   "/calls",
   "/chat",
+  "/connect",
   "/control-center",
   "/conversations",
   "/customers",

@@ -421,6 +421,8 @@ async function executeAppointmentReminderEmail(
     .from("appointments")
     .select("*, customer:customers(id, name, email, phone)")
     .eq("shop_id", shop.id)
+    // Booked in the shop's other software, which sends its own reminder.
+    .is("external_id", null)
     .gte("scheduled_at", lowerIso)
     .lte("scheduled_at", upperIso)
     .order("scheduled_at", { ascending: true })
@@ -583,6 +585,8 @@ async function executeAppointmentReminderSms(
     .from("appointments")
     .select("*, customer:customers(id, name, email, phone)")
     .eq("shop_id", shop.id)
+    // Booked in the shop's other software, which sends its own reminder.
+    .is("external_id", null)
     .gte("scheduled_at", lowerIso)
     .lte("scheduled_at", upperIso)
     .order("scheduled_at", { ascending: true })

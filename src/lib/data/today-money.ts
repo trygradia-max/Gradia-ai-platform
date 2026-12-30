@@ -79,6 +79,8 @@ export async function loadTodayMoney(): Promise<TodayMoneyData> {
         .from("appointments")
         .select("quoted_amount_cents, internal_note")
         .eq("shop_id", shop.id)
+        // An old job arriving from other software was not booked this week.
+        .is("external_id", null)
         .gte("created_at", weekStart),
       // Completed this week: exact status transitions from the timeline.
       supabase
