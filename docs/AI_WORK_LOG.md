@@ -18,6 +18,9 @@ merged, deployed, or changed production.
 
 ## Entries
 
+[AI: claude-code] [DATE: 2026-12-30] [AREA: platform] [STATUS: done]
+Released PR #212, the Zapier connection (`65261e3`), with the founder's yes. `20261230120000_app_connections.sql` was applied in production first and read back (2 columns, 2 locked tables, 5 functions). Built and promoted; live, `/api/zapier/me` refuses a call without a key and Settings shows nothing about Zapier. The founder signed up at Zapier. Gradia's app is NOT created there yet: the Zapier Platform Agreement is his to accept. Rollback is `dae688d`.
+
 [AI: claude-code] [DATE: 2026-12-29] [AREA: platform] [STATUS: in-progress]
 Zapier connection, founder's yes on 2026-12-29 (`claude/zapier-20261229`, not merged or deployed): a shop keeps OrbisX, Urable or anything else on Zapier, and its leads, customers and jobs come into Gradia; new Gradia leads and bookings can go back out. The owner taps Allow on `/connect/zapier` (OAuth with PKCE, no client secret), and Zapier gets one key for that shop, stored as a digest. `zapier/` is the Zapier app itself; `npm run check` there runs it against a local stand-in and Zapier's own rules. Decisions: a lead from Zapier uses the website-form intake, says "Came from OrbisX" in its note, is capped at 100 a day, and is never sent back out; a job from other software carries `external_id`, and Gradia sends no reminder, confirmation, thank-you or review request for it and doesn't count it as its own result; nothing from Zapier is consent to marketing. Hidden until `ZAPIER_APP_ID` and `ZAPIER_APP_URL` are set. Apply `20261230120000_app_connections.sql` BEFORE the code: the reminder jobs read `external_id`. NOT done: the app isn't registered at Zapier, and nothing has run against real Zapier, OrbisX or Urable.
 
