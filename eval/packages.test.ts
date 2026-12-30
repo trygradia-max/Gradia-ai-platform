@@ -10,7 +10,8 @@ vi.mock("@/lib/stripe", async (original) => ({ ...(await original<typeof import(
 
 import { buyPack, choosePackage, openBillingPortal } from "@/app/actions/packages"
 import { hasAutopilot } from "@/lib/entitlements"
-import { DIRECT_COST, nextTier, SOLD_TIERS, PACKAGES, packageFor, packageHas, packageMargin, packMargin, TARGET_MARGIN, tierForLookupKey, TIERS } from "@/lib/packages"
+import { needsPackage } from "@/lib/package-copy"
+import { DIRECT_COST, isOffered, nextTier, SOLD_TIERS, PACKAGES, packageFor, packageHas, packageMargin, packMargin, TARGET_MARGIN, tierForLookupKey, TIERS } from "@/lib/packages"
 import { syncPackageSubscription } from "@/lib/plan-billing"
 import { checkPlatformLimits, peakCalls } from "@/lib/platform-limits"
 import { creditsForCost, DEFAULT_PRICING } from "@/lib/pricing"
@@ -33,17 +34,17 @@ describe("85% margin, with every allowance used up", () => {
 })
 
 describe("each package builds on the last", () => {
-  it("sells two, and a retired package has nowhere to move up to", () => {
-    expect(SOLD_TIERS).toEqual(["core", "growth"])
-    expect(TIERS.map(nextTier)).toEqual(["growth", null, null])
+  it("sells Core only, says so for what only Growth has, and points nowhere", () => {
+    expect(SOLD_TIERS).toEqual(["core"])
+    expect(TIERS.map(nextTier)).toEqual([null, null, null])
+    expect([isOffered("leads"), isOffered("receptionist"), isOffered("campaigns"), isOffered("manager_approvals")]).toEqual([true, false, false, false])
+    expect(needsPackage("receptionist")).toBe("Front Desk isn't available yet.")
     expect(TIERS.map((t) => PACKAGES[t].seats)).toEqual([5, 25, 25])
   })
   it("more of everything at every step", () => {
-    for (const tier of TIERS) {
-      const up = nextTier(tier)
-      if (!up) continue
-      const a = PACKAGES[tier], b = PACKAGES[up]
-      expect([b.priceCents > a.priceCents, b.credits > a.credits, b.voiceMinutes > a.voiceMinutes, b.seats > a.seats]).toEqual([true, true, true, true])
+    for (const [i, tier] of TIERS.slice(0, -1).entries()) {
+      const a = PACKAGES[tier], b = PACKAGES[TIERS[i + 1]]
+      expect([b.priceCents > a.priceCents, b.credits > a.credits, b.voiceMinutes > a.voiceMinutes, b.seats >= a.seats]).toEqual([true, true, true, true])
     }
   })
   const shop = (tier: string | null, plan = "active") => ({ plan, tier, voice_addon: true }) as never
@@ -114,17 +115,20 @@ describe("buying", () => {
     expect(h.prices).not.toHaveBeenCalled()
   })
   it("a new shop checks out; a paying shop confirms the change on Stripe instead of buying a second plan", async () => {
-    expect(await choosePackage("growth")).toEqual({ ok: true, url: "https://pay" })
-    expect(h.prices).toHaveBeenCalledWith({ lookupKey: "gradia_growth_2026_12", priceCents: 49_900, monthly: true })
+    expect(await choosePackage("core")).toEqual({ ok: true, url: "https://pay" })
+    expect(h.prices).toHaveBeenCalledWith({ lookupKey: "gradia_core_99_2026_12", priceCents: 9_900, monthly: true })
     h.shop = { ...h.shop, plan: "active", stripe_customer_id: "cus", stripe_subscription_id: "sub" }
     h.checkout.mockClear()
     expect(await choosePackage("core")).toEqual({ ok: true, url: "https://portal" })
     expect(h.checkout).not.toHaveBeenCalled()
     expect(h.portal.mock.calls[0][0].change).toEqual({ subscriptionId: "sub", itemId: "si_1", priceId: "price_1" })
   })
+  it("refuses the packages that aren't on sale, before Stripe is asked anything", async () => {
+    for (const tier of ["growth", "scale"]) expect((await choosePackage(tier)).ok).toBe(false)
+    expect(h.prices).not.toHaveBeenCalled()
+  })
   it("refuses an unknown package, minutes without a phone, and a page with no customer", async () => {
     expect((await choosePackage("free")).ok).toBe(false)
-    expect((await choosePackage("scale")).ok).toBe(false)
     h.shop = { ...h.shop, plan: "active" }
     expect((await buyPack("minute")).ok).toBe(false)
     expect((await buyPack("credit")).ok).toBe(true)

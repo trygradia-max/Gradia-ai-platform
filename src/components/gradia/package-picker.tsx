@@ -6,7 +6,7 @@ import { toast } from "sonner"
 
 import { buyPack, choosePackage, openBillingPortal, type BillingLink } from "@/app/actions/packages"
 import { Button } from "@/components/ui/button"
-import { nextTier, PACKAGES, PACKS, SOLD_TIERS, TIERS, type PackKind, type Tier } from "@/lib/packages"
+import { isSold, nextTier, PACKAGES, PACKS, SOLD_TIERS, TIERS, type PackKind, type Tier } from "@/lib/packages"
 import { STRINGS } from "@/lib/strings"
 import { cn } from "@/lib/utils"
 
@@ -27,9 +27,8 @@ export function PackagePicker({ current, open, canManage }: { current: Tier | nu
     }
   }
   const label = (key: string, text: string) => (busy === key ? <Loader2 className="size-4 animate-spin" aria-label={text} /> : text)
-  const upgrade = current ? nextTier(current) : "growth"
-  const sold: readonly Tier[] = SOLD_TIERS
-  const shown = TIERS.filter((t) => sold.includes(t) || t === current)
+  const upgrade = current ? nextTier(current) : SOLD_TIERS[SOLD_TIERS.length - 1]
+  const shown = TIERS.filter((t) => isSold(t) || t === current)
   const packs = current ? (Object.keys(PACKS) as PackKind[]).filter((k) => k === "credit" || PACKAGES[current].voiceMinutes > 0) : []
 
   return (
@@ -38,16 +37,18 @@ export function PackagePicker({ current, open, canManage }: { current: Tier | nu
         <h2 id="packages-heading" className="text-base font-semibold text-foreground">{T.heading}</h2>
         <p className="text-sm text-muted-foreground">{open ? T.subhead : `${T.subhead} ${T.notOpen}`}</p>
       </header>
-      <ul className={cn("grid gap-4", shown.length > 2 ? "lg:grid-cols-3" : "md:grid-cols-2")}>
+      <ul className={cn("grid gap-4", shown.length > 2 ? "lg:grid-cols-3" : shown.length > 1 ? "md:grid-cols-2" : "max-w-md")}>
         {shown.map((tier, i) => {
           const p = PACKAGES[tier]
           const mine = tier === current
+          // Whatever a hidden package in between adds is still part of this one.
+          const adds = TIERS.slice(i > 0 ? TIERS.indexOf(shown[i - 1]) + 1 : 0, TIERS.indexOf(tier) + 1).flatMap((t) => PACKAGES[t].adds)
           return (
             <li key={tier} id={tier} className={cn("flex scroll-mt-6 flex-col gap-4 rounded-md border bg-card p-4 shadow-sm sm:p-5", mine || tier === upgrade ? "border-border-control" : "border-border")}>
               <div className="grid gap-1">
                 <p className="flex min-h-6 items-center justify-between gap-2 text-sm font-semibold text-foreground">
                   {p.name}
-                  {mine || tier === upgrade ? <span className="rounded-full border border-border px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{mine ? T.current : T.bestNext}</span> : null}
+                  {mine || (tier === upgrade && shown.length > 1) ? <span className="rounded-full border border-border px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{mine ? T.current : T.bestNext}</span> : null}
                 </p>
                 <p className="text-foreground"><span className="font-data text-2xl font-semibold">{usd(p.priceCents)}</span> <span className="text-sm text-muted-foreground">{T.perMonth}</span></p>
                 <p className="text-sm text-muted-foreground">{T.fit[tier]}</p>
@@ -56,7 +57,7 @@ export function PackagePicker({ current, open, canManage }: { current: Tier | nu
               <div className="grid flex-1 content-start gap-2 text-sm">
                 {i > 0 ? <p className="font-medium text-foreground">{T.everythingIn(PACKAGES[shown[i - 1]].name)}</p> : null}
                 <ul className="grid gap-2">
-                  {p.adds.map((f) => (
+                  {adds.map((f) => (
                     <li key={f} className="grid gap-0.5 pb-1"><span className="font-medium text-foreground">{T.features[f].name}</span><span className="text-muted-foreground">{T.features[f].does}</span></li>
                   ))}
                   {T.included(p.credits, p.voiceMinutes, p.seats).map((line) => (

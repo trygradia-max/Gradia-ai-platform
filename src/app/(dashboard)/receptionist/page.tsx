@@ -23,10 +23,11 @@ import {
   listCustomAgentsForCurrentShop,
 } from "@/lib/data/agents"
 import { getRunState } from "@/lib/data/run-status"
+import { isOffered, packageHas } from "@/lib/packages"
 import { requireShop } from "@/lib/shop"
 import { STRINGS } from "@/lib/strings"
 import { createClient } from "@/lib/supabase/server"
-import type { CustomAgentRow } from "@/lib/types/database"
+import type { CustomAgentRow, ShopRow } from "@/lib/types/database"
 import { cn } from "@/lib/utils"
 
 export const dynamic = "force-dynamic"
@@ -49,7 +50,7 @@ export default async function AgentsPage() {
   const supabase = await createClient()
   const { data: shopRow } = await supabase
     .from("shops")
-    .select("settings")
+    .select("settings, plan, tier")
     .eq("id", shopCtx.id)
     .single()
   const autonomy = readAutonomy({
@@ -57,6 +58,8 @@ export default async function AgentsPage() {
       (shopRow as { settings?: Record<string, unknown> } | null)?.settings ?? {},
   })
 
+  const plan = shopRow as Pick<ShopRow, "plan" | "tier"> | null
+  const callsShown = isOffered("receptionist") || (plan !== null && packageHas(plan, "receptionist"))
   const byId = new Map(agents.map((a) => [a.id, a]))
   const active = (id: string) => byId.get(id)?.status === "active"
 
@@ -143,7 +146,7 @@ export default async function AgentsPage() {
       <AutonomyOffers recommendations={autonomyOffers} />
 
       <div className="space-y-3">
-        {groups.map((group) => {
+        {groups.filter((g) => callsShown || !g.members.includes("voice")).map((group) => {
           const builtins = group.members
             .map((id) => byId.get(id))
             .filter((a): a is NonNullable<typeof a> => Boolean(a))

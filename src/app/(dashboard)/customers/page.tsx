@@ -13,10 +13,20 @@ import { buttonVariants } from "@/components/ui/button"
 import { listCustomersForCurrentShop } from "@/lib/data/customers"
 import { listPipelineForCurrentShop, pipelineBoardRevision } from "@/lib/data/pipeline"
 import { FEATURES } from "@/lib/features"
+import { isOffered, packageHas } from "@/lib/packages"
+import { requireShop } from "@/lib/shop"
 import { STRINGS } from "@/lib/strings"
+import { createClient } from "@/lib/supabase/server"
+import type { ShopRow } from "@/lib/types/database"
 import { cn } from "@/lib/utils"
 
 export const dynamic = "force-dynamic"
+
+async function hasComeback(): Promise<boolean> {
+  const db = await createClient()
+  const { data } = await db.from("shops").select("plan, tier").eq("id", (await requireShop()).id).maybeSingle()
+  return data !== null && packageHas(data as Pick<ShopRow, "plan" | "tier">, "campaigns")
+}
 
 type HubTab = "pipeline" | "customers" | "quotes"
 
@@ -40,6 +50,8 @@ export default async function CustomersPage({
     ? (params.tab as HubTab)
     : "pipeline"
   const query = params.q?.trim() ?? ""
+  // Comeback has a way in only where the shop has it, or could buy it.
+  const showWinBack = tab === "customers" && (isOffered("campaigns") || (await hasComeback()))
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-8">
@@ -59,9 +71,11 @@ export default async function CustomersPage({
             </Link>
           ) : tab === "customers" && FEATURES.customerRecovery ? (
             <div className="flex flex-wrap gap-2">
-              <Link href="/customers/win-back" className={cn(buttonVariants({ size: "lg", variant: "outline" }), "min-h-11")}>
-                {STRINGS.pages.winBack.link}
-              </Link>
+              {showWinBack ? (
+                <Link href="/customers/win-back" className={cn(buttonVariants({ size: "lg", variant: "outline" }), "min-h-11")}>
+                  {STRINGS.pages.winBack.link}
+                </Link>
+              ) : null}
               <Link
                 href="/customers/recovery"
                 className={cn(buttonVariants({ size: "lg" }), "min-h-11 gap-2")}

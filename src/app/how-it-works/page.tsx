@@ -23,6 +23,7 @@ import {
   RevealOnScroll,
 } from "@/components/gradia/motion/reveal-on-scroll"
 import { buttonVariants } from "@/components/ui/button"
+import { isOffered } from "@/lib/packages"
 import { STRINGS } from "@/lib/strings"
 import { cn } from "@/lib/utils"
 
@@ -61,7 +62,7 @@ const CHANNELS: {
   {
     icon: Phone,
     label: "Phone",
-    body: "Phone answering is optional. It stays off until a test call sounds right.",
+    body: isOffered("receptionist") ? "Phone answering is optional. It stays off until a test call sounds right." : "Phone answering isn't available yet. Calls ring your shop as they do today.",
     tone: "voice",
   },
 ]
@@ -125,7 +126,7 @@ const FEATURES: string[] = [
   "Customers, vehicles, and conversation history",
   "Quotes and bookings from the shop menu",
   "Ask Gradia for shop questions — it does not text customers",
-  "Optional phone answering after a test call",
+  ...(isOffered("receptionist") ? ["Optional phone answering after a test call"] : []),
   "You approve what leaves the shop",
 ]
 
@@ -196,7 +197,7 @@ export default function HowItWorksPage() {
                   <span className="italic">reach you</span>.
                 </>
               }
-              subtitle="Start with texts and website forms. Email, calendar, and phone each have their own setup — none of them turn on just because you signed in."
+              subtitle="Start with texts and website forms. Email and calendar each have their own setup — neither turns on just because you signed in."
             />
             <RevealOnScroll
               as="ul"

@@ -5,7 +5,8 @@ import { randomUUID } from "node:crypto"
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 
-import { cheapestWith, PACKAGES, packageHas } from "@/lib/packages"
+import { needsPackage } from "@/lib/package-copy"
+import { packageHas } from "@/lib/packages"
 import { renderTemplate } from "@/lib/automations"
 import { loadQuietCustomers, loadWinBackShop } from "@/lib/data/win-back"
 import { greetingName } from "@/lib/lead-answer"
@@ -32,7 +33,7 @@ export async function prepareWinBack(input: z.input<typeof schema>): Promise<Pre
   const shop = await loadWinBackShop(db, shopCtx.id)
   const people = shop && await loadQuietCustomers(db, shop, parsed.data.customerIds)
   if (!shop || !people) return { ok: false, error: T.failed }
-  if (!packageHas(shop, "campaigns")) return { ok: false, error: STRINGS.packages.upgradeTitle(PACKAGES[cheapestWith("campaigns")].name, STRINGS.packages.features.campaigns.name) }
+  if (!packageHas(shop, "campaigns")) return { ok: false, error: needsPackage("campaigns") }
 
   const campaignId = randomUUID()
   const cards = people.filter((p) => p.route).map((p) => ({

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import type { ShopRow } from "@/lib/types/database"
+import { needsPackage } from "@/lib/package-copy"
 import { packageFor, packageHas } from "@/lib/packages"
 import { configuredAppOrigin } from "@/lib/app-origin"
 import { managerNotificationConfig, sendManagerNotification } from "@/lib/notification-email-provider"
@@ -73,7 +74,7 @@ export async function runTeamCommand(input: unknown): Promise<TeamResult> {
     shopName = workspace.name
     if ((c.operation === "invite" || c.operation === "member") && c.capabilities.some((x) => APPROVAL_GRANTS.includes(x))) {
       const { data: shop } = await db.from("shops").select("plan, tier").eq("id", c.shopId).maybeSingle()
-      if (!shop || !packageHas(shop as Pick<ShopRow, "plan" | "tier">, "manager_approvals")) return { ok: false, message: STRINGS.packages.managerApprovals }
+      if (!shop || !packageHas(shop as Pick<ShopRow, "plan" | "tier">, "manager_approvals")) return { ok: false, message: STRINGS.packages.managerApprovals(needsPackage("manager_approvals")) }
     }
   }
   // Say it before the invitation goes out, not to the person opening it. The database still decides on joining.

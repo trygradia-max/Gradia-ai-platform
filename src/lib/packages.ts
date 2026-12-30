@@ -1,7 +1,7 @@
 import type { ShopRow } from "@/lib/types/database"
 
 /**
- * What Gradia sells (founder, 2026-12-24; Core went from $199 to $99 on 2026-12-28): two packages, one for a small shop and one for a mid-size shop, priced so
+ * What Gradia sells (founder, 2026-12-24; Core went from $199 to $99 on 2026-12-28; Growth hidden on 2026-12-29), priced so
  * that a shop using ALL of its allowance still leaves 85% after direct costs. `packageMargin` is the proof and
  * `eval/packages.test.ts` refuses a change that breaks it. Prices are in cents. Stripe prices are found by lookup
  * key, so no Stripe id or price is typed anywhere else.
@@ -11,8 +11,11 @@ import type { ShopRow } from "@/lib/types/database"
  */
 export const TIERS = ["core", "growth", "scale"] as const
 export type Tier = (typeof TIERS)[number]
-/** On sale. Scale is retired: a shop already on it keeps it, and nobody can choose it. */
-export const SOLD_TIERS = ["core", "growth"] as const satisfies readonly Tier[]
+/**
+ * On sale. Anything else is hidden, and what only it includes reads "not available yet": a shop already on it keeps it.
+ * Growth is hidden until answered calls work on a real call. Adding "growth" back here brings its card, links and copy back.
+ */
+export const SOLD_TIERS: readonly Tier[] = ["core"]
 export const TARGET_MARGIN = 0.85
 
 /** The high end of each provider's published range (checked 2026-11-16) and what a credit can cost at most. */
@@ -72,7 +75,11 @@ export const isTier = (value: unknown): value is Tier => TIERS.includes(value as
 export const packageFor = (shop: { tier?: string | null }): Package => PACKAGES[isTier(shop.tier) ? shop.tier : "core"]
 export const tierForLookupKey = (key: string | null | undefined): Tier | null => TIERS.find((t) => PACKAGES[t].lookupKey === key) ?? null
 export const nextTier = (tier: Tier): Tier | null => SOLD_TIERS.find((t) => TIERS.indexOf(t) > TIERS.indexOf(tier)) ?? null
+export const isSold = (tier: Tier): boolean => SOLD_TIERS.includes(tier)
 export const cheapestWith = (feature: Feature): Tier => TIERS.find((t) => PACKAGES[t].adds.includes(feature))!
+
+/** A shop could buy a package with this today. */
+export const isOffered = (feature: Feature): boolean => isSold(cheapestWith(feature))
 
 /** Paid, and the package (or one below it) includes this. Checked in code, never by a prompt. */
 export function packageHas(shop: Pick<ShopRow, "plan"> & { tier?: string | null }, feature: Feature): boolean {

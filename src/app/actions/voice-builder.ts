@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache"
 import { z } from "zod"
 
 import { listShopKnowledge } from "@/lib/knowledge"
+import { needsPackage } from "@/lib/package-copy"
 import { requireShop, requireUser } from "@/lib/shop"
 import { createClient } from "@/lib/supabase/server"
 import { createServiceClient } from "@/lib/supabase/service"
@@ -87,7 +88,7 @@ export async function saveVoiceConfig(
   if (!shop.voice_addon) {
     return {
       ok: false,
-      error: "Front Desk comes with Growth. Move up in Billing to turn it on.",
+      error: needsPackage("receptionist"),
     }
   }
 

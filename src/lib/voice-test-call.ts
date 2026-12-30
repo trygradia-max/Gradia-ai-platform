@@ -29,6 +29,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 
 import { hasPackage2 } from "@/lib/entitlements"
+import { needsPackage } from "@/lib/package-copy"
 import { STRINGS } from "@/lib/strings"
 import { createServiceClient } from "@/lib/supabase/service"
 import type { ShopRow } from "@/lib/types/database"
@@ -58,7 +59,7 @@ export type VoiceTestCallRefusal =
 
 const REFUSAL_COPY: Record<VoiceTestCallRefusal, string> = {
   not_found: "Finish onboarding first.",
-  not_entitled: STRINGS.voiceTestCall.needsVoiceAddon,
+  not_entitled: needsPackage("receptionist"),
   not_ready: STRINGS.voiceTestCall.notReady,
   stale: STRINGS.voiceTestCall.stale,
   no_verified_phone: STRINGS.voiceTestCall.needsVerifiedPhone,

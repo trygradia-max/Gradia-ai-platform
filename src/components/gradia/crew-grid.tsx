@@ -3,7 +3,7 @@ import { CalendarClock, Gauge, Inbox, Lock, PhoneCall, UserRoundCheck, type Luci
 
 import { AskGradiaButton } from "@/components/gradia/ask-gradia-button"
 import { buttonVariants } from "@/components/ui/button"
-import { cheapestWith, PACKAGES, packageHas, type Feature } from "@/lib/packages"
+import { cheapestWith, isOffered, PACKAGES, packageHas, type Feature } from "@/lib/packages"
 import { CREW, STRINGS } from "@/lib/strings"
 import type { ShopRow } from "@/lib/types/database"
 
@@ -19,11 +19,11 @@ const MEMBERS: Member[] = [
   { key: "autopilot", feature: "autopilot", icon: Gauge, href: "/receptionist" },
 ]
 
-/** Gradia as a crew: each member's one job, and one way in. A job from a bigger package says which one, never hides. */
+/** Gradia as a crew: each member's one job, and one way in. A job from a bigger package on sale says which one. One nobody can buy yet shows only to a shop that has it. */
 export function CrewGrid({ shop }: { shop: Pick<ShopRow, "plan" | "tier" | "run_mode"> | null }) {
   return (
     <ul aria-label={T.nav} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {MEMBERS.map(({ key, feature, icon: Icon, href: usual }) => {
+      {MEMBERS.filter(({ feature }) => isOffered(feature) || (shop !== null && packageHas(shop, feature))).map(({ key, feature, icon: Icon, href: usual }) => {
         // Where Gradia has its one switch there is nothing to choose, only results to look at.
         const chooser = key === "followUp" || key === "autopilot"
         const href = shop?.run_mode && chooser ? (key === "autopilot" ? "/dashboard#gradia" : "/activity") : usual

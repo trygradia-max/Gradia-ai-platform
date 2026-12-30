@@ -21,6 +21,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js"
 
+import { needsPackage } from "@/lib/package-copy"
 import { voiceLaunchGate } from "@/lib/voice-launch-gate"
 
 export type SetVoiceLiveResult = { ok: true } | { ok: false; error: string }
@@ -31,8 +32,7 @@ const GATE_LABELS: Record<string, string> = {
   test_call: "do a test call",
 }
 
-const ADDON_ERROR =
-  "Front Desk comes with Growth. Move up in Billing to turn it on."
+const ADDON_ERROR = needsPackage("receptionist")
 
 export async function setVoiceLiveForOwner(input: {
   /** Service-role client. Never the owner's session client. */
