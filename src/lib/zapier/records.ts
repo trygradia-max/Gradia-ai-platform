@@ -35,9 +35,16 @@ export const leadSchema = z.object({ ...person, external_id: id, service: text(2
 export const customerSchema = z.object({ ...person, last_visit: text(60) })
 export const jobSchema = z.object({ ...person, external_id: id, service: text(200), starts_at: text(60), ends_at: text(60), status: text(60), price: text(40) })
 
+/** (503) 555-0142 is how shops write it. Same rule as `intake_contact_phone` in the database: US and Canada only. */
+export function sentPhone(raw: string | undefined): string | null {
+  const digits = (raw ?? "").replace(/\D/g, "")
+  const local = /^[\d ().-]+$/.test(raw ?? "") && /^1?[2-9]\d{2}[2-9]\d{6}$/.test(digits)
+  return local ? `+1${digits.slice(-10)}` : normalizePhone(raw)
+}
+
 /** The parts of a phone and email Gradia can really use. A bad one is dropped when the other works. */
 function contact(input: { phone?: string; email?: string }) {
-  return { phone: normalizePhone(input.phone), email: normalizeEmail(input.email) }
+  return { phone: sentPhone(input.phone), email: normalizeEmail(input.email) }
 }
 
 /** "Someone just asked this shop for work." Worked exactly like a lead from the shop's own website form. */

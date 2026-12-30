@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { challengeFor, readConnectRequest, returnUrl, zapierApp, ZAPIER_CLIENT_ID } from "@/lib/zapier/connect"
-import { jobState, leadSchema, priceCents } from "@/lib/zapier/records"
+import { jobState, leadSchema, priceCents, sentPhone } from "@/lib/zapier/records"
 
 const redirect = "https://zapier.com/dashboard/auth/oauth/return/App4321CLIAPI/"
 const request = { client_id: ZAPIER_CLIENT_ID, response_type: "code", redirect_uri: redirect, state: "s-1", code_challenge: "a".repeat(43), code_challenge_method: "S256" }
@@ -39,6 +39,11 @@ describe("what other software sends", () => {
     for (const s of ["Completed", "Job Complete", "Paid", "Invoiced", "done", "Finished"]) expect(jobState(s), s).toBe("completed")
     for (const s of [undefined, "", "Scheduled", "In progress", "Unpaid", "Not complete", "Incomplete", "not done", "Unfinished", "Confirmed"]) expect(jobState(s), String(s)).toBe("booked")
     for (const s of ["Canceled", "Cancelled by customer", "No show", "Deleted"]) expect(jobState(s), s).toBe("canceled")
+  })
+  it("takes a phone number the way people write it, and never guesses another country", () => {
+    for (const p of ["(503) 555-0142", "503-555-0142", "503.555.0142", "5035550142", "1 503 555 0142", "+1 (503) 555-0142"]) expect(sentPhone(p), p).toBe("+15035550142")
+    expect(sentPhone("+44 20 7946 0958")).toBe("+442079460958")
+    for (const p of [undefined, "555-0142", "ask for Sam", "020 7946 0958", "503-555-0142 x4"]) expect(sentPhone(p), String(p)).toBeNull()
   })
   it("reads a price or leaves it out", () => {
     expect([priceCents("$1,249.50"), priceCents("300"), priceCents("0")]).toEqual([124950, 30000, 0])
