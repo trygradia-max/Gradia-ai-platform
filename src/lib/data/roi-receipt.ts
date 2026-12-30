@@ -98,6 +98,8 @@ export async function computeRoiReceipt(
       .from("appointments")
       .select("service_name")
       .eq("shop_id", shopId)
+      // Booked in the shop's other software: not Gradia's to claim.
+      .is("external_id", null)
       .gte("created_at", startIso)
       .lt("created_at", endIso),
     // The shop's service menu — the only place a real dollar price lives.

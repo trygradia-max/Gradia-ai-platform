@@ -19,6 +19,12 @@ merged, deployed, or changed production.
 ## Entries
 
 [AI: claude-code] [DATE: 2026-12-29] [AREA: platform] [STATUS: in-progress]
+Zapier connection, founder's yes on 2026-12-29 (`claude/zapier-20261229`, not merged or deployed): a shop keeps OrbisX, Urable or anything else on Zapier, and its leads, customers and jobs come into Gradia; new Gradia leads and bookings can go back out. The owner taps Allow on `/connect/zapier` (OAuth with PKCE, no client secret), and Zapier gets one key for that shop, stored as a digest. `zapier/` is the Zapier app itself; `npm run check` there runs it against a local stand-in and Zapier's own rules. Decisions: a lead from Zapier uses the website-form intake, says "Came from OrbisX" in its note, is capped at 100 a day, and is never sent back out; a job from other software carries `external_id`, and Gradia sends no reminder, confirmation, thank-you or review request for it and doesn't count it as its own result; nothing from Zapier is consent to marketing. Hidden until `ZAPIER_APP_ID` and `ZAPIER_APP_URL` are set. Apply `20261230120000_app_connections.sql` BEFORE the code: the reminder jobs read `external_id`. NOT done: the app isn't registered at Zapier, and nothing has run against real Zapier, OrbisX or Urable.
+
+[AI: claude-code] [DATE: 2026-12-29] [AREA: platform] [STATUS: done]
+Released PR #210 (`89af4e7`) and PR #211 (`dae688d`) with the founder's yes. `20261229120000_team_included.sql` was applied in production first and read back. Both were built and promoted, and the Vercel ignored build step is back to "Don't build anything". Stripe live: Core's description now says the whole team is included. Checkout is still OFF, waiting on `STRIPE_WEBHOOK_SECRET`. Rollback is `89af4e7`.
+
+[AI: claude-code] [DATE: 2026-12-29] [AREA: platform] [STATUS: in-progress]
 The whole team is included in every package, with no charge per person, founder's decision on 2026-12-29 (`claude/team-included-20261229`, not merged or deployed). `TEAM_LIMIT` (100) only stops a team growing without end, and `20261229120000_team_included.sql` holds the same number in the database; apply it before the code. It also fixes a mismatch: the app said Growth held 25 people while the database stopped at 20.
 
 [AI: claude-code] [DATE: 2026-12-29] [AREA: platform] [STATUS: in-progress]

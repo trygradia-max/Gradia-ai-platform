@@ -570,6 +570,9 @@ export type AppointmentRow = {
   photos_after?: string[]
   key_tag?: string | null
   internal_note?: string | null
+  /** Set only on a job booked in the shop's other software (Zapier): which one, and its own id there. */
+  external_source?: string | null
+  external_id?: string | null
   created_at: string
   updated_at: string
 }

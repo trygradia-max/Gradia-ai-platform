@@ -88,6 +88,8 @@ async function handle(request: Request) {
     .gte("scheduled_at", lower)
     .lt("scheduled_at", upper)
     .is("reminder_pending_action_id", null)
+    // Booked in the shop's other software, which sends its own reminder.
+    .is("external_id", null)
 
   if (error) {
     console.error("[cron/reminders] query failed:", error)

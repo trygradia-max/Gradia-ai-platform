@@ -1,0 +1,11 @@
+{
+  "name": "gradia-zapier",
+  "version": "1.0.0",
+  "description": "Gradia's Zapier app: leads, customers and jobs in, new leads and bookings out.",
+  "private": true,
+  "type": "module",
+  "main": "index.js",
+  "exports": "./index.js",
+  "scripts": { "check": "node check.mjs" },
+  "dependencies": { "zapier-platform-core": "19.4.0" }
+}

@@ -2,6 +2,7 @@
 
 # dependencies
 /node_modules
+/zapier/node_modules
 /.pnp
 .pnp.*
 .yarn/*
