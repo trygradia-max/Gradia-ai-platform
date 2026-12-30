@@ -19,6 +19,9 @@ merged, deployed, or changed production.
 ## Entries
 
 [AI: claude-code] [DATE: 2026-12-29] [AREA: platform] [STATUS: in-progress]
+The whole team is included in every package, with no charge per person, founder's decision on 2026-12-29 (`claude/team-included-20261229`, not merged or deployed). `TEAM_LIMIT` (100) only stops a team growing without end, and `20261229120000_team_included.sql` holds the same number in the database; apply it before the code. It also fixes a mismatch: the app said Growth held 25 people while the database stopped at 20.
+
+[AI: claude-code] [DATE: 2026-12-29] [AREA: platform] [STATUS: in-progress]
 Growth is hidden and Core is the only package on sale, founder's decision on 2026-12-29 (`claude/core-only-20261229`, not merged or deployed). `SOLD_TIERS` is the one switch: adding "growth" back returns its card, links and copy. While it's off, what only Growth has (Front Desk, Comeback, Keyholders) reads "isn't available yet" or isn't shown, a shop already on a hidden package keeps everything, and the server refuses to sell one. PR #209 is merged. Checkout is still OFF: `STRIPE_WEBHOOK_SECRET` still holds its September 1 value, and Production still points Stripe at a dead address (`STRIPE_API_BASE`). The Stripe endpoint for the live app exists and is enabled. No migration.
 
 [AI: claude-code] [DATE: 2026-12-29] [AREA: platform] [STATUS: done]

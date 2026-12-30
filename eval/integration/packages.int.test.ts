@@ -21,17 +21,11 @@ describe.skipIf(!INTEGRATION_WITH_SESSION)("packages in the database", () => {
 
   const add = (i: number) => db.from("shop_memberships").insert({ shop_id: s[0].shopId, user_id: s[i].ownerId, role: "staff", capabilities: [], active: true, display_name: `P${i}` })
 
-  it("Core holds 5 people even when two join at once; Growth makes room", async () => {
-    // The owner and three more leave one seat for the two who race for it.
-    expect((await add(1)).error).toBeNull()
-    expect((await add(4)).error).toBeNull()
-    expect((await add(5)).error).toBeNull()
-    const both = await Promise.all([add(2), add(3)])
-    expect(both.filter((r) => !r.error)).toHaveLength(1)
-    expect(both.find((r) => r.error)?.error?.details).toBe("seat_limit")
-    await db.from("shops").update({ tier: "growth" }).eq("id", s[0].shopId)
-    const late = both[0].error ? 2 : 3
-    expect((await add(late)).error).toBeNull()
+  it("Core holds the whole team, past the old 5", async () => {
+    const all = await Promise.all([1, 2, 3, 4, 5].map(add))
+    expect(all.map((r) => r.error)).toEqual([null, null, null, null, null])
+    const { count } = await db.from("shop_memberships").select("id", { count: "exact", head: true }).eq("shop_id", s[0].shopId).eq("active", true)
+    expect(count).toBe(6)
   })
 
   it("stops a shop at zero, for the owner and a manager alike, until there is more", async () => {

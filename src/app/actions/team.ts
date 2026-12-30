@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache"
 import type { ShopRow } from "@/lib/types/database"
 import { needsPackage } from "@/lib/package-copy"
-import { packageFor, packageHas } from "@/lib/packages"
+import { packageHas, TEAM_LIMIT } from "@/lib/packages"
 import { configuredAppOrigin } from "@/lib/app-origin"
 import { managerNotificationConfig, sendManagerNotification } from "@/lib/notification-email-provider"
 import { checkRateLimit } from "@/lib/rate-limit"
@@ -79,11 +79,8 @@ export async function runTeamCommand(input: unknown): Promise<TeamResult> {
   }
   // Say it before the invitation goes out, not to the person opening it. The database still decides on joining.
   if (c.operation === "invite") {
-    const [{ data: shop }, { count }] = await Promise.all([
-      db.from("shops").select("tier").eq("id", c.shopId).maybeSingle(),
-      db.from("shop_memberships").select("id", { count: "exact", head: true }).eq("shop_id", c.shopId).eq("active", true),
-    ])
-    if (shop && (count ?? 0) >= packageFor(shop as Pick<ShopRow, "tier">).seats) return { ok: false, message: STRINGS.packages.seatLimit }
+    const { count } = await db.from("shop_memberships").select("id", { count: "exact", head: true }).eq("shop_id", c.shopId).eq("active", true)
+    if ((count ?? 0) >= TEAM_LIMIT) return { ok: false, message: STRINGS.packages.seatLimit }
   }
   // Database RPCs lock the shop, recheck permissions and commit audit atomically.
   const result =

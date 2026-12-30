@@ -60,7 +60,7 @@ export function PackagePicker({ current, open, canManage }: { current: Tier | nu
                   {adds.map((f) => (
                     <li key={f} className="grid gap-0.5 pb-1"><span className="font-medium text-foreground">{T.features[f].name}</span><span className="text-muted-foreground">{T.features[f].does}</span></li>
                   ))}
-                  {T.included(p.credits, p.voiceMinutes, p.seats).map((line) => (
+                  {T.included(p.credits, p.voiceMinutes).map((line) => (
                     <li key={line} className="flex gap-2 text-muted-foreground"><Check className="mt-0.5 size-4 shrink-0" aria-hidden />{line}</li>
                   ))}
                 </ul>

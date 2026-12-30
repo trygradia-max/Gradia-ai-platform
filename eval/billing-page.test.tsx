@@ -46,7 +46,7 @@ describe("/billing (server render)", () => {
   it("shows only the package on sale, reads once and buys nothing", async () => {
     const html = await page()
     expect(html).toContain("$99")
-    expect(html).toContain("For a small shop")
+    expect(html).toContain("Your whole team, with no charge per person")
     for (const hidden of ["$499", "$999", "Growth", "Front Desk", "Next step up"]) expect(html).not.toContain(hidden)
     expect(billing.getUsageState).toHaveBeenCalledTimes(1)
     for (const fn of Object.values(buying)) expect(fn).not.toHaveBeenCalled()
