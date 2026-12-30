@@ -44,7 +44,7 @@ vi.mock("@/lib/supabase/server", () => ({
 import { approveLeadAnswer, previewLeadAnswer } from "@/app/actions/lead-answer"
 import { LeadAnswerCard } from "@/components/gradia/lead-answer-card"
 import type { LeadAnswerView } from "@/lib/data/lead-answer"
-import { buildLeadAnswer, greetingName, QUOTE_LINK, recognizedVehicle, requestedService } from "@/lib/lead-answer"
+import { buildLeadAnswer, greetingName, QUOTE_LINK, pickedService, recognizedVehicle, requestedService } from "@/lib/lead-answer"
 import { STRINGS } from "@/lib/strings"
 import { parseVehicle } from "@/lib/vehicle"
 
@@ -93,6 +93,17 @@ describe("the reply's wording", () => {
     expect(buildLeadAnswer(base).digest).toBe(digest)
     expect(buildLeadAnswer({ ...base, service: { ...flat, price_cents: 90100 } }).digest).not.toBe(digest)
     expect(buildLeadAnswer({ ...base, channel: "sms" }).digest).not.toBe(digest)
+  })
+})
+
+describe("picking from what Gradia listed", () => {
+  const menu = [{ name: "Ceramic coating, 2 year" }, { name: "Ceramic coating, 5 year" }, { name: "Full detail" }]
+  const listed = "Here's what we offer:\n- Ceramic coating, 2 year: $950\n- Ceramic coating, 5 year: $1650\nWhich one sounds right?"
+  it.each(["the 5 year one", "5yr please", "5-year", "5", "Let's do 5 years"])("%s is the 5 year", (reply) => expect(pickedService(menu, listed, reply)?.name).toBe("Ceramic coating, 5 year"))
+  it.each(["can I come at 5", "it's a 2025", "what's the difference between 2 year and 5 year", "the coating", "yes", ""])("%s picks nothing", (reply) => expect(pickedService(menu, listed, reply)).toBeNull())
+  it("needs a list to pick from", () => {
+    expect(pickedService(menu, "Thanks for reaching out!", "5 year")).toBeNull()
+    expect(pickedService(menu, "Ceramic coating, 5 year is $1650.", "5 year")).toBeNull()
   })
 })
 

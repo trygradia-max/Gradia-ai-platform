@@ -9,7 +9,7 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 import { listShopKnowledge } from "@/lib/knowledge"
 import { houseRules, shopNotes } from "@/lib/lessons"
 import { loadShopOpenTimes, type ShopForTimes } from "@/lib/data/quote-times"
-import { firstOpenings, pricedSizes, requestedService } from "@/lib/lead-answer"
+import { firstOpenings, pickedService, pricedSizes, requestedService } from "@/lib/lead-answer"
 import { preflightInbound } from "@/lib/provider-boundary"
 import { buildQuoteLineItem, type QuotableService } from "@/lib/quotes"
 import { SIZE_CLASS_LABELS } from "@/lib/service-menu"
@@ -100,7 +100,9 @@ export async function loadConversation(
 
   const quoted = quote?.line_items?.length === 1 ? menu.find((s) => s.id === quote.line_items![0].service_id) ?? null : null
   // The newest message that clearly names one menu service. Never a guess.
-  const asked = [...messages].reverse().filter((m) => m.role === "customer").map((m) => requestedService(menu, m.content)).find(Boolean) ?? null
+  // Or the one they picked from the few Gradia had just listed.
+  const listedBefore = (i: number) => messages.slice(0, i).findLast((m) => m.role === "gradia")?.content ?? ""
+  const asked = messages.map((m, i) => (m.role === "customer" ? requestedService(menu, m.content) ?? pickedService(menu, listedBefore(i), m.content) : null)).findLast(Boolean) ?? null
   const service = quoted ?? asked
   const vehicle = vehicles.length === 1 ? vehicles[0] : null
   const sizes = service ? pricedSizes(service) : []

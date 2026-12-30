@@ -18,6 +18,10 @@ The owner connects by tapping Allow in Gradia. There's no key to copy.
 
 ## Publish it
 
+The live one is private app 254580, version 1.0.0. It was built in Zapier's own editor to match `index.js`, so a change here has to be made there too.
+
+To start over from this folder:
+
 1. `npx zapier-platform login`, then `npx zapier-platform register "Gradia"` and `npx zapier-platform push`.
 2. `npx zapier-platform env:set 1.0.0 GRADIA_URL=https://the-live-address CLIENT_ID=gradia-zapier`
 3. In Vercel, for Production, set `ZAPIER_APP_ID` (the number in the app's redirect address) and `ZAPIER_APP_URL` (its invite link, later its public page). Neither is secret. Redeploy. Until both are set, Gradia shows nothing about Zapier.

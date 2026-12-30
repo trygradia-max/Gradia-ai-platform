@@ -54,7 +54,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet"
-import { leadSourceLabel } from "@/lib/lead-source"
+import { leadSourceLabel, namesItsSource } from "@/lib/lead-source"
 import { LOST_REASONS, PIPELINE_STAGES, type LostReason } from "@/lib/pipeline"
 import { formatPriceUsd } from "@/lib/service-pricing"
 import { STRINGS } from "@/lib/strings"
@@ -156,7 +156,7 @@ export function LeadHistoryBlock({ detail }: { detail: Pick<LeadDetail, "nextAct
 
 /** What the person asked for, in the words first recorded. */
 export function LeadRequestBlock({ detail }: { detail: Pick<LeadDetail, "request" | "source" | "inquiry" | "booking"> }) {
-  const source = leadSourceLabel(detail.source)
+  const source = detail.source === "website_form" && namesItsSource(detail.request) ? null : leadSourceLabel(detail.source)
   const { inquiry } = detail
   if (!detail.request && !source && inquiry.status === "none") return null
   // Once the job is booked, what was unknown before it no longer asks for anything.

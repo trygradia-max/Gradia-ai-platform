@@ -108,6 +108,9 @@ export const STRINGS = {
     firstReply: {
       subject: (shop: string) => `Thanks for reaching out to ${shop}`,
       whichService: (name: string | null, shop: string, vehicle: string | null) => `${name ? `Hi ${name}, thanks` : "Thanks"} for reaching out to ${shop}! What would you like done${vehicle ? ` on your ${vehicle}` : ", and what vehicle is it for"}? We'll get you a price. — ${shop}`,
+      range: (low: string, high: string) => `${low} to ${high}`,
+      option: (service: string, price: string | null) => (price ? `- ${service}: ${price}` : `- ${service}`),
+      whichOne: (name: string | null, shop: string, vehicle: string | null, options: readonly string[]) => `${name ? `Hi ${name}, thanks` : "Thanks"} for reaching out to ${shop}! Here's what we offer${vehicle ? ` for your ${vehicle}` : ""}:\n${options.join("\n")}\nWhich one sounds right${vehicle ? "" : ", and what vehicle is it for"}? — ${shop}`,
       rangeAskVehicle: (name: string | null, shop: string, service: string, low: string, high: string) => `${name ? `Hi ${name}, thanks` : "Thanks"} for reaching out to ${shop}! ${service} runs ${low} to ${high} depending on the vehicle. What year, make and model is yours? — ${shop}`,
       rangeKnownVehicle: (name: string | null, shop: string, service: string, vehicle: string, low: string, high: string) => `${name ? `Hi ${name}, thanks` : "Thanks"} for reaching out to ${shop}! ${service} runs ${low} to ${high} depending on size. We'll confirm the exact price for your ${vehicle} shortly. — ${shop}`,
       priceComing: (name: string | null, shop: string, service: string) => `${name ? `Hi ${name}, thanks` : "Thanks"} for reaching out to ${shop}! We'll get you a price for ${service} shortly. — ${shop}`,
